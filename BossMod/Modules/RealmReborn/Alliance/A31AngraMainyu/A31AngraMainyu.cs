@@ -5,7 +5,8 @@ class DoubleVision(BossModule module) : Components.RaidwideCast(module, (uint)AI
 class MortalGaze(BossModule module) : Components.CastGaze(module, (uint)AID.MortalGaze2);
 // 怪光線沒有讀條，判定方向＝王當下的面向＝朝王的目標。
 class Stare(BossModule module) : Components.Cleave(module, (uint)AID.Stare, new AOEShapeRect(63.2f, 4f));
-class Level100Flare1(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Level100Flare1, 10);
+// 王的讀條本身打不到人；真正的判定是讀條結束後 helper 以頭上標記者為圓心放的 12 碼圓。
+class Level100Flare(BossModule module) : Components.SpreadFromIcon(module, (uint)IconID.Level100Flare, (uint)AID.Level100Flare2, 12f, 4.8d);
 class Level150Death1(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Level150Death1, 10);
 class EyesOnMe(BossModule module) : Components.RaidwideCast(module, (uint)AID.EyesOnMe);
 

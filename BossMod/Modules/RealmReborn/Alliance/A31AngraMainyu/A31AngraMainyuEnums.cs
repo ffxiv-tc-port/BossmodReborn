@@ -16,8 +16,8 @@ public enum AID : uint
     IrefulGaze = 3274, // AngraMainyuHelper->self, no cast, ???
     SullenGaze = 3273, // AngraMainyuHelper->self, no cast, ???
     Stare = 3280, // Boss->self, no cast, range 60+R width 8 rect
-    Level100Flare1 = 3275, // Boss->location, 4.5s cast, ???
-    Level100Flare2 = 3276, // AngraMainyuHelper->player, no cast, ???
+    Level100Flare1 = 3275, // Boss->location, 4.5s cast, visual only (hits nobody)
+    Level100Flare2 = 3276, // AngraMainyuHelper->player, no cast, range 12 circle centered on icon 44 target
     MortalGaze1 = 3281, // Boss->self, 3.0s cast, range 60 circle
     MortalGaze2 = 3499, // AngraMainyuHelper->self, 4.5s cast, range 60 circle
     Death = 3279, // GrimReaper->self, no cast, ???
@@ -44,7 +44,7 @@ public enum SID : uint
 
 public enum IconID : uint
 {
-    Icon44 = 44, // player
+    Level100Flare = 44, // player, appears with Level100Flare1 cast start
     Icon45 = 45, // player
 }
 
