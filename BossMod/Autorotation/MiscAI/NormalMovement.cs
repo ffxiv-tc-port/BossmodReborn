@@ -418,6 +418,7 @@ public sealed class NormalMovement : RotationModule
 
     // 委派只讀建立時抄下的目標座標：背景尋路在執行緒池上求值時，主執行緒可能已經把 Hints.InteractWithTarget 清成 null
     private readonly GoalMemo _interactGoal = new();
+    private readonly GoalMemo _transformGoal = new();
 
     private static Func<WPos, float> InteractGoal(WPos target, float _, float __) => p =>
     {
@@ -479,6 +480,10 @@ public sealed class NormalMovement : RotationModule
                 Hints.GoalZones.Add(_interactGoal.Get(interactTarget.Position, default, default, InteractGoal));
             }
         }
+
+        // 變身中（任務戰角色扮演等）循環模組不跑、開打前也沒有目標區：退而走到選中的敵人 3 碼內，好讓任務戰開打
+        if (Hints.GoalZones.Count == 0 && primaryTarget is { IsAlly: false, IsDead: false } && Player.Statuses.Any(RotationModuleManager.IsTransformStatus))
+            Hints.GoalZones.Add(_transformGoal.SingleTarget(Hints, primaryTarget, 3f));
 
         var speed = World.Client.MoveSpeed;
         // 滑桿值直接就是公尺數（拉到 0.5 / 1.5 / 3 時與舊檔位等價）。
