@@ -33,8 +33,8 @@ public sealed class CancelCastTweak(WorldState ws, AIHints hints)
         if (target == null)
             return false;
 
-        // 詠唱中目標變成 Forbidden（打了可能滅團）就取消，不看「目標死亡取消」開關；起手時 ActionManagerEx 已擋非緊急的佇列動作
-        if (hints.FindEnemy(target)?.Priority == AIHints.Enemy.PriorityForbidden)
+        // 詠唱中目標變成 Forbidden（打了可能滅團）就取消，與「目標死亡取消」各自獨立；起手時 ActionManagerEx 已擋非緊急的佇列動作
+        if (_config.PreventForbiddenTargets && hints.FindEnemy(target)?.Priority == AIHints.Enemy.PriorityForbidden)
             return true;
 
         if (!_config.CancelCastOnDeadTarget)

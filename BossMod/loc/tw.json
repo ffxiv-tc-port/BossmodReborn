@@ -971,6 +971,12 @@
   "Automatically cancel a cast when target is dead": {
     "message": "目標死亡時自動取消詠唱"
   },
+  "Cancel a cast when its target becomes forbidden": {
+    "message": "目標被標成「不要打」時取消詠唱"
+  },
+  "Some modules mark an enemy as forbidden when attacking it would likely wipe the party (for example pushing a boss past an HP threshold too early). On: a cast on such a target is cancelled, including casts you started yourself. Off: casts are never cancelled for this reason (the 'target is dead' option above is a separate setting).": {
+    "message": "部分副本模組會把「打了可能滅團」的敵人標成不要打（例如太早把首領的血量推過門檻）。開啟：對這種目標的詠唱會被取消，包含你自己按下的詠唱。關閉：不會因為這個原因取消詠唱（上面的「目標死亡時自動取消詠唱」是另一個開關）。"
+  },
   "Automatically dismount to execute actions": {
     "message": "自動下坐騎以執行技能"
   },

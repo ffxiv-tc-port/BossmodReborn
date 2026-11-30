@@ -68,6 +68,9 @@ public sealed class ActionTweaksConfig : ConfigNode
     [PropertyDisplay("Automatically cancel a cast when target is dead")]
     public bool CancelCastOnDeadTarget = false;
 
+    [PropertyDisplay("Cancel a cast when its target becomes forbidden", tooltip: "Some modules mark an enemy as forbidden when attacking it would likely wipe the party (for example pushing a boss past an HP threshold too early). On: a cast on such a target is cancelled, including casts you started yourself. Off: casts are never cancelled for this reason (the 'target is dead' option above is a separate setting).")]
+    public bool PreventForbiddenTargets = true;
+
     [PropertyDisplay("Prevent movement and action execution when pyretic-like mechanics are imminent (set to 0 to disable, otherwise increase threshold depending on your ping).")]
     [PropertySlider(0, 10, Speed = 0.01f)]
     public float PyreticThreshold = 1.0f;
