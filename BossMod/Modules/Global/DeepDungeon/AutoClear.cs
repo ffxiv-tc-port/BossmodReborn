@@ -11,6 +11,7 @@ enum OID : uint
     CairnPalace = 0x1EA094,
     BeaconHoH = 0x1EA9A3,
     PylonEO = 0x1EB867,
+    PylonPT = 0x1EBE24,
     SilverCoffer = 0x1EA13D,
     GoldCoffer = 0x1EA13E,
 
@@ -63,7 +64,9 @@ public abstract partial class AutoClear : ZoneModule
         // HoH
         1036, 1037, 1038, 1039, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049,
         // EO
-        1541, 1542, 1543, 1544, 1545, 1546, 1547, 1548, 1549, 1550, 1551, 1552, 1553, 1554
+        1541, 1542, 1543, 1544, 1545, 1546, 1547, 1548, 1549, 1550, 1551, 1552, 1553, 1554,
+        // PT
+        1881, 1882, 1883, 1884, 1885, 1886, 1887, 1888, 1889, 1890, 1891, 1892, 1893, 1906, 1907, 1908
     ];
     /// <summary>
     /// 已現形（魔陶器：全景／踩過）的陷阱事件物件。
@@ -609,6 +612,7 @@ public abstract partial class AutoClear : ZoneModule
         // upgrade weapon if desired
         var wanted = Palace.Progress.WeaponLevel + Palace.Progress.ArmorLevel < 198 || Palace.DungeonId switch
         {
+            DeepDungeonState.DungeonType.PT => true,
             DeepDungeonState.DungeonType.HOH or DeepDungeonState.DungeonType.EO => Palace.Floor >= 7, // magicite/demiclones start dropping on floor 7
             _ => false,
         };
@@ -1786,7 +1790,7 @@ public abstract partial class AutoClear : ZoneModule
         {
             foreach (var a in World.Actors)
             {
-                if (a.OID is not ((uint)OID.CairnPalace or (uint)OID.BeaconHoH or (uint)OID.PylonEO))
+                if (a.OID is not ((uint)OID.CairnPalace or (uint)OID.BeaconHoH or (uint)OID.PylonEO or (uint)OID.PylonPT))
                     continue;
                 if (_fakeExits.Contains(a.InstanceID))
                     continue;
@@ -3094,7 +3098,7 @@ public abstract partial class AutoClear : ZoneModule
             if (a.OID == (uint)OID.BandedCofferIndicator)
                 hoardLight = a;
 
-            if (a.OID is (uint)OID.CairnPalace or (uint)OID.BeaconHoH or (uint)OID.PylonEO && (passage?.DistanceToHitbox(player) ?? float.MaxValue) > a.DistanceToHitbox(player))
+            if (a.OID is (uint)OID.CairnPalace or (uint)OID.BeaconHoH or (uint)OID.PylonEO or (uint)OID.PylonPT && (passage?.DistanceToHitbox(player) ?? float.MaxValue) > a.DistanceToHitbox(player))
             {
                 passage = a;
                 RememberPassageName(a);
