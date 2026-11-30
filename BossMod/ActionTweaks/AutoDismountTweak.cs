@@ -24,12 +24,15 @@ public sealed class AutoDismountTweak(WorldState ws)
         return !canUseWhileMounted;
     }
 
-    public bool AllowDismount()
+    // 自動下坐騎只對一般坐騎（Order >= 0）；任務載具等由模組明確要求（AIHints.WantDismount）時才下
+    public bool AllowAutoDismount()
     {
         var player = ws.Party.Player();
         var mountData = player != null && player.MountId != 0 ? Service.LuminaRow<Lumina.Excel.Sheets.Mount>(player.MountId) : null;
         return mountData != null && mountData.Value.Order >= 0;
     }
+
+    public bool AllowManualDismount() => ws.Party.Player() is { MountId: > 0 };
 
     /// <summary>
     /// 「技能被坐騎擋住」觸發的自動下坐騎要不要讓位給玩家；模組自己設的 <c>AIHints.WantDismount</c> 不經過這裡。

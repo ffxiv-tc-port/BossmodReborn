@@ -698,6 +698,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
         var dismountInFlight = false;
         var dismountStatus = 0u;
         var dismountSkip = DismountSkip.None;
+        var autoDismount = false;
         try
         {
             // check whether movement is safe; block movement if not and if desired
@@ -759,7 +760,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
                     dismountStatus = status;
                     dismountInFlight = Service.Condition[Dalamud.Game.ClientState.Conditions.ConditionFlag.InFlight];
                     dismountSkip = AutoDismountTweak.AutoDismountGate(_dismountTweak.AutoDismountEnabled, dismountManual, dismountInFlight, AI.AIManager.Instance?.Beh != null, _movement.IsMoveRequested());
-                    _hints.WantDismount |= dismountSkip == DismountSkip.None;
+                    autoDismount = dismountSkip == DismountSkip.None;
                 }
                 else
                 {
@@ -807,10 +808,11 @@ public sealed unsafe class ActionManagerEx : IDisposable
                 }
             }
 
-            if (_hints.WantDismount)
+            if (_hints.WantDismount || autoDismount)
             {
+                var allowed = _hints.WantDismount && _dismountTweak.AllowManualDismount() || autoDismount && _dismountTweak.AllowAutoDismount();
                 var skip = _movement.FollowPathActive() ? DismountSkip.FollowPath
-                    : !_dismountTweak.AllowDismount() ? DismountSkip.MountNotDismountable
+                    : !allowed ? DismountSkip.MountNotDismountable
                     : !LocalPlayerMountedNow() ? DismountSkip.AlreadyDismounted
                     : DismountSkip.None;
                 if (skip == DismountSkip.None)
