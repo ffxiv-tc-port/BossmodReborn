@@ -1087,6 +1087,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         Autorotation.MiscAI.NormalMovement.IdleReason.ArrivalHold => "到點停留（防過衝）",
         Autorotation.MiscAI.NormalMovement.IdleReason.MisdirectionWrongWay => "迷惑中：強制方向不對，等方向轉過來",
         Autorotation.MiscAI.NormalMovement.IdleReason.CastProtected => "詠唱中、不打斷詠唱",
+        Autorotation.MiscAI.NormalMovement.IdleReason.Flying => "飛行或潛水中，自動移動不動",
         _ => $"原因碼 {(int)r}",
     };
 

@@ -1,4 +1,5 @@
 ﻿using System.Threading;
+using Dalamud.Game.ClientState.Conditions;
 using BossMod.AI;
 using BossMod.Pathfinding;
 
@@ -83,7 +84,7 @@ public sealed class NormalMovement : RotationModule
     }
 
     /// <summary>這一幀本模組為什麼沒寫出移動方向（<see cref="IdleReason.Moving"/>＝有寫）；只給 AI 診斷讀，不參與決策。</summary>
-    public enum IdleReason { NotRun, Moving, OtherModuleMoving, PendingKnockback, PyreticImminent, NoDestination, Spinning, Arrived, ArrivalHold, MisdirectionWrongWay, CastProtected }
+    public enum IdleReason { NotRun, Moving, OtherModuleMoving, PendingKnockback, PyreticImminent, NoDestination, Spinning, Arrived, ArrivalHold, MisdirectionWrongWay, CastProtected, Flying }
 
     // 主執行緒寫；AI 在快照建立處讀（同一幀、模組迴圈之後）
     private static volatile int _idleReason;
@@ -434,6 +435,14 @@ public sealed class NormalMovement : RotationModule
         if (Hints.ForcedMovement != null)
         {
             _idleReason = (int)IdleReason.OtherModuleMoving;
+            return;
+        }
+
+        // 飛行／潛水中本模組的平面假設都不成立（障礙物、AOE 高度），整段不動但不放擁有權。
+        // 刻意直接讀 Condition、不加 WorldState op：不改錄影格式；離線（Condition 為 null）＝不在飛
+        if (Service.Condition is { } cond && (cond[ConditionFlag.InFlight] || cond[ConditionFlag.Diving]))
+        {
+            _idleReason = (int)IdleReason.Flying;
             return;
         }
 
