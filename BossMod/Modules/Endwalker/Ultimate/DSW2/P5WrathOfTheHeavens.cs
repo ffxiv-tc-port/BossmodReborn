@@ -152,15 +152,14 @@ sealed class P5WrathOfTheHeavensCauterizeBait(BossModule module) : BossComponent
 
     public override void AddMovementHints(int slot, Actor actor, MovementHints movementHints)
     {
-        if (_target != actor)
-            return;
-        movementHints.Add(actor.Position, SafeSpot(), Colors.Safe);
+        if (_target == actor && SafeSpot() is { } safespot)
+            movementHints.Add(actor.Position, safespot, Colors.Safe);
     }
 
     public override void DrawArenaForeground(int pcSlot, Actor pc)
     {
-        if (_target == pc)
-            Arena.AddCircle(SafeSpot(), 1f, Colors.Safe);
+        if (_target == pc && SafeSpot() is { } safespot)
+            Arena.AddCircle(safespot, 1f, Colors.Safe);
     }
 
     public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
@@ -169,12 +168,14 @@ sealed class P5WrathOfTheHeavensCauterizeBait(BossModule module) : BossComponent
             _target = actor;
     }
 
-    private WPos SafeSpot()
+    private WPos? SafeSpot()
     {
-        var charibert = Module.Enemies((uint)OID.SerCharibert).FirstOrDefault();
+        // P5 會再生一隻新的沙里貝爾，中場那隻已死的仍留在清單裡
+        var charibert = Module.Enemies((uint)OID.SerCharibert).FirstOrDefault(a => !a.IsDeadOrDestroyed);
         if (charibert == null)
-            return default;
-        return Arena.Center + 20f * (charibert.Position - Arena.Center).Normalized();
+            return null;
+        var offset = charibert.Position - Arena.Center;
+        return offset.LengthSq() > 0.01f ? Arena.Center + 20f * offset.Normalized() : null;
     }
 }
 
