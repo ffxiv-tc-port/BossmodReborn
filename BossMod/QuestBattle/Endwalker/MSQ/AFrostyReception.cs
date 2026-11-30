@@ -38,7 +38,7 @@ internal class AFrostyReception(WorldState ws) : QuestBattle(ws)
     {
         _dodgePatrol = false;
         base.CalculateAIHints(playerSlot, player, hints);
-        // 基底先跑 AddQuestAIHints、後跑目標的互動提示，放棄互動要等兩者都跑完才不會被蓋回
+        // 放棄互動在基底整段跑完後才清，不依賴 AddQuestAIHints 與目標互動提示的先後
         if (_dodgePatrol)
             hints.InteractWithTarget = null;
     }

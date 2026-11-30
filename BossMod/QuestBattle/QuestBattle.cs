@@ -385,8 +385,6 @@ public abstract class QuestBattle : ZoneModule
             }
         }
 
-        AddQuestAIHints(player, hints);
-
         curObjective = CurrentObjective;
         if (curObjective != null)
         {
@@ -402,6 +400,9 @@ public abstract class QuestBattle : ZoneModule
                 MoveNext(player, curObjective, hints);
             }
         }
+
+        // 模組層級提示最後套用：目標的 PrioritizeAll 不會蓋掉模組設的優先度，模組內的輪轉也看得到目標設的優先度
+        AddQuestAIHints(player, hints);
     }
 
     public void DrawDebugInfo()
