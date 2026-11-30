@@ -55,7 +55,11 @@ public abstract class TreasureHuntBonusTargets(WorldState ws, uint[] mandragoras
             if (e == locked)
                 e.Priority = PriorityLocked;
             else if (rank >= 0)
-                e.Priority = rank == nextMandragora ? PriorityBonus : Math.Min(e.Priority, AIHints.Enemy.PriorityUndesirable);
+            {
+                var due = rank == nextMandragora;
+                e.Priority = due ? PriorityBonus : Math.Min(e.Priority, AIHints.Enemy.PriorityUndesirable);
+                e.AvoidAOE = !due;
+            }
             else if (OtherRank(e.Actor.OID) >= 0)
                 e.Priority = PriorityBonus;
         }

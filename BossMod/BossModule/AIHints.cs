@@ -34,6 +34,7 @@ public sealed class AIHints
             Spikes = false;
             UrgentKill = false;
             SquadronFocus = 0;
+            AvoidAOE = false;
         }
 
         public Actor Actor;
@@ -57,6 +58,9 @@ public sealed class AIHints
         // 模組宣告：分隊攻略任務中該號令分隊員去打的目標，數字大者優先、0＝不宣告。只有 SquadronCommander 讀，
         // 刻意與 UrgentKill 分開：這裡不改玩家目標、不讓 AutoDuty／AutoFarm 換目標。
         public int SquadronFocus;
+        // 模組宣告：範圍技不可波及這隻（例：寶物庫還沒輪到的曼德拉）。只給外部循環插件讀（IPC Hints.AoeAvoidTargets）；
+        // BMR 自己的範圍判斷看 Priority ⇒ 設這個旗標的模組要同時把 Priority 壓到 PriorityUndesirable 以下。
+        public bool AvoidAOE;
     }
 
     public enum SpecialMode
