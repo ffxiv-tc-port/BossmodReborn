@@ -428,6 +428,7 @@ sealed class TEAStates : StateMachineBuilder
             .SetHint(StateMachine.StateHint.DowntimeStart);
         ComponentCondition<P3Inception1>(id + 0x20, 4.2f, comp => comp.AllSpheresSpawned)
             .ActivateOnEnter<P3Inception1>()
+            .ActivateOnEnter<P3Tetrashatter>()
             .ActivateOnEnter<P3Inception2>(); // note: activated early, since spheres potentially could be intercepted early, and we track their casts to start showing hints
         ActorCast(id + 0x30, _module.AlexPrime, (uint)AID.JudgmentCrystal, 4.2f, 3, true);
         // +0.7s: remaining 4 players get icon 96
@@ -438,6 +439,7 @@ sealed class TEAStates : StateMachineBuilder
             .DeactivateOnExit<P3Inception1>();
         ComponentCondition<P3Inception2>(id + 0x101, 2.2f, comp => comp.NumCasts >= 2, "Bait 2");
         ComponentCondition<P3Inception2>(id + 0x102, 2.2f, comp => comp.NumCasts >= 3, "Bait 3")
+            .DeactivateOnExit<P3Tetrashatter>()
             .DeactivateOnExit<P3Inception2>();
 
         // debuffs (restraining x2, aggravated x2, shared) appear right before cast start
