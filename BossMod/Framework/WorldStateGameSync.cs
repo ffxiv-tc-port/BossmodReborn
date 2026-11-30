@@ -76,6 +76,7 @@ sealed class WorldStateGameSync : IDisposable
 
     private unsafe delegate void ProcessPacketOpenTreasureDelegate(uint actorID, byte* packet);
     private readonly Hook<ProcessPacketOpenTreasureDelegate>? _processPacketOpenTreasureHook;
+    private readonly TreasureOpenShadow? _treasureShadow; // null＝開寶箱封包沒掛上，沒有舊判法可比
 
     private unsafe delegate void* ProcessSystemLogMessageDelegate(uint entityId, uint logMessageId, int* args, byte argCount);
     private readonly Hook<ProcessSystemLogMessageDelegate>? _processSystemLogMessageHook;
@@ -157,6 +158,11 @@ sealed class WorldStateGameSync : IDisposable
 
         TryHook("ProcessPacketOpenTreasure", "40 53 48 83 EC 20 48 8B DA 48 8D 0D ?? ?? ?? ?? 8B 52 10 E8 ?? ?? ?? ?? 48 85 C0 74 1B", ProcessPacketOpenTreasureDetour, out _processPacketOpenTreasureHook, _degradedFeatures, "開寶箱事件",
             "讀不到開寶箱事件，深層迷宮自動探索分不出哪些寶箱已經開過。");
+        if (_processPacketOpenTreasureHook != null)
+        {
+            var shadow = _treasureShadow = new(msg => Service.Logger.Information(msg));
+            _subscriptions.Add(_ws.Actors.EventOpenTreasure.Subscribe(a => shadow.NotePacket(a.InstanceID, Environment.TickCount64)));
+        }
 
         TryHook("ProcessPacketFateInfo", "E8 ?? ?? ?? ?? E9 ?? ?? ?? ?? 0F B7 4F 10 48 8D 57 12 41 B8 ?? ?? ?? ??", ProcessPacketFateInfoDetour, out _processPacketFateInfoHook, _degradedFeatures, "F.A.T.E. 出現事件",
             "讀不到 F.A.T.E. 出現的事件，優雷卡與博茲雅的自動刷怪模組不會知道有新的 F.A.T.E.。");
@@ -285,6 +291,7 @@ sealed class WorldStateGameSync : IDisposable
         {
             // RemoveActor 刻意留下讀條中消失的 Actor 的位置；換區後那些讀條不可能再接上 ⇒ 在這裡整份丟掉
             _lastCastPositions.Clear();
+            _treasureShadow?.ZoneChanged(_ws.CurrentZone, Environment.TickCount64);
             _ws.Execute(new WorldState.OpZoneChange(Service.ClientState.TerritoryType, GameMain.Instance()->CurrentContentFinderConditionId));
         }
         // proxy 在本方法裡沒有任何使用點，但取它要做 fwk->NetworkModuleProxy->ReceiverCallback 兩層裸解參考，
@@ -406,6 +413,7 @@ sealed class WorldStateGameSync : IDisposable
         if (actor.CastInfo == null)
             _lastCastPositions.Remove(id);
         DispatchActorEvents(id);
+        _treasureShadow?.Remove(id, Environment.TickCount64);
         _ws.Execute(new ActorState.OpDestroy(id));
     }
 
@@ -491,6 +499,13 @@ sealed class WorldStateGameSync : IDisposable
             _ws.Execute(new ActorState.OpForayInfo(act.InstanceID, forayInfo));
 
         DispatchActorEvents(instanceID);
+
+        // 同一幀拿到的 obj、先判類型再轉型讀；只傳值出去，不保存指標。
+        if (_treasureShadow != null && obj->ObjectKind == ObjectKind.Treasure)
+        {
+            var treasure = (Treasure*)obj;
+            _treasureShadow.Observe(instanceID, act.OID, new(posRot.X, posRot.Y, posRot.Z), (byte)treasure->Flags, (byte)treasure->State, (byte)treasure->CofferKind, Environment.TickCount64);
+        }
 
         var castInfo = chr != null ? chr->GetCastInfo() : null;
         if (castInfo != null)
