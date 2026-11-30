@@ -95,9 +95,15 @@ public abstract class ConfigNode
         return _fieldsCache[t] = discoveredFields[..index];
     }
 
+    /// <summary>上一次 <see cref="Deserialize"/> 讀不懂而留原值的欄位（「欄位名: 原因」）；null＝全部讀進來。</summary>
+    /// <remarks>刻意記錄而不拋出：覆寫 Deserialize 的節點在 base 之後的修正（陣列補長度、舊鍵換算）要照樣跑。</remarks>
+    [JsonIgnore]
+    internal List<string>? DeserializeFieldErrors;
+
     // deserialize fields from json; default implementation should work fine for most cases
     public virtual void Deserialize(JsonElement j, JsonSerializerOptions ser)
     {
+        DeserializeFieldErrors = null;
         var type = GetType();
         foreach (var jfield in j.EnumerateObject())
         {
@@ -109,10 +115,18 @@ public abstract class ConfigNode
                 if (field.GetCustomAttribute<JsonIgnoreAttribute>() != null)
                     continue;
 
-                var value = jfield.Value.Deserialize(field.FieldType, ser);
-                if (value != null)
+                // 逐欄隔離：一個欄位的值讀不懂只影響它自己，排在後面的欄位照常讀
+                try
                 {
-                    field.SetValue(this, value);
+                    var value = jfield.Value.Deserialize(field.FieldType, ser);
+                    if (value != null)
+                    {
+                        field.SetValue(this, value);
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    (DeserializeFieldErrors ??= []).Add($"{jfield.Name}: {ex.Message}");
                 }
             }
         }

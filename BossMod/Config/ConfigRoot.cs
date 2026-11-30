@@ -47,6 +47,11 @@ public sealed class ConfigRoot
                     var type = Type.GetType(jconfig.Name);
                     var node = type != null ? _nodes.GetValueOrDefault(type) : null;
                     node?.Deserialize(jconfig.Value, ser);
+                    if (node?.DeserializeFieldErrors is { Count: > 0 } fieldErrors)
+                    {
+                        ++failedNodes;
+                        Service.Logger?.Warning($"[Config] 設定節點 {jconfig.Name} 有 {fieldErrors.Count} 個欄位讀不懂，這些欄位用預設值，其他欄位照常讀取：{string.Join("；", fieldErrors)}");
+                    }
                 }
                 catch (Exception e)
                 {
