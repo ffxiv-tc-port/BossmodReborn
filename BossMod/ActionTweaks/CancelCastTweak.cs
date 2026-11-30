@@ -25,15 +25,19 @@ public sealed class CancelCastTweak(WorldState ws, AIHints hints)
         if (_config.PyreticThreshold > 0 && hints.ImminentSpecialMode.mode == AIHints.SpecialMode.Pyretic && hints.ImminentSpecialMode.activation < _ws.FutureTime(_config.PyreticThreshold))
             return true;
 
-        if (!_config.CancelCastOnDeadTarget)
-            return false;
-
         var cast = _ws.Party.Player()?.CastInfo;
         if (cast == null || cast.Action.Type == ActionType.KeyItem) // don't auto cancel quest items, that's never a good idea
             return false;
 
         var target = _ws.Actors.Find(cast.TargetID);
         if (target == null)
+            return false;
+
+        // 詠唱中目標變成 Forbidden（打了可能滅團）就取消，不看「目標死亡取消」開關；起手時 ActionManagerEx 已擋非緊急的佇列動作
+        if (hints.FindEnemy(target)?.Priority == AIHints.Enemy.PriorityForbidden)
+            return true;
+
+        if (!_config.CancelCastOnDeadTarget)
             return false;
 
         var isRaise = Service.LuminaRow<Lumina.Excel.Sheets.Action>(cast.Action.SpellId())?.DeadTargetBehaviour == 1;
