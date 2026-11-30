@@ -70,6 +70,7 @@ sealed class P2Intermission(BossModule module) : Components.GenericBaitAway(modu
     private readonly List<Actor> _crystalsOfDarkness = module.Enemies((uint)OID.CrystalOfDarkness);
     private readonly List<Actor> _iceVeil = module.Enemies((uint)OID.IceVeil);
     private bool _iceVeilInvincible = true;
+    private bool _gaiaHammer;
 
     public bool CrystalsActive => CrystalsOfLight.Any();
 
@@ -118,7 +119,10 @@ sealed class P2Intermission(BossModule module) : Components.GenericBaitAway(modu
             {
                 (uint)OID.CrystalOfLight => CrystalPriority(e.Actor, clockSpot),
                 (uint)OID.CrystalOfDarkness => AIHints.Enemy.PriorityPointless,
-                (uint)OID.IceVeil => _iceVeilInvincible ? AIHints.Enemy.PriorityInvincible : 1,
+                // 蓋亞的碎冰擊會打掉大冰晶（IceVeil）一半血量：碎冰擊之前打到 50% 以下就先不打
+                (uint)OID.IceVeil => _iceVeilInvincible ? AIHints.Enemy.PriorityInvincible
+                    : e.Actor.PendingHPRatio < (_gaiaHammer ? 0f : 0.5f) ? AIHints.Enemy.PriorityPointless
+                    : 1,
                 _ => 0
             };
         }
@@ -176,6 +180,13 @@ sealed class P2Intermission(BossModule module) : Components.GenericBaitAway(modu
     {
         if (status.ID == (uint)SID.Invincibility)
             _iceVeilInvincible = false;
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        base.OnEventCast(caster, spell);
+        if (spell.Action.ID == (uint)AID.Icecrusher)
+            _gaiaHammer = true;
     }
 
     private IEnumerable<Actor> ActiveActors(IReadOnlyList<Actor> raw) => raw.Where(a => a.IsTargetable && !a.IsDead);
