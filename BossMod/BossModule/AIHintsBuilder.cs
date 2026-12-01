@@ -526,6 +526,55 @@ public sealed class AIHintsBuilder : IDisposable
         return angle >= 10;
     }
 
+    // 甜甜圈預兆路徑在這些字後面緊接 4 位數 XXYY（可隔一個底線），貼圖照 EffectRange 縮放 ⇒ 內徑＝EffectRange×YY/XX。
+    // 讀不出來（或 YY 不在 1..XX-1）回 null，呼叫端退回內徑 3＝畫大不畫小。
+    private static readonly string[] donutOmenKeys = ["sircle_", "sicle_", "circle", "don"];
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<uint, byte> _donutInnerUnknown = new();
+
+    internal static float? OmenDonutInner(string path, byte effectRange)
+    {
+        // 路徑沒寫內外徑的預兆：內外比取模組寫法，且全錄影語料的命中／未命中距離與之相符才列。
+        var known = path switch
+        {
+            "x6fa_donut01_o0a1" => 10f / 30f,
+            "z6r1_b4_donut_01k1" => 5f / 15f,
+            "z6r2_b1_dnt_0k1" => 14f / 30f,
+            "m0777don_a_o0c" => 8f / 30f,
+            "firedonuts_30m6m0p" or "firedonuts_30m6m1t" => 6f / 30f,
+            _ => 0f
+        };
+        if (known > 0f)
+            return effectRange * known;
+        for (var k = 0; k < donutOmenKeys.Length; ++k)
+        {
+            var key = donutOmenKeys[k];
+            for (var pos = path.IndexOf(key, StringComparison.Ordinal); pos >= 0; pos = path.IndexOf(key, pos + 1, StringComparison.Ordinal))
+            {
+                var p = pos + key.Length;
+                if (p < path.Length && path[p] == '_')
+                    ++p;
+                if (p + 4 > path.Length || !char.IsAsciiDigit(path[p]) || !char.IsAsciiDigit(path[p + 1]) || !char.IsAsciiDigit(path[p + 2]) || !char.IsAsciiDigit(path[p + 3]))
+                    continue;
+                if (p + 4 < path.Length && char.IsAsciiDigit(path[p + 4]))
+                    continue;
+                var outer = (path[p] - '0') * 10 + (path[p + 1] - '0');
+                var inner = (path[p + 2] - '0') * 10 + (path[p + 3] - '0');
+                if (inner > 0 && inner < outer)
+                    return effectRange * inner / (float)outer;
+            }
+        }
+        return null;
+    }
+
+    private static AOEShapeDonut GuessDonut(ref (byte CastType, byte EffectRange, byte XAxisModifier, uint RowId, string Name, string PathAlly, string Path, int Pos, bool Omen, uint VFX) data)
+    {
+        if (OmenDonutInner(data.Path, data.EffectRange) is float inner)
+            return new AOEShapeDonut(inner, data.EffectRange);
+        if (_donutInnerUnknown.TryAdd(data.RowId, 0))
+            Service.Log($"[AutoHints] Can't determine donut inner radius from omen ({data.Path}) for {data.RowId} '{data.Name}', using 3");
+        return new AOEShapeDonut(3f, data.EffectRange);
+    }
+
     private static AOEShape? GuessShape(ref (byte CastType, byte EffectRange, byte XAxisModifier, uint, string, string, string, int, bool, uint) data, ref Actor actor) => data.CastType switch
     {
         2 => new AOEShapeCircle(data.EffectRange), // used for some point-blank aoes and enemy location-targeted - does not add caster hitbox
@@ -535,7 +584,7 @@ public sealed class AIHintsBuilder : IDisposable
         //6 => custom shapes
         //7 => new AOEShapeCircle(data.EffectRange), - used for player ground-targeted circles a-la asylum
         8 => new AOEShapeRect(default, data.XAxisModifier * HalfWidth), // charges
-        10 => new AOEShapeDonut(3, data.EffectRange),
+        10 => GuessDonut(ref data),
         11 => new AOEShapeCross(data.EffectRange, data.XAxisModifier * HalfWidth),
         12 => new AOEShapeRect(data.EffectRange, data.XAxisModifier * HalfWidth),
         13 => new AOEShapeCone(data.EffectRange, DetermineConeAngle(ref data) * HalfWidth),
