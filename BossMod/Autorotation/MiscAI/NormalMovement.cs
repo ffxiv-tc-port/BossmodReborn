@@ -97,7 +97,7 @@ public sealed class NormalMovement : RotationModule
     //    會走 RotationModuleManager.DirtyActiveModules → Module.Dispose() ⇒ 本模組的 Dispose 會在集區執行緒上清這個欄位。
     // ⇒ 這個欄位必須是**單一引用**（record class 而不是 record struct）：可空結構的指派不是原子操作，跨執行緒讀得到撕裂值；
     //    再用 Interlocked.Exchange 讓「讀取後清空」也變成不可分割的一步。
-    // Preview＝AI 已算好、還在等動身的淡色預告；FromAI＝AI 自動走位（AIManager 經 OfferAIVisualization 交來）。本模組寫的兩者恆為 false。
+    // Preview＝AI 已算好、還在等動身的預告；FromAI＝AI 自動走位（AIManager 經 OfferAIVisualization 交來）。本模組寫的兩者恆為 false。
     public sealed record class MovementVisualization(WPos Destination, WPos? NextWaypoint, bool Urgent, bool Preview = false, bool FromAI = false);
 
     private static MovementVisualization? _pendingVisualization;

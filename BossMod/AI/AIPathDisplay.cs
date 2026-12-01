@@ -26,4 +26,18 @@ internal static class AIPathDisplay
 
     /// <summary>與自動移動模組同一條換色規則（嚴格小於）。</summary>
     public static bool IsUrgent(float leewaySeconds, float urgentLeewaySeconds) => leewaySeconds < urgentLeewaySeconds;
+
+    // ---- 疊加層樣式（自動移動模組與 AI 共用）：預告＝改版前原樣的危險色細線；正在走＝依餘裕換色、加粗 ----
+
+    public const float PreviewThickness = 2.5f;
+    public const float PreviewContinuationThickness = 1.5f;
+    public const float MovingThickness = 4f;
+    public const float MovingContinuationThickness = 2.5f;
+
+    /// <summary>true＝危險色、false＝安全色。預告不看餘裕一律危險色。</summary>
+    public static bool UseDangerColor(bool preview, bool urgent) => preview || urgent;
+
+    /// <summary>主線（含箭頭與目的地圈）或轉彎下一段的粗細；外框另加固定值。</summary>
+    public static float LineThickness(bool preview, bool continuation)
+        => preview ? (continuation ? PreviewContinuationThickness : PreviewThickness) : (continuation ? MovingContinuationThickness : MovingThickness);
 }
