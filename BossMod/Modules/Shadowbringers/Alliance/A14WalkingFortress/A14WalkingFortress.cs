@@ -126,7 +126,8 @@ sealed class ConvenientSelfDestructionLarge(BossModule module) : Components.Cast
 // 結算後那道改成「下一下的位置到道尾」繼續標危險，每炸一下往前縮；炸過的後段可以站。
 sealed class Divebomb(BossModule module) : Components.GenericAOEs(module)
 {
-    private const float LaneLength = 60f, HalfWidth = 10f, TrailStep = 8.7f;
+    // 步距實測 8.6～9.4 碼、人有半徑，危險段起點比下一下炸點再往回留 TrailMargin，AI 不會貼著炸點邊緣站。
+    private const float LaneLength = 60f, HalfWidth = 10f, TrailStep = 8.7f, TrailMargin = 1.5f;
     private const double TrailFirstDelay = 0.1d, TrailInterval = 0.5d, TrailTimeout = 5d;
     private static readonly AOEShapeRect rect = new(LaneLength, HalfWidth);
     private readonly List<AOEInstance> _aoes = new(3);
@@ -207,7 +208,8 @@ sealed class Divebomb(BossModule module) : Components.GenericAOEs(module)
                 _trails.RemoveAt(i);
                 return;
             }
-            t.Aoe = new(new AOEShapeRect(LaneLength - t.Next, HalfWidth), t.Origin + t.Next * dir, t.Rotation, WorldState.FutureTime(TrailInterval));
+            var start = t.Next - TrailMargin;
+            t.Aoe = new(new AOEShapeRect(LaneLength - start, HalfWidth), t.Origin + start * dir, t.Rotation, WorldState.FutureTime(TrailInterval));
             return;
         }
     }
