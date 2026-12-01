@@ -42,9 +42,38 @@ sealed class A13ArkAngelsStates : StateMachineBuilder
             };
     }
 
+    // 開打時人還在場外（落後、中途才傳進場地）就收不到「決戰」讀條，只看得到讀完後 MR 身上的「求戰α」；
+    // 這時跳過決戰，否則之後每個讀條都會被錯配給前一個狀態。
     private void SinglePhase(uint id)
     {
-        DecisiveBattle(id, 0.2f);
+        ConditionFork(id, 0.2f, DecisiveBattleStarted, DecisiveBattleCastSeen, new Dictionary<bool, (uint seqID, Action<uint> buildState)>
+        {
+            [true] = (1u, seq =>
+            {
+                ActorCastEnd(seq + 1u, _module.BossMR, 4f, true, "Assign target");
+                MainSequence(seq);
+            }),
+            [false] = (2u, MainSequence)
+        })
+            .SetHint(StateMachine.StateHint.BossCastStart);
+    }
+
+    private bool DecisiveBattleStarted()
+    {
+        var mr = _module.BossMR();
+        return mr != null && (mr.CastInfo != null || mr.FindStatus((uint)SID.EpicVillain) != null);
+    }
+
+    private bool DecisiveBattleCastSeen()
+    {
+        if (_module.BossMR()?.CastInfo?.IsSpell(AID.DecisiveBattleMR) ?? false)
+            return true;
+        Service.Logger.Information("[A13ArkAngels] 開打時沒看到「決戰」讀條（人可能晚進場），狀態機跳過決戰、從劈雲斬接著走");
+        return false;
+    }
+
+    private void MainSequence(uint id)
+    {
         Cloudsplitter(id + 0x10000, 4.2f);
         MeikyoShisui(id + 0x20000, 4.6f);
         Meteor(id + 0x30000, 2.1f);
@@ -76,11 +105,6 @@ sealed class A13ArkAngelsStates : StateMachineBuilder
         Rampage(id + 0x280000, 15.1f);
 
         SimpleState(id + 0xFF0000, 10000, "???");
-    }
-
-    private void DecisiveBattle(uint id, float delay)
-    {
-        ActorCast(id, _module.BossMR, (uint)AID.DecisiveBattleMR, delay, 4, true, "Assign target");
     }
 
     private void Cloudsplitter(uint id, float delay)
