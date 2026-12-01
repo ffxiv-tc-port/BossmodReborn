@@ -19,6 +19,8 @@ class A13MarxEngelsStates : StateMachineBuilder
             .ActivateOnEnter<MarxThrust>()
             .ActivateOnEnter<WideAngleDiffuseLaser>()
             .ActivateOnEnter<MarxCrush>()
+            .ActivateOnEnter<CrushingWheel>()
+            .ActivateOnEnter<RadiateHeat>()
             .ActivateOnEnter<SurfaceMissile2>();
     }
 }

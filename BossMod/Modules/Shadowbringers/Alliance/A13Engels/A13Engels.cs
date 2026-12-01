@@ -139,6 +139,40 @@ sealed class WideAngleDiffuseLaser(BossModule module) : Components.RaidwideInsta
 
 class MarxCrush(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MarxCrush, new AOEShapeRect(15, 15));
 
+// 換場後才有：馬克思左右手讀 11.7 秒的碾輪夾擊（各自往內 20 碼、寬 30），讀條期間要打倒雙手。
+sealed class CrushingWheel(BossModule module) : Components.SimpleAOEs(module, (uint)AID.CrushingWheel2, new AOEShapeRect(20f, 15f));
+
+// 換場後才有：馬克思夾擊判定後約 1.9 秒起，兩個 Helper 同時放全場的放熱攻擊，每 7 秒一次、共 3 次，都沒有讀條。
+sealed class RadiateHeat(BossModule module) : Components.RaidwideInstant(module, (uint)AID.RadiateHeat, 7d)
+{
+    private const double FirstDelay = 1.9d;
+    private const int Waves = 3;
+    private int _waves;
+    private DateTime _lastWave;
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.MarxCrush)
+        {
+            _waves = 0;
+            Activation = WorldState.FutureTime(FirstDelay);
+        }
+        else if (spell.Action.ID == WatchedAction && (WorldState.CurrentTime - _lastWave).TotalSeconds > 1d) // 兩個 Helper 同一刻各放一次，只算一波
+        {
+            _lastWave = WorldState.CurrentTime;
+            ++NumCasts;
+            Activation = ++_waves < Waves ? WorldState.FutureTime(Delay) : default;
+        }
+    }
+
+    // 雙手提早被打倒時第 3 波不會來：預告過期就收掉，不留著過去的時間。
+    public override void Update()
+    {
+        if (Activation != default && (WorldState.CurrentTime - Activation).TotalSeconds > 1.5d)
+            Activation = default;
+    }
+}
+
 class PrecisionGuidedMissile2(BossModule module) : Components.BaitAwayCast(module, (uint)AID.PrecisionGuidedMissile2, 6f, tankbuster: true);
 class LaserSight1(BossModule module) : Components.SimpleAOEs(module, (uint)AID.LaserSight1, new AOEShapeRect(100, 10));
 class GuidedMissile2(BossModule module) : Components.SimpleAOEs(module, (uint)AID.GuidedMissile2, 6);
