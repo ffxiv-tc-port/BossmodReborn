@@ -76,7 +76,37 @@ sealed class AutoMobileSniperCannon(BossModule module) : Components.GenericBaitA
     }
 }
 
-class Tread(BossModule module) : Components.ChargeAOEs(module, (uint)AID.TreadTelegraph, 4f);
+// 預兆讀條結束後約 2.6～3.1 秒首領才照同一段路衝過去（4 段依序），所以每段畫到對應的那一衝為止，不隨預兆讀條結束消失。
+sealed class Tread(BossModule module) : Components.GenericAOEs(module)
+{
+    private const double ChargeDelay = 2.7d;
+    private readonly List<AOEInstance> _aoes = new(4);
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(_aoes);
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.TreadTelegraph)
+        {
+            var dir = spell.LocXZ - caster.Position;
+            _aoes.Add(new(new AOEShapeRect(dir.Length(), 4f), caster.Position.Quantized(), Angle.FromDirection(dir), Module.CastFinishAt(spell, ChargeDelay)));
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID is (uint)AID.Tread1 or (uint)AID.Tread2 && _aoes.Count != 0)
+            _aoes.RemoveAt(0);
+    }
+
+    public override void Update()
+    {
+        // 衝撞事件漏收時不讓舊的段落一直留著。
+        var stale = WorldState.CurrentTime.AddSeconds(-2d);
+        while (_aoes.Count != 0 && _aoes[0].Activation < stale)
+            _aoes.RemoveAt(0);
+    }
+}
 class Entrench(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Entrench, new AOEShapeRect(41, 4));
 
 class WaveCannon(BossModule module) : Components.SimpleAOEs(module, (uint)AID.WaveCannon, new AOEShapeCone(40, 90.Degrees()));
