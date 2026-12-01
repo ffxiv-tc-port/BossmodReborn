@@ -232,6 +232,11 @@ public sealed class UIRotationWindow : UIWindow
     private const float ArrowHalfWidth = 0.25f;
     private const float MinDrawDistanceSq = 0.25f;     // 玩家離目的點不到 0.5y 就不畫
     private const float MinSegmentLengthSq = 0.0625f;  // 短於 0.25y 的線段不畫箭頭
+    private const float PreviewAlpha = 0.4f;           // AI 預告（已算好、還在等動身）＝同一條線的淡色版
+
+    // 診斷：每個區域第一次畫出 AI 路線（預告／移動各一次）寫一行，確認這段在實機有跑
+    private ushort _aiPathLogZone;
+    private bool _aiPathLoggedPreview, _aiPathLoggedMoving;
 
     private void DrawMovementPath()
     {
@@ -257,22 +262,48 @@ public sealed class UIRotationWindow : UIWindow
 
         var y = player.PosRot.Y;
         var color = v.Urgent ? Colors.Danger : Colors.Safe;
+        var shadow = Colors.Shadows;
+        if (v.Preview)
+        {
+            color = WithAlpha(color, PreviewAlpha);
+            shadow = WithAlpha(shadow, PreviewAlpha);
+        }
         var pStart = start.ToVec3(y);
         var pDest = v.Destination.ToVec3(y);
 
-        DrawPathSegment(camera, pStart, pDest, color, PathThickness);
-        DrawDestinationMarker(camera, pDest, color);
+        DrawPathSegment(camera, pStart, pDest, color, shadow, PathThickness);
+        DrawDestinationMarker(camera, pDest, color, shadow);
 
         if (v.NextWaypoint is { } next && (next - v.Destination).LengthSq() >= MinDrawDistanceSq)
-            DrawPathSegment(camera, pDest, next.ToVec3(y), color, ContinuationThickness);
+            DrawPathSegment(camera, pDest, next.ToVec3(y), color, shadow, ContinuationThickness);
+
+        if (v.FromAI)
+            LogAIPathDrawn(v);
+    }
+
+    private static uint WithAlpha(uint abgr, float factor) => (abgr & 0x00FFFFFFu) | ((uint)((abgr >> 24) * factor) << 24);
+
+    private void LogAIPathDrawn(MiscAI.NormalMovement.MovementVisualization v)
+    {
+        var zone = _mgr.WorldState.CurrentZone;
+        if (zone != _aiPathLogZone)
+        {
+            _aiPathLogZone = zone;
+            _aiPathLoggedPreview = _aiPathLoggedMoving = false;
+        }
+        ref var logged = ref v.Preview ? ref _aiPathLoggedPreview : ref _aiPathLoggedMoving;
+        if (logged)
+            return;
+        logged = true;
+        Service.Logger.Information($"[AI] 閃避移動路徑：區域 {zone} 第一次畫出 AI 自動走位的{(v.Preview ? "預告（已算好、還在等動身）" : "移動路線")}，{(v.Urgent ? "餘裕不到 1 秒（危險色）" : "餘裕 1 秒以上（安全色）")}。");
     }
 
     // 先畫深色粗線再畫亮色細線 —— 與 MiniArena.AddLine 的外框做法相同，
     // 差別只在這裡是世界座標而且外框加得更粗（疊加層底下是 3D 場景，對比要求比雷達高）。
-    private static void DrawPathSegment(Camera camera, Vector3 from, Vector3 to, uint color, float thickness)
+    private static void DrawPathSegment(Camera camera, Vector3 from, Vector3 to, uint color, uint shadow, float thickness)
     {
         var outline = thickness + PathOutlineExtra;
-        camera.DrawWorldLine(from, to, Colors.Shadows, outline);
+        camera.DrawWorldLine(from, to, shadow, outline);
         camera.DrawWorldLine(from, to, color, thickness);
 
         var delta = to - from;
@@ -288,15 +319,15 @@ public sealed class UIRotationWindow : UIWindow
 
         side = ArrowHalfWidth * (side / MathF.Sqrt(sideLenSq));
         var tail = to - ArrowLength * dir;
-        camera.DrawWorldLine(tail + side, to, Colors.Shadows, outline);
-        camera.DrawWorldLine(tail - side, to, Colors.Shadows, outline);
+        camera.DrawWorldLine(tail + side, to, shadow, outline);
+        camera.DrawWorldLine(tail - side, to, shadow, outline);
         camera.DrawWorldLine(tail + side, to, color, thickness);
         camera.DrawWorldLine(tail - side, to, color, thickness);
     }
 
-    private static void DrawDestinationMarker(Camera camera, Vector3 center, uint color)
+    private static void DrawDestinationMarker(Camera camera, Vector3 center, uint color, uint shadow)
     {
-        camera.DrawWorldCircle(center, DestinationMarkerRadius, Colors.Shadows, PathThickness + PathOutlineExtra);
+        camera.DrawWorldCircle(center, DestinationMarkerRadius, shadow, PathThickness + PathOutlineExtra);
         camera.DrawWorldCircle(center, DestinationMarkerRadius, color, PathThickness);
     }
 }

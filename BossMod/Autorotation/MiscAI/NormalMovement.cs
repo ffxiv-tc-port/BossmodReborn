@@ -97,7 +97,8 @@ public sealed class NormalMovement : RotationModule
     //    會走 RotationModuleManager.DirtyActiveModules → Module.Dispose() ⇒ 本模組的 Dispose 會在集區執行緒上清這個欄位。
     // ⇒ 這個欄位必須是**單一引用**（record class 而不是 record struct）：可空結構的指派不是原子操作，跨執行緒讀得到撕裂值；
     //    再用 Interlocked.Exchange 讓「讀取後清空」也變成不可分割的一步。
-    public sealed record class MovementVisualization(WPos Destination, WPos? NextWaypoint, bool Urgent);
+    // Preview＝AI 已算好、還在等動身的淡色預告；FromAI＝AI 自動走位（AIManager 經 OfferAIVisualization 交來）。本模組寫的兩者恆為 false。
+    public sealed record class MovementVisualization(WPos Destination, WPos? NextWaypoint, bool Urgent, bool Preview = false, bool FromAI = false);
 
     private static MovementVisualization? _pendingVisualization;
 
@@ -107,6 +108,17 @@ public sealed class NormalMovement : RotationModule
     // 若沿用舊值，上述每一種情況都會讓上一幀的線繼續畫在早已過期的位置上。
     // Interlocked.Exchange：讀取與清空是不可分割的一步，沒有「讀完到寫 null 之間被 Execute 插進來」的遺失更新。
     public static MovementVisualization? ConsumeVisualization() => Interlocked.Exchange(ref _pendingVisualization, null);
+
+    /// <summary>AI 自動走位的路線交給疊加層；只在主執行緒、本模組這一幀的 Execute 之後呼叫（AIManager.Update）。</summary>
+    /// <remarks>欄位裡是本模組寫的值就不動（本模組優先）；是空的或 AI 留下的舊值才換成 <paramref name="vis"/>，null＝只清掉 AI 的舊值。</remarks>
+    public static void OfferAIVisualization(MovementVisualization? vis)
+    {
+        var cur = Volatile.Read(ref _pendingVisualization);
+        if (cur is { FromAI: false } || ReferenceEquals(cur, vis))
+            return;
+        // 比對失敗＝Dispose 剛在集區上清掉：照它的結果，不重試
+        Interlocked.CompareExchange(ref _pendingVisualization, vis, cur);
+    }
 
     // LeewaySeconds 低於這個值就換成危險色。取 1 秒是對齊 NavigationDecision.ActivationTimeCushion
     // 的預設值（同樣是 1 秒）—— 那是尋路自己認定的安全緩衝，低於它代表已經在吃緩衝了。

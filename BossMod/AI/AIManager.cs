@@ -106,13 +106,16 @@ sealed class AIManager : IDisposable
 
         var player = WorldState.Party.Player();
         var master = WorldState.Party[MasterSlot];
-        if (Beh != null && player != null && master != null && !WorldState.Party.Members[PartyState.PlayerSlot].InCutscene)
-            _ = Beh.Execute(player, master);
+        var running = Beh != null && player != null && master != null && !WorldState.Party.Members[PartyState.PlayerSlot].InCutscene;
+        if (running)
+            _ = Beh!.Execute(player!, master!);
         else
             Controller.Clear();
         Controller.ArrivalHoldEnabled = _config.ArrivalHold;
         Controller.ArrivalHoldDistance = _config.ArrivalHoldDistance;
         Controller.Update(player, Autorot.Hints, WorldState.CurrentTime);
+        // 純顯示。呼叫點在自動移動模組（_rotation.Update）之後、疊加層（WindowSystem.Draw）之前；AI 沒在跑就只清掉它留下的舊路線
+        Autorotation.MiscAI.NormalMovement.OfferAIVisualization(running ? Beh?.PathVisualization : null);
     }
 
     public void SwitchToIdle()

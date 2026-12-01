@@ -15,6 +15,9 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
     public float ForceMovementIn = float.MaxValue; // TODO: reconsider
     public Preset? AIPreset = aiPreset;
     private static readonly AIConfig _config = Service.Config.Get<AIConfig>();
+    private static readonly AutorotationConfig _pathConfig = Service.Config.Get<AutorotationConfig>();
+    // 疊加層用的路線：後半段（可能在執行緒集區上）整份換成新的不可變紀錄，主執行緒只讀這個參考
+    private Autorotation.MiscAI.NormalMovement.MovementVisualization? _pathVis;
     private readonly NavigationDecision.Context _naviCtx = new() { LogTag = "AI" };
     private NavigationDecision _naviDecision;
     // 背景尋路的全部輸入：主執行緒在丟到背景（_naviJob）之前取好，背景只讀這幾個欄位、不碰 hints／WorldState／Actor（主執行緒下一幀會 Clear hints、改 Actor）。
@@ -59,6 +62,9 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
 
     /// <summary>尋路用的 Context（背景執行緒寫；外部只准讀它的 <c>TryGetLookaheadDeadline</c>／<c>TryGetPathDeadline</c>）。</summary>
     public NavigationDecision.Context NavigationContext => _naviCtx;
+
+    /// <summary>最近一次後半段決定要畫的 AI 路線（null＝不畫）；任何執行緒都可讀，只供顯示。</summary>
+    public Autorotation.MiscAI.NormalMovement.MovementVisualization? PathVisualization => Volatile.Read(ref _pathVis);
     private bool _afkMode;
     private bool _followMaster; // if true, our navigation target is master rather than primary target - this happens e.g. in outdoor or in dungeons during gathering trash
     private WPos _masterPrevPos;
@@ -183,6 +189,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         if (player.IsDead)
         {
             _stillInDangerSince = default; // 死亡時不走 UpdateMovement：不歸零的話復活後第一幀就跳過 0.5 秒門檻
+            Volatile.Write(ref _pathVis, null); // 持有號誌、後半段不在跑：死亡期間不留舊路線
             return HeadStep.Done;
         }
 
@@ -1112,6 +1119,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             ctrl.NaviTargetVertical = null;
             ctrl.ForceCancelCast = true;
             LogStillInDanger(yieldMovement, "凝視／Pyretic 迫近：AI 刻意停步", true);
+            PublishPath(yieldMovement, true, false, false);
         }
         else if (misdirectionAngle != default && _naviDecision.Destination is WPos destination)
         {
@@ -1129,8 +1137,11 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             var allowMovement = forceddir.AlmostEqual(Angle.FromDirection(dir), threshold.Rad);
             if (allowMovement)
                 allowMovement = CalculateUnobstructedPathLength(forceddir) >= Math.Min(3f, distSq);
-            ctrl.NaviTargetPos = !yieldMovement && allowMovement && distSq >= 0.01f ? destination : null;
+            WPos? naviTarget = !yieldMovement && allowMovement && distSq >= 0.01f ? destination : null;
+            ctrl.NaviTargetPos = naviTarget;
             LogStillInDanger(yieldMovement, !yieldMovement && ctrl.NaviTargetPos == null ? "迷惑中：強制移動方向與目的地方向差超過 45 度、前方被擋、或目的地就在腳下" : null, true);
+            // 迷惑中不動是在等強制方向轉對，不是「還在等動身」⇒ 不畫預告
+            PublishPath(yieldMovement, false, naviTarget != null, false);
 
             float CalculateUnobstructedPathLength(Angle dir)
             {
@@ -1184,11 +1195,14 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             // 收緊判準：只有「回 null」加「場上有目標區」還不夠（玩家真的就站在最高權重格、或安全優先閘門都是正常結果），見 IsNaviStuck。
             LogNoDestination(!yieldMovement, _naviDecision.Destination == null && _naviGoalZoneCount != 0 && IsNaviStuck(in _naviDecision));
 
-            ctrl.NaviTargetPos = !yieldMovement && _ex.Now >= _navStartTime && mustMoveNow ? _naviDecision.Destination : null;
+            var naviTarget = !yieldMovement && _ex.Now >= _navStartTime && mustMoveNow ? _naviDecision.Destination : null;
+            ctrl.NaviTargetPos = naviTarget;
             ctrl.NaviTargetVertical = master != player ? _ex.MasterY : null;
             ctrl.AllowInterruptingCastByMovement = _ex.PlayerCastRemaining is float castRemaining && _naviDecision.LeewaySeconds <= castRemaining - 0.5d;
             ctrl.ForceCancelCast = false;
             LogStillInDanger(yieldMovement, null, mustMoveNow);
+            // 沒讓位、有目的地卻沒交出目標的唯一原因＝移動決策延遲或移動急迫度緩衝還沒到 ⇒ 可以畫預告
+            PublishPath(yieldMovement, false, naviTarget != null, true);
 
             //var cameraFacing = _ctrl.CameraFacing;
             //var dot = cameraFacing.Dot(_ctrl.TargetRot.Value);
@@ -1203,6 +1217,26 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
                 queueForSprint?.Push(ActionDefinitions.IDSprint, player, ActionQueue.Priority.Minimal + 100f);
             }
         }
+    }
+
+    // 純顯示：只讀 _naviDecision 與設定、不碰 ImGui／Dalamud 服務（可能在執行緒集區上跑）。內容沒變就沿用同一個實例，不每幀配置。
+    private void PublishPath(bool yielded, bool deliberateStop, bool moving, bool previewAllowed)
+    {
+        ref readonly var navi = ref _naviDecision;
+        var kind = _pathConfig.ShowMovementPath
+            ? AIPathDisplay.Classify(navi.Destination != null, yielded, deliberateStop, moving, previewAllowed, navi.LeewaySeconds)
+            : AIPathDisplay.Kind.None;
+        if (kind == AIPathDisplay.Kind.None || navi.Destination is not { } dest)
+        {
+            Volatile.Write(ref _pathVis, null);
+            return;
+        }
+        var urgent = AIPathDisplay.IsUrgent(navi.LeewaySeconds, Autorotation.MiscAI.NormalMovement.UrgentLeewaySeconds);
+        var preview = kind == AIPathDisplay.Kind.Preview;
+        var prev = _pathVis;
+        if (prev != null && prev.Destination == dest && prev.NextWaypoint == navi.NextWaypoint && prev.Urgent == urgent && prev.Preview == preview)
+            return;
+        Volatile.Write(ref _pathVis, new(dest, navi.NextWaypoint, urgent, preview, true));
     }
 
     // 與 AIHints.ForbiddenTargets 是同一批（PotentialTargets 結尾連續、優先度不高於 PriorityUndesirable 的那一段）；每幀都走，直接掃
