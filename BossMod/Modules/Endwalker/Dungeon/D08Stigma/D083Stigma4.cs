@@ -45,6 +45,7 @@ public enum SID : uint
     LeftFace = 1960 // Boss->player, extra=0x0
 }
 
+class MindhackRaidwide(BossModule module) : Components.RaidwideCast(module, (uint)AID.Mindhack);
 class Mindhack(BossModule module) : Components.StatusDrivenForcedMarch(module, 2f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace, activationLimit: 8);
 
 class ElectromagneticReleaseIn(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ElectromagneticReleaseIn, new AOEShapeDonut(7f, 60f));
@@ -65,6 +66,7 @@ class D083Stigma4States : StateMachineBuilder
     public D083Stigma4States(BossModule module) : base(module)
     {
         TrivialPhase()
+            .ActivateOnEnter<MindhackRaidwide>()
             .ActivateOnEnter<Mindhack>()
             .ActivateOnEnter<ElectromagneticReleaseIn>()
             .ActivateOnEnter<ElectromagneticReleaseOut>()
