@@ -122,18 +122,34 @@ sealed class ConvenientSelfDestructionLarge(BossModule module) : Components.Cast
 }
 
 // 三道俯衝同時開始讀條、依序結算；三道可能蓋滿全場，所以只把最先結算的當危險、下一道只預告。
+// 每道結算後約 0.1 秒起，從那道的起點往前炸 7 下（每下往前約 8.7 碼、間隔約 0.55 秒、往前 15 碼寬 20）＝傷害主體：
+// 結算後那道改成「下一下的位置到道尾」繼續標危險，每炸一下往前縮；炸過的後段可以站。
 sealed class Divebomb(BossModule module) : Components.GenericAOEs(module)
 {
-    private static readonly AOEShapeRect rect = new(60f, 10f);
+    private const float LaneLength = 60f, HalfWidth = 10f, TrailStep = 8.7f;
+    private const double TrailFirstDelay = 0.1d, TrailInterval = 0.5d, TrailTimeout = 5d;
+    private static readonly AOEShapeRect rect = new(LaneLength, HalfWidth);
     private readonly List<AOEInstance> _aoes = new(3);
+    private readonly List<Trail> _trails = new(3);
+    private readonly List<AOEInstance> _visible = new(5);
+
+    private sealed class Trail(WPos origin, Angle rotation, DateTime activation, DateTime expire)
+    {
+        public readonly WPos Origin = origin;
+        public readonly Angle Rotation = rotation;
+        public readonly DateTime Expire = expire;
+        public float Next;
+        public AOEInstance Aoe = new(rect, origin, rotation, activation);
+    }
 
     private static bool IsLane(uint aid) => aid is (uint)AID.DivebombLane1 or (uint)AID.DivebombLane2 or (uint)AID.DivebombLane3;
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
+        _visible.Clear();
+        for (var i = 0; i < _trails.Count; ++i)
+            _visible.Add(_trails[i].Aoe);
         var count = _aoes.Count;
-        if (count == 0)
-            return [];
         var max = count > 2 ? 2 : count;
         var aoes = CollectionsMarshal.AsSpan(_aoes);
         for (var i = 0; i < max; ++i)
@@ -141,8 +157,9 @@ sealed class Divebomb(BossModule module) : Components.GenericAOEs(module)
             ref var aoe = ref aoes[i];
             aoe.Risky = i == 0;
             aoe.Color = i == 0 && max > 1 ? Colors.Danger : default;
+            _visible.Add(aoe);
         }
-        return aoes[..max];
+        return CollectionsMarshal.AsSpan(_visible);
     }
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
@@ -163,10 +180,43 @@ sealed class Divebomb(BossModule module) : Components.GenericAOEs(module)
         {
             if (_aoes[i].ActorID == caster.InstanceID)
             {
+                var lane = _aoes[i];
                 _aoes.RemoveAt(i);
+                _trails.Add(new(lane.Origin, lane.Rotation, WorldState.FutureTime(TrailFirstDelay), WorldState.FutureTime(TrailTimeout)));
                 return;
             }
         }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID != (uint)AID.DivebombTrail)
+            return;
+        // 每道的軸線互相平行、相隔 20 碼，用「炸點落在哪一道的軸線上」認領，不靠施放者 id（同一個 Helper 會輪流炸不同道）。
+        for (var i = 0; i < _trails.Count; ++i)
+        {
+            var t = _trails[i];
+            var dir = t.Rotation.ToDirection();
+            var offset = caster.Position - t.Origin;
+            var along = offset.Dot(dir);
+            if (Math.Abs(offset.Dot(dir.OrthoL())) > 2f || along < -2f || along > LaneLength)
+                continue;
+            t.Next = Math.Max(t.Next, along + TrailStep);
+            if (t.Next >= LaneLength)
+            {
+                _trails.RemoveAt(i);
+                return;
+            }
+            t.Aoe = new(new AOEShapeRect(LaneLength - t.Next, HalfWidth), t.Origin + t.Next * dir, t.Rotation, WorldState.FutureTime(TrailInterval));
+            return;
+        }
+    }
+
+    public override void Update()
+    {
+        for (var i = _trails.Count - 1; i >= 0; --i)
+            if (WorldState.CurrentTime > _trails[i].Expire)
+                _trails.RemoveAt(i);
     }
 }
 

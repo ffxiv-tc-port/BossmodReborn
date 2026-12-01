@@ -25,6 +25,7 @@ public enum AID : uint
     DivebombLane1 = 18649, // Helper->self, 1.0s cast, range 60 width 20 rect
     DivebombLane2 = 18650, // Helper->self, 3.5s cast, range 60 width 20 rect
     DivebombLane3 = 18651, // Helper->self, 6.0s cast, range 60 width 20 rect
+    DivebombTrail = 18652, // Helper->self, no cast, range 15 width 20 rect, 7 hits marching down the lane after each divebomb
 
     ConvenientSelfDestructionLarge = 18664, // GoliathTank->self, 10.0s cast, range 85 circle, line of sight
     ConvenientSelfDestructionSmall = 18665, // GoliathTank->self, 8.0s cast, range 22 circle
