@@ -8,6 +8,7 @@ class HammersCells(BossModule module) : Components.GenericAOEs(module, (uint)AID
     public readonly int[] LineMovement = new int[5];
     private static readonly AOEShapeRect _shape = new(5f, 5f, 5f);
     private DateTime activation;
+    public DateTime MoveActivation => activation;
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
@@ -153,16 +154,29 @@ class HammersSpire(BossModule module) : Components.SimpleAOEs(module, (uint)AID.
             Arena.AddRect(pos, new(default, 1), 5f, 5f, 5f, Colors.Safe, 2f);
     }
 
+    // 安全格要等地板移完才出現，移完到判定只剩約 2 秒；只給目標區時 AI 會被其他目標（貼近首領等）拉住、移完才從遠處起跑。
+    // 所以另把「安全格加上它緊鄰、移動前就在的那半格」以外標成危險，生效＝地板移動那一刻，AI 會先站到邊上。
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         base.AddAIHints(slot, actor, assignment, hints);
         if (_safespot is WPos pos)
+        {
             hints.GoalZones.Add(ShapeDistance.InvertedRect(pos, new WDir(default, 1f), 5f, 5f, 10f));
+            hints.AddForbiddenZone(ShapeDistance.InvertedRect(pos, new WDir(default, 1f), 5f, 5f, 10f), _cells.MoveActivation);
+        }
     }
 
+    // 地板移動前約一秒會先來一批別的場地狀態；只在移完（0x1A）才收掉預站位，否則 AI 會在那一秒被拉離邊上。
     public override void OnEventEnvControl(byte index, uint state)
     {
-        _safespot = null;
+        if (index == 0x1A)
+            _safespot = null;
+    }
+
+    public override void Update()
+    {
+        if (_safespot != null && Casters.Count != 0 && WorldState.CurrentTime > Casters[0].Activation.AddSeconds(-1.5d))
+            _safespot = null;
     }
 
     public override void AddGlobalHints(GlobalHints hints)
