@@ -641,8 +641,8 @@
   "Show dodge movement path in world": {
     "message": "在遊戲世界顯示閃避移動路徑"
   },
-  "Draws a line in the game world from your character to the spot it is moving towards this instant, plus the next waypoint after it when the path bends. This covers both the automatic movement module of an autorotation preset and the AI's own movement (/bmrai, which other plugins can also turn on); the AI's own movement is only drawn while it is dodging something, not while it is just following a party member or target.\n\nWhen the AI has already picked where to dodge but is still waiting to start moving (Movement decision delay / Movement urgency threshold in the AI settings), the path is drawn as a preview: a thin line in the danger color.\n\nWhile moving, the line is drawn thicker: in the danger color when there is less than 1 second of safety margin left to reach that spot, otherwise in the safe color.\n\nPurely visual - it does not change where or how the AI moves.": {
-    "message": "在遊戲世界畫出一條線，從您的角色連到此刻正要前往的位置；路徑轉彎時還會多畫出接下來的那個路徑點。自動循環預設裡的自動移動模組，以及 AI 自動走位（/bmrai，其他插件也可能開啟）都會畫出；AI 自動走位只在閃避時畫，單純跟隨隊友或目標時不畫。\n\nAI 已算好要閃到哪裡、但還在等待動身時（AI 設定的「移動決策延遲」「移動急迫度緩衝」），會先以原本粗細的危險色線條畫出路線作為預告。\n\n正在移動時線條會加粗：抵達該位置的安全餘裕不到 1 秒時用危險色，否則用安全色。\n\n純顯示功能，不會改變 AI 移動的目的地或方式。"
+  "Draws a line in the game world from your character to the spot it is moving towards this instant, plus the next waypoint after it when the path bends. This covers both the automatic movement module of an autorotation preset and the AI's own movement (/bmrai, which other plugins can also turn on); the AI's own movement is only drawn while it is dodging something, not while it is just following a party member or target.\n\nWhen the AI has already picked where to dodge but is still waiting to start moving (Movement decision delay / Movement urgency threshold in the AI settings), the path is drawn as a preview: a thin white line.\n\nWhile moving, the line is drawn thicker in yellow, and turns red when there is less than 1 second of safety margin left to reach that spot. All three colors can be changed in the color scheme settings (Dodge movement path: preview / moving / less than 1 second left).\n\nPurely visual - it does not change where or how the AI moves.": {
+    "message": "在遊戲世界畫出一條線，從您的角色連到此刻正要前往的位置；路徑轉彎時還會多畫出接下來的那個路徑點。自動循環預設裡的自動移動模組，以及 AI 自動走位（/bmrai，其他插件也可能開啟）都會畫出；AI 自動走位只在閃避時畫，單純跟隨隊友或目標時不畫。\n\nAI 已算好要閃到哪裡、但還在等待動身時（AI 設定的「移動決策延遲」「移動急迫度緩衝」），會先以白色細線畫出路線作為預告。\n\n正在移動時線條加粗、畫成黃色，抵達該位置的安全餘裕不到 1 秒時換成紅色。三種顏色都可以在「色彩方案」設定裡更改（「閃避移動路徑：預告／移動中／剩不到 1 秒」）。\n\n純顯示功能，不會改變 AI 移動的目的地或方式。"
   },
   "Automatically disable autorotation when exiting combat": {
     "message": "離開戰鬥時自動停用自動循環"
@@ -766,6 +766,15 @@
   },
   "Positional colors": {
     "message": "站位顏色"
+  },
+  "Dodge movement path: preview": {
+    "message": "閃避移動路徑：預告"
+  },
+  "Dodge movement path: moving": {
+    "message": "閃避移動路徑：移動中"
+  },
+  "Dodge movement path: less than 1 second left": {
+    "message": "閃避移動路徑：剩不到 1 秒"
   },
   "Planner: background": {
     "message": "計劃器：背景"

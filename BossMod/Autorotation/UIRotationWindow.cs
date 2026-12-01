@@ -222,7 +222,7 @@ public sealed class UIRotationWindow : UIWindow
 
     // ---- 閃避移動路徑疊加層 ----
     // 顯示風格對齊 NecroLens：有方向（箭頭）、有外框（深色底線 + 亮色上線兩次畫），
-    // 從容/急迫用「換色」表達而不是疊色；預告與正在走用粗細區分（樣式見 AIPathDisplay）。
+    // 從容/急迫用「換色」表達而不是疊色；預告與正在走另用粗細區分（樣式見 AIPathDisplay，顏色在 ColorConfig）。
 
     private const float PathOutlineExtra = 2f;         // 外框比主線粗這麼多（等於每邊 1px 深色邊）
     private const float DestinationMarkerRadius = 0.5f;
@@ -258,7 +258,12 @@ public sealed class UIRotationWindow : UIWindow
             return;
 
         var y = player.PosRot.Y;
-        var color = AI.AIPathDisplay.UseDangerColor(v.Preview, v.Urgent) ? Colors.Danger : Colors.Safe;
+        var color = AI.AIPathDisplay.ColorKind(v.Preview, v.Urgent) switch
+        {
+            AI.AIPathDisplay.PathColor.Preview => Colors.MovementPathPreview,
+            AI.AIPathDisplay.PathColor.Urgent => Colors.MovementPathUrgent,
+            _ => Colors.MovementPathMoving,
+        };
         var thickness = AI.AIPathDisplay.LineThickness(v.Preview, false);
         var pStart = start.ToVec3(y);
         var pDest = v.Destination.ToVec3(y);
@@ -285,7 +290,7 @@ public sealed class UIRotationWindow : UIWindow
         if (logged)
             return;
         logged = true;
-        Service.Logger.Information($"[AI] 閃避移動路徑：區域 {zone} 第一次畫出 AI 自動走位的{(v.Preview ? "預告（已算好、還在等動身）" : "移動路線")}，{(v.Preview ? "危險色細線" : v.Urgent ? "餘裕不到 1 秒（危險色粗線）" : "餘裕 1 秒以上（安全色粗線）")}。");
+        Service.Logger.Information($"[AI] 閃避移動路徑：區域 {zone} 第一次畫出 AI 自動走位的{(v.Preview ? "預告（已算好、還在等動身）" : "移動路線")}，{(v.Preview ? "預告色細線（預設白）" : v.Urgent ? "餘裕不到 1 秒，剩不到 1 秒色粗線（預設紅）" : "餘裕 1 秒以上，移動中色粗線（預設黃）")}。");
     }
 
     // 先畫深色粗線再畫亮色細線 —— 與 MiniArena.AddLine 的外框做法相同，
