@@ -31,6 +31,13 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
     private bool _naviCasting, _naviAvoidFutureAOEs;
     private float _naviCushion, _naviSpeed, _naviActivationCushion;
     private NavigationJob? _naviJob;
+    // 提早預告（純顯示）：預告區快照只增不減、前 _naviPreviewCount 筆有效；只有後半段的 PublishPath 讀，寫入規則同上
+    private (Func<WPos, float> shapeDistance, DateTime activation)[] _naviPreview = [];
+    private int _naviPreviewCount;
+    private readonly AIPathPreview _earlyPreview = new();
+    private AIPathLineDigest.Kind? _lineKind; // 目前這一段線是哪一種出現的；null＝沒有線
+    private DateTime _lineStart;
+    private bool _lineSawReal;
     // 反轉去抖動：只有背景尋路（號誌保證同一時間一個）讀寫；開關與秒數由 LaunchNavigation 在主執行緒抄好
     private readonly NavigationDecision.Hysteresis _naviSticky = new();
     private bool _naviStickyOn;
@@ -648,6 +655,13 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         if (_naviGoals.Length != goals.Count)
             _naviGoals = goals.Count == 0 ? [] : new Func<WPos, float>[goals.Count];
         goals.CopyTo(_naviGoals);
+        var preview = hints.PreviewForbiddenZones;
+        if (_naviPreview.Length < preview.Count)
+            _naviPreview = new (Func<WPos, float>, DateTime)[preview.Count];
+        preview.CopyTo(_naviPreview);
+        if (_naviPreviewCount > preview.Count)
+            Array.Clear(_naviPreview, preview.Count, _naviPreviewCount - preview.Count);
+        _naviPreviewCount = preview.Count;
         _naviMap = hints.CapturePathfindMap();
         _naviNow = WorldState.CurrentTime;
         _naviPosition = player.Position;
@@ -1219,24 +1233,92 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         }
     }
 
-    // 純顯示：只讀 _naviDecision 與設定、不碰 ImGui／Dalamud 服務（可能在執行緒集區上跑）。內容沒變就沿用同一個實例，不每幀配置。
+    // 純顯示：只讀 _naviDecision、尋路快照與設定、不碰 ImGui／Dalamud 服務（可能在執行緒集區上跑）。內容沒變就沿用同一個實例，不每幀配置。
+    // 提早預告只在 AI 自己判定「沒有要閃的危險」（餘裕無限）時補上；AI 自己的線一出現就畫 AI 的線。
     private void PublishPath(bool yielded, bool deliberateStop, bool moving, bool previewAllowed)
     {
         ref readonly var navi = ref _naviDecision;
         var kind = _pathConfig.ShowMovementPath
             ? AIPathDisplay.Classify(navi.Destination != null, yielded, deliberateStop, moving, previewAllowed, navi.LeewaySeconds)
             : AIPathDisplay.Kind.None;
-        if (kind == AIPathDisplay.Kind.None || navi.Destination is not { } dest)
+        WPos dest;
+        WPos? next;
+        var early = false;
+        if (kind != AIPathDisplay.Kind.None && navi.Destination is { } aiDest)
         {
+            dest = aiDest;
+            next = navi.NextWaypoint;
+        }
+        else if (kind == AIPathDisplay.Kind.None && _pathConfig.ShowMovementPath && previewAllowed && !yielded && !deliberateStop
+            && !(navi.LeewaySeconds < float.MaxValue) && TryEarlyPreview(out dest, out next))
+        {
+            early = true;
+        }
+        else
+        {
+            TrackLine(null);
             Volatile.Write(ref _pathVis, null);
             return;
         }
-        var urgent = AIPathDisplay.IsUrgent(navi.LeewaySeconds, Autorotation.MiscAI.NormalMovement.UrgentLeewaySeconds);
-        var preview = kind == AIPathDisplay.Kind.Preview;
+        var urgent = !early && AIPathDisplay.IsUrgent(navi.LeewaySeconds, Autorotation.MiscAI.NormalMovement.UrgentLeewaySeconds);
+        var preview = early || kind == AIPathDisplay.Kind.Preview;
+        TrackLine(early ? AIPathLineDigest.Kind.EarlyPreview : preview ? AIPathLineDigest.Kind.Preview : AIPathLineDigest.Kind.MovingAtOnce);
         var prev = _pathVis;
-        if (prev != null && prev.Destination == dest && prev.NextWaypoint == navi.NextWaypoint && prev.Urgent == urgent && prev.Preview == preview)
+        if (prev != null && prev.Destination == dest && prev.NextWaypoint == next && prev.Urgent == urgent && prev.Preview == preview)
             return;
-        Volatile.Write(ref _pathVis, new(dest, navi.NextWaypoint, urgent, preview, true));
+        Volatile.Write(ref _pathVis, new(dest, next, urgent, preview, true));
+    }
+
+    // 有「畫出來但還不危險」的 AOE 蓋到腳下：用這一幀的尋路快照在背景另算一次（不碰 AI 自己的尋路），拿最近一次的結果
+    private bool TryEarlyPreview(out WPos dest, out WPos? next)
+    {
+        dest = default;
+        next = null;
+        if (!_exLaunched || _naviPreviewCount == 0 || AIPathPreview.SoonestCovering(_naviPreview, _naviPreviewCount, _naviPosition, _naviNow) == null)
+        {
+            _earlyPreview.Reset();
+            return false;
+        }
+        _earlyPreview.TryStart(_naviForbidden, _naviPreview, _naviPreviewCount, _naviGoals, in _naviMap, _naviNow, _naviPosition, _naviCasting, _naviSpeed, _naviCushion, _naviActivationCushion);
+        return _earlyPreview.TryGetResult(_ex.Now, out dest, out next);
+    }
+
+    // 線「從沒有到出現」記一筆（種類與離判定幾秒）；提早預告之後 AI 自己的線出現時記早了幾秒
+    private void TrackLine(AIPathLineDigest.Kind? kind)
+    {
+        var now = _ex.Now;
+        if (kind is not { } k)
+        {
+            _lineKind = null;
+            AIPathLineDigest.Tick(now);
+            return;
+        }
+        if (_lineKind == null)
+        {
+            _lineKind = k;
+            _lineStart = now;
+            _lineSawReal = k != AIPathLineDigest.Kind.EarlyPreview;
+            var soonest = k == AIPathLineDigest.Kind.EarlyPreview ? AIPathPreview.SoonestCovering(_naviPreview, _naviPreviewCount, _naviPosition, _naviNow) : SoonestForbiddenCovering();
+            AIPathLineDigest.Record(k, now, soonest is DateTime s ? (float)(s - now).TotalSeconds : float.NaN);
+            return;
+        }
+        if (!_lineSawReal && k != AIPathLineDigest.Kind.EarlyPreview)
+        {
+            _lineSawReal = true;
+            AIPathLineDigest.RecordGain(now, (float)(now - _lineStart).TotalSeconds);
+        }
+        AIPathLineDigest.Tick(now);
+    }
+
+    private DateTime? SoonestForbiddenCovering()
+    {
+        if (!_exLaunched)
+            return null;
+        DateTime? soonest = null;
+        foreach (var z in _naviForbidden)
+            if (z.Item2 > _naviNow && (soonest == null || z.Item2 < soonest) && z.Item1(_naviPosition) <= 0f)
+                soonest = z.Item2;
+        return soonest;
     }
 
     // 與 AIHints.ForbiddenTargets 是同一批（PotentialTargets 結尾連續、優先度不高於 PriorityUndesirable 的那一段）；每幀都走，直接掃

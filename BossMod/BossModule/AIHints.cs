@@ -151,6 +151,13 @@ public sealed class AIHints
 
     public static bool LookaheadEnabled => _config.DodgeLookahead;
 
+    /// <summary>畫出來但還不算危險的 AOE（<see cref="Components.GenericAOEs"/> 的 Risky＝false）。</summary>
+    /// <remarks>只給「閃避移動路徑」的白色預告用：尋路、移動決策與其他提示一律不讀它。疊加層關著時不收集。</remarks>
+    public readonly List<(Func<WPos, float> shapeDistance, DateTime activation)> PreviewForbiddenZones = [];
+
+    public static bool PreviewZonesWanted => _pathConfig.ShowMovementPath;
+    private static readonly Autorotation.AutorotationConfig _pathConfig = Service.Config.Get<Autorotation.AutorotationConfig>();
+
     // positioning: list of goal functions
     // AI will try to move to reach non-forbidden point with highest goal value (sum of values returned by all functions)
     // guideline: rotation modules should return 1 if it would use single-target action from that spot, 2 if it is also a positional, 3 if it would use aoe that would hit minimal viable number of targets, +1 for each extra target
@@ -254,8 +261,11 @@ public sealed class AIHints
         InteractWithTarget = null;
         ForbiddenZones.Clear();
         FutureForbiddenZones.Clear();
+        PreviewForbiddenZones.Clear();
         (_zoneFnPrev, _zoneFnCur) = (_zoneFnCur, _zoneFnPrev);
         _zoneFnCur.Clear();
+        (_previewFnPrev, _previewFnCur) = (_previewFnCur, _previewFnPrev);
+        _previewFnCur.Clear();
         GoalZones.Clear();
         RecommendedPositional = default;
         PositionalHintDisplayOnly = default;
@@ -358,20 +368,28 @@ public sealed class AIHints
     public void AddFutureForbiddenZone(Func<WPos, float> shapeDistance, DateTime activation) => FutureForbiddenZones.Add((shapeDistance, activation));
     public void AddFutureForbiddenZone(AOEShape shape, WPos origin, Angle rot, DateTime activation) => FutureForbiddenZones.Add((ShapeDistanceReused(shape, origin, rot), activation));
 
+    // 另用一組沿用表：不佔危險區那組的容量，危險區拿到的委派與沒有這一項時完全相同
+    public void AddPreviewForbiddenZone(AOEShape shape, WPos origin, Angle rot, DateTime activation)
+        => PreviewForbiddenZones.Add((ShapeDistanceReused(shape, origin, rot, _previewFnCur, _previewFnPrev), activation));
+
     // 上一幀（含本幀稍早）用同一個形狀實例、逐位元相同的位置與角度建過的距離委派直接沿用：輸入相同的純函式，求值結果相同。
     // 只收下面這幾種密封形狀——Distance 只讀 init 參數、閉包不帶可變狀態；AOEShapeCustom（自帶快取與清單）與模組自訂形狀照舊每次新建。
     private List<(AOEShape Shape, WPos Origin, Angle Rot, Func<WPos, float> Fn)> _zoneFnPrev = [], _zoneFnCur = [];
+    private List<(AOEShape Shape, WPos Origin, Angle Rot, Func<WPos, float> Fn)> _previewFnPrev = [], _previewFnCur = [];
     private const int ZoneFnMemoCap = 256;
 
-    private Func<WPos, float> ShapeDistanceReused(AOEShape shape, WPos origin, Angle rot)
+    private Func<WPos, float> ShapeDistanceReused(AOEShape shape, WPos origin, Angle rot) => ShapeDistanceReused(shape, origin, rot, _zoneFnCur, _zoneFnPrev);
+
+    private static Func<WPos, float> ShapeDistanceReused(AOEShape shape, WPos origin, Angle rot, List<(AOEShape Shape, WPos Origin, Angle Rot, Func<WPos, float> Fn)> cur,
+        List<(AOEShape Shape, WPos Origin, Angle Rot, Func<WPos, float> Fn)> prev)
     {
         if (shape is not (AOEShapeCircle or AOEShapeCone or AOEShapeDonut or AOEShapeDonutSector or AOEShapeRect or AOEShapeCross or AOEShapeTriCone or AOEShapeCapsule))
             return shape.Distance(origin, rot);
-        if (FindZoneFn(_zoneFnCur, shape, origin, rot) is { } fn)
+        if (FindZoneFn(cur, shape, origin, rot) is { } fn)
             return fn;
-        fn = FindZoneFn(_zoneFnPrev, shape, origin, rot) ?? shape.Distance(origin, rot);
-        if (_zoneFnCur.Count < ZoneFnMemoCap)
-            _zoneFnCur.Add((shape, origin, rot, fn));
+        fn = FindZoneFn(prev, shape, origin, rot) ?? shape.Distance(origin, rot);
+        if (cur.Count < ZoneFnMemoCap)
+            cur.Add((shape, origin, rot, fn));
         return fn;
     }
 
