@@ -7418,5 +7418,72 @@
       "ViewHeight": 60,
       "Filename": "188.30.1.bmp"
     }
+  ],
+  "986.784": [
+    {
+      "MinBoundsX": -35.5,
+      "MinBoundsY": -714,
+      "MinBoundsZ": -22,
+      "MaxBoundsX": 169,
+      "MaxBoundsY": -694.5,
+      "MaxBoundsZ": 193,
+      "OriginX": -35.5,
+      "OriginZ": -22,
+      "ViewWidth": 60,
+      "ViewHeight": 60,
+      "Filename": "986.784.1.bmp"
+    },
+    {
+      "MinBoundsX": -103,
+      "MinBoundsY": -652,
+      "MinBoundsZ": 286,
+      "MaxBoundsX": -43,
+      "MaxBoundsY": -646.5,
+      "MaxBoundsZ": 346,
+      "OriginX": -103,
+      "OriginZ": 286,
+      "ViewWidth": 60,
+      "ViewHeight": 60,
+      "Filename": "986.784.2.bmp"
+    },
+    {
+      "MinBoundsX": -206.5,
+      "MinBoundsY": -6,
+      "MinBoundsZ": -27,
+      "MaxBoundsX": 30.5,
+      "MaxBoundsY": 64.5,
+      "MaxBoundsZ": 485,
+      "OriginX": -206.5,
+      "OriginZ": -27,
+      "ViewWidth": 60,
+      "ViewHeight": 60,
+      "Filename": "986.784.3.bmp"
+    },
+    {
+      "MinBoundsX": -171,
+      "MinBoundsY": 678,
+      "MinBoundsZ": -163,
+      "MaxBoundsX": 23,
+      "MaxBoundsY": 711.5,
+      "MaxBoundsZ": 216,
+      "OriginX": -171,
+      "OriginZ": -163,
+      "ViewWidth": 60,
+      "ViewHeight": 60,
+      "Filename": "986.784.4.bmp"
+    },
+    {
+      "MinBoundsX": -74,
+      "MinBoundsY": 740,
+      "MinBoundsZ": 323,
+      "MaxBoundsX": -14,
+      "MaxBoundsY": 745.5,
+      "MaxBoundsZ": 383,
+      "OriginX": -74,
+      "OriginZ": 323,
+      "ViewWidth": 60,
+      "ViewHeight": 60,
+      "Filename": "986.784.5.bmp"
+    }
   ]
 }
