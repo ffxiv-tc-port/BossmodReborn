@@ -143,7 +143,7 @@ sealed class Magnetism(BossModule module) : Components.GenericKnockback(module)
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
-        if (spell.Action.ID is (uint)AID.DynamicPoundKB or (uint)AID.DynamicPoundPull or (uint)AID.DynamicScraplinePull or (uint)AID.DynamicScraplinePull)
+        if (spell.Action.ID is (uint)AID.DynamicPoundKB or (uint)AID.DynamicPoundPull or (uint)AID.DynamicScraplineKB or (uint)AID.DynamicScraplinePull)
         {
             negativeCharge = default;
             positiveCharge = default;
