@@ -109,7 +109,45 @@ sealed class Tread(BossModule module) : Components.GenericAOEs(module)
 }
 class Entrench(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Entrench, new AOEShapeRect(41, 4));
 
-class WaveCannon(BossModule module) : Components.SimpleAOEs(module, (uint)AID.WaveCannon, new AOEShapeCone(40, 90.Degrees()));
+// 最後一段衝撞（Tread2）停在場邊後約 4.2 秒，首領面向場地中心放波動砲；讀條只有 2.2 秒、扇形蓋住大半個場地，
+// 所以衝撞一落地就照落點與朝向預測，讀條開始後改用讀條本身。
+sealed class WaveCannon(BossModule module) : Components.GenericAOEs(module, (uint)AID.WaveCannon)
+{
+    private const double PredictedDelay = 4.2d;
+    private static readonly AOEShapeCone cone = new(40f, 90f.Degrees());
+    private readonly List<AOEInstance> _aoes = new(1);
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(_aoes);
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.Tread2)
+        {
+            var origin = spell.TargetXZ;
+            _aoes.Clear();
+            _aoes.Add(new(cone, origin.Quantized(), Angle.FromDirection(Arena.Center - origin), WorldState.FutureTime(PredictedDelay)));
+        }
+        else if (spell.Action.ID == WatchedAction)
+        {
+            _aoes.Clear();
+        }
+    }
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == WatchedAction)
+        {
+            _aoes.Clear();
+            _aoes.Add(new(cone, spell.LocXZ, spell.Rotation, Module.CastFinishAt(spell), actorID: caster.InstanceID));
+        }
+    }
+
+    public override void Update()
+    {
+        if (_aoes.Count != 0 && _aoes[0].ActorID == default && _aoes[0].Activation.AddSeconds(2d) < WorldState.CurrentTime)
+            _aoes.Clear();
+    }
+}
 
 class AtomicFlame(BossModule module) : Components.RaidwideCast(module, (uint)AID.AtomicFlame);
 class Wheel(BossModule module) : Components.SingleTargetCast(module, (uint)AID.Wheel);
