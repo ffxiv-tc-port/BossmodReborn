@@ -104,7 +104,11 @@ public abstract partial class AutoClear : ZoneModule
 
     private readonly Dictionary<ulong, PomanderID> _chestContentsGold = [];
     private readonly Dictionary<ulong, int> _chestContentsSilver = [];
+    // 不變式：_openedChests＝開寶箱封包與 Treasure.Flags 已開位元任一判已開（只增不減，換層才清）；
+    // _flagOnlyOpenedChests ⊆ _openedChests，是「只有已開位元、還沒收到封包」的那些，只供診斷與避免小地圖重複扣格。
     private readonly HashSet<ulong> _openedChests = [];
+    private readonly HashSet<ulong> _flagOnlyOpenedChests = [];
+    private bool _flagOnlySkipLogged;
     private readonly HashSet<ulong> _fakeExits = [];
     private PomanderID? _lastChestContentsGold;
     private bool _lastChestMagicite;
@@ -115,7 +119,7 @@ public abstract partial class AutoClear : ZoneModule
     /// </summary>
     /// <remarks>
     /// 這只是<b>其中一個</b>停止標示的條件，不是唯一條件——挖出來之後實體通常也會離開
-    /// <c>ObjectTable</c>，而且 <see cref="_openedChests"/> 也會收到 <c>EventOpenTreasure</c>。
+    /// <c>ObjectTable</c>，而且 <see cref="_openedChests"/> 也會判它已開（開寶箱封包或已開位元）。
     /// 三者任一成立就不再標，所以就算台服這條系統訊息沒有觸發（同檔 7248 就有前例），
     /// 失敗形式也只是「多標一下下」，不會標到錯的地方。
     /// </remarks>
@@ -272,6 +276,7 @@ public abstract partial class AutoClear : ZoneModule
                     ++Kills;
             }),
             ws.Actors.EventOpenTreasure.Subscribe(OnOpenTreasure),
+            ws.Actors.TreasureFlagOpened.Subscribe(OnTreasureFlagOpened),
             ws.Actors.EventObjectAnimation.Subscribe(OnEObjAnim),
             ws.DeepDungeon.MapDataChanged.Subscribe(_ =>
             {
@@ -416,8 +421,27 @@ public abstract partial class AutoClear : ZoneModule
 
     private void OnOpenTreasure(Actor chest)
     {
+        // 已開位元先到過的箱已經扣過小地圖那一格，封包晚到不再扣第二次。
+        var countedByFlag = _flagOnlyOpenedChests.Remove(chest.InstanceID);
         _openedChests.Add(chest.InstanceID);
+        if (!countedByFlag)
+            ForgetOpenedChest(chest);
+    }
+
+    private void OnTreasureFlagOpened(Actor chest)
+    {
+        if (!_openedChests.Add(chest.InstanceID))
+            return;
+        _flagOnlyOpenedChests.Add(chest.InstanceID);
         ForgetOpenedChest(chest);
+    }
+
+    // 每次進入只記第一筆：要的是「已開位元在深層迷宮的語意」的實機證據，不是每個箱都記。
+    private void LogFlagOnlySkip(Actor player, Actor chest)
+    {
+        _flagOnlySkipLogged = true;
+        Service.Logger.Information(string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"[DD] 寶箱 DataId {chest.OID}（實體 {chest.InstanceID:X8}）只有 Treasure.Flags 已開位元判已開、沒收到開寶箱封包，照「任一判已開就算已開」跳過（本次進入只記第一筆）：第 {Palace.Floor} 層，可選取={chest.IsTargetable}，距離 {player.DistanceToHitbox(chest):F1} 米"));
     }
 
     /// <summary>
@@ -541,6 +565,7 @@ public abstract partial class AutoClear : ZoneModule
         _aggroInteractFuseBlown = false;
         _aggroInteractLoggedFloor = 255;
         _openedChests.Clear();
+        _flagOnlyOpenedChests.Clear();
         _fakeExits.Clear();
         _unreachableCoffers.Clear();
         _cofferProgressId = 0;
@@ -3073,7 +3098,11 @@ public abstract partial class AutoClear : ZoneModule
             }
 
             if (_openedChests.Contains(a.InstanceID) || _fakeExits.Contains(a.InstanceID) || _unreachableCoffers.Contains(a.InstanceID))
+            {
+                if (!_flagOnlySkipLogged && _flagOnlyOpenedChests.Contains(a.InstanceID) && !_fakeExits.Contains(a.InstanceID) && !_unreachableCoffers.Contains(a.InstanceID))
+                    LogFlagOnlySkip(player, a);
                 continue;
+            }
 
             var oid = a.OID;
             var isBronze = BronzeChestIDs.Contains(oid);
@@ -4789,7 +4818,7 @@ public abstract partial class AutoClear : ZoneModule
     /// 重新收集目前該標示的埋藏寶藏實體到 <see cref="_hoardActors"/>。
     /// </summary>
     /// <remarks>
-    /// 停止標示的條件有三個，任一成立就不收：①實體已經不在 <c>ObjectTable</c> 裡（挖走之後的常態）；②<see cref="_openedChests"/> 收到過這個實體的 <c>EventOpenTreasure</c>；③這一層已經跳過「發現了埋藏的寶藏！」系統訊息（<see cref="_hoardFound"/>）。
+    /// 停止標示的條件有三個，任一成立就不收：①實體已經不在 <c>ObjectTable</c> 裡（挖走之後的常態）；②<see cref="_openedChests"/> 判這個實體已開（開寶箱封包或已開位元）；③這一層已經跳過「發現了埋藏的寶藏！」系統訊息（<see cref="_hoardFound"/>）。
     /// 🔴 <b>刻意不做「沒用魔陶器：感知寶藏就不標」這種閘門。</b>本函式的唯一資料來源是實體
     /// 在不在 <c>ObjectTable</c> 裡：在就標、不在就什麼都不畫。因此「沒照出來的時候實體到底
     /// 會不會出現在 <c>ObjectTable</c>」這個離線證不了的問題，最壞情況只是<b>這個功能不顯示</b>，

@@ -39,6 +39,8 @@ public sealed class ActorState : IEnumerable<Actor>
                 ops.Add(new OpDead(instanceID, true));
             if (act.InCombat)
                 ops.Add(new OpCombat(instanceID, true));
+            if (act.IsTreasureFlagOpened)
+                ops.Add(new OpTreasureFlagOpened(instanceID));
             if (act.ModelState != default)
                 ops.Add(new OpModelState(instanceID, act.ModelState));
             if (act.EventState != default)
@@ -676,5 +678,19 @@ public sealed class ActorState : IEnumerable<Actor>
     {
         protected override void ExecActor(WorldState ws, Actor actor) => ws.Actors.EventOpenTreasure.Fire(actor);
         public override void Write(ReplayRecorder.Output output) => output.EmitFourCC("OPNT"u8).EmitActor(InstanceID);
+    }
+
+    // 刻意不併進 EventOpenTreasure：影子比對靠那個事件記「收到封包」，併進去就分不出兩種判法。
+    public Event<Actor> TreasureFlagOpened = new();
+    public sealed record class OpTreasureFlagOpened(ulong InstanceID) : Operation(InstanceID)
+    {
+        protected override void ExecActor(WorldState ws, Actor actor)
+        {
+            if (actor.IsTreasureFlagOpened)
+                return;
+            actor.IsTreasureFlagOpened = true;
+            ws.Actors.TreasureFlagOpened.Fire(actor);
+        }
+        public override void Write(ReplayRecorder.Output output) => output.EmitFourCC("OPNF"u8).EmitActor(InstanceID);
     }
 }

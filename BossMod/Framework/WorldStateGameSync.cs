@@ -504,7 +504,10 @@ sealed class WorldStateGameSync : IDisposable
         if (_treasureShadow != null && obj->ObjectKind == ObjectKind.Treasure)
         {
             var treasure = (Treasure*)obj;
-            _treasureShadow.Observe(instanceID, act.OID, new(posRot.X, posRot.Y, posRot.Z), (byte)treasure->Flags, (byte)treasure->State, (byte)treasure->CofferKind, Environment.TickCount64);
+            var flags = (byte)treasure->Flags;
+            _treasureShadow.Observe(instanceID, act.OID, new(posRot.X, posRot.Y, posRot.Z), flags, (byte)treasure->State, (byte)treasure->CofferKind, Environment.TickCount64);
+            if (!act.IsTreasureFlagOpened && (flags & TreasureOpenShadow.FlagOpened) != 0)
+                _ws.Execute(new ActorState.OpTreasureFlagOpened(instanceID));
         }
 
         var castInfo = chr != null ? chr->GetCastInfo() : null;
