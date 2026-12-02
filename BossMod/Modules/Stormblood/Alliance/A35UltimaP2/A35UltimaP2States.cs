@@ -10,6 +10,8 @@ class A35UltimaP2States : StateMachineBuilder
             .ActivateOnEnter<Auralight2>()
             .ActivateOnEnter<Bombardment>()
             .ActivateOnEnter<Embrace2>()
+            .ActivateOnEnter<EmbraceTrap>()
+            .ActivateOnEnter<RayOfLight>()
             .ActivateOnEnter<GrandCrossAOE>()
             .ActivateOnEnter<Holy>()
             .ActivateOnEnter<HolyIVBait>()

@@ -13,6 +13,7 @@ class A34UltimaP1States : StateMachineBuilder
             .ActivateOnEnter<TimeEruption>()
             .ActivateOnEnter<Eruption2>()
             .ActivateOnEnter<ControlTower2>()
+            .ActivateOnEnter<Towerfall>()
             .ActivateOnEnter<ExtremeEdge1>()
             .ActivateOnEnter<ExtremeEdge2>()
             .ActivateOnEnter<CrushWeapon>()

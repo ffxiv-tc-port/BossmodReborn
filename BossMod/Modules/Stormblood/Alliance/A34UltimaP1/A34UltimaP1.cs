@@ -11,6 +11,44 @@ class TimeEruption(BossModule module) : Components.SimpleAOEGroupsByTimewindow(m
 class Eruption2(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Eruption2, 8f);
 class ControlTower2(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ControlTower2, 6f);
 
+// 統治之塔倒塌：塔落地後同位置出現地上物件，它的面向＝倒塌方向，約 9.4 秒後沿這個方向打一道直線（不讀條）。
+sealed class Towerfall(BossModule module) : Components.GenericAOEs(module, (uint)AID.Towerfall)
+{
+    private static readonly AOEShapeRect rect = new(40.5f, 5f);
+    private readonly List<(ulong Marker, AOEInstance AOE)> _aoes = new(2);
+    private readonly List<AOEInstance> _active = new(2);
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
+    {
+        _active.Clear();
+        for (var i = 0; i < _aoes.Count; ++i)
+            _active.Add(_aoes[i].AOE);
+        return CollectionsMarshal.AsSpan(_active);
+    }
+
+    public override void OnActorCreated(Actor actor)
+    {
+        if (actor.OID == (uint)OID.TowerfallMarker)
+            _aoes.Add((actor.InstanceID, new(rect, actor.Position.Quantized(), actor.Rotation, WorldState.FutureTime(9.4d))));
+    }
+
+    public override void OnActorDestroyed(Actor actor)
+    {
+        if (actor.OID == (uint)OID.TowerfallMarker)
+            _aoes.RemoveAll(a => a.Marker == actor.InstanceID);
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == WatchedAction)
+        {
+            ++NumCasts;
+            var pos = caster.Position;
+            _aoes.RemoveAll(a => a.AOE.Origin.InCircle(pos, 1f));
+        }
+    }
+}
+
 abstract class ExtremeEdge(BossModule module, uint aid) : Components.SimpleAOEs(module, aid, new AOEShapeRect(60f, 18f));
 class ExtremeEdge1(BossModule module) : ExtremeEdge(module, (uint)AID.ExtremeEdge1);
 class ExtremeEdge2(BossModule module) : ExtremeEdge(module, (uint)AID.ExtremeEdge2);
