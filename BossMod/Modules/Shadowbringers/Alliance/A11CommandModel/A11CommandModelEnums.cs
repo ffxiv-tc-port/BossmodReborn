@@ -37,4 +37,12 @@ public enum AID : uint
 
     GroundBombingStart = 19250, // ServiceModel->self, no cast, single-target; starts the looping flight
     GroundEnergyBomb = 18618, // Helper->self, no cast, range 5 circle, at the flying ServiceModel every ~1.07s
+
+    SystematicTargeting = 18628, // Boss->self, 2.2s cast, single-target; 4-6 ServiceModels lock on, marked players get icon 164
+    HighPoweredLaser = 18629, // ServiceModel->self, no cast, range 70 width 4 rect, along the model's facing ~6.6s after VisualState 0x87
+}
+
+public enum SID : uint
+{
+    VisualState = 2056, // none->Boss/ServiceModel, extra 0x87 = turret lock-on (HighPoweredLaser), 0x88 = ground bombing
 }

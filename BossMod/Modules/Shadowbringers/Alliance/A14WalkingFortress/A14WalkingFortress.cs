@@ -222,6 +222,51 @@ sealed class Divebomb(BossModule module) : Components.GenericAOEs(module)
     }
 }
 
+// 戰車雷射：點名約 3.3 秒後，離被點名者最近的大型戰車朝他打一道直線（不讀條、打得到被點名者）⇒ 當誘導：
+// 被點名者把線帶離隊友，其他人避開那道線。
+sealed class GoliathTankLaserTurret(BossModule module) : Components.GenericBaitAway(module, (uint)AID.LaserTurretTank)
+{
+    private static readonly AOEShapeRect rect = new(85f, 5f);
+    private readonly List<Actor> _tanks = module.Enemies((uint)OID.GoliathTank);
+
+    public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
+    {
+        if (iconID != (uint)IconID.TurretLockon)
+            return;
+        Actor? closest = null;
+        var bestDistSq = float.MaxValue;
+        var count = _tanks.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var t = _tanks[i];
+            var distSq = (t.Position - actor.Position).LengthSq();
+            if (!t.IsDeadOrDestroyed && distSq < bestDistSq)
+            {
+                bestDistSq = distSq;
+                closest = t;
+            }
+        }
+        if (closest != null)
+            CurrentBaits.Add(new(closest, actor, rect, WorldState.FutureTime(3.3d)));
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == WatchedAction)
+        {
+            ++NumCasts;
+            CurrentBaits.RemoveAll(b => b.Source == caster);
+        }
+    }
+
+    public override void Update()
+    {
+        // 漏掉發射事件（戰車中途倒下等）時的上限：生效時間過了 2 秒還在就撤掉。
+        var limit = WorldState.FutureTime(-2d);
+        CurrentBaits.RemoveAll(b => b.Activation < limit || b.Source.IsDeadOrDestroyed);
+    }
+}
+
 // 首領的無敵來自大型戰車的連線、戰車全倒才解除，所以首領無敵期間先打戰車；首領本身由 UnclaimedCastAOEs 降成無敵優先度。
 // 只把預設優先度的戰車拉高：被判成不該打（沒在跟我方戰鬥等）的照舊。
 sealed class GoliathTankPriority(BossModule module) : BossComponent(module)

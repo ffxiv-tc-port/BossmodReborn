@@ -21,6 +21,7 @@ sealed class A14WalkingFortressStates : StateMachineBuilder
             .ActivateOnEnter<AnnihilationBombing>()
             .ActivateOnEnter<MissileBarrage>()
             .ActivateOnEnter<GoliathTankPriority>()
+            .ActivateOnEnter<GoliathTankLaserTurret>()
             .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

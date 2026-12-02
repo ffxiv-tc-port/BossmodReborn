@@ -289,6 +289,64 @@ sealed class GroundEnergyBomb(BossModule module) : Components.GenericAOEs(module
     }
 }
 
+// 高功率雷射：士兵機帶上 0x87 外觀狀態約 6.6 秒後，沿機體當下面向發射（不讀條）。
+// 機體會慢慢轉向被點名的人（約每秒 11 度），跑得比它轉得快就躲得掉 ⇒ 每幀照當下面向畫，被點名的人也要躲。
+sealed class HighPoweredLaser(BossModule module) : Components.GenericAOEs(module, (uint)AID.HighPoweredLaser)
+{
+    private const uint LockOnExtra = 0x87;
+    private static readonly AOEShapeRect rect = new(70f, 2f);
+    private readonly List<(Actor Turret, DateTime Activation)> _turrets = new(6);
+    private readonly List<AOEInstance> _aoes = new(6);
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(_aoes);
+
+    public override void OnStatusGain(Actor actor, ActorStatus status)
+    {
+        if (actor.OID == (uint)OID.ServiceModel && status.ID == (uint)SID.VisualState && status.Extra == LockOnExtra)
+        {
+            Remove(actor);
+            _turrets.Add((actor, WorldState.FutureTime(6.6d)));
+        }
+    }
+
+    public override void OnStatusLose(Actor actor, ActorStatus status)
+    {
+        if (status.ID == (uint)SID.VisualState && status.Extra == LockOnExtra)
+            Remove(actor);
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == WatchedAction)
+        {
+            ++NumCasts;
+            Remove(caster);
+        }
+    }
+
+    public override void Update()
+    {
+        _aoes.Clear();
+        // 漏掉發射事件時的上限：生效時間過了 2 秒還在就撤掉。
+        var limit = WorldState.FutureTime(-2d);
+        for (var i = _turrets.Count - 1; i >= 0; --i)
+        {
+            var (t, at) = _turrets[i];
+            if (t.IsDeadOrDestroyed || at < limit)
+                _turrets.RemoveAt(i);
+            else
+                _aoes.Add(new(rect, t.Position.Quantized(), t.Rotation, at));
+        }
+    }
+
+    private void Remove(Actor actor)
+    {
+        for (var i = _turrets.Count - 1; i >= 0; --i)
+            if (_turrets[i].Turret == actor)
+                _turrets.RemoveAt(i);
+    }
+}
+
 // 王轉向隨機玩家後從正面持續放扇形，到王的收尾技能為止；扇形角度沒有資料，保守畫正面半圓（cactbot：繞到背後）。
 sealed class EnergyAssault(BossModule module) : Components.GenericAOEs(module)
 {

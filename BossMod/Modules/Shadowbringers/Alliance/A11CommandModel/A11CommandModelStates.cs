@@ -16,6 +16,7 @@ sealed class A11CommandModelStates : StateMachineBuilder
             .ActivateOnEnter<Shockwave>()
             .ActivateOnEnter<EnergyOrb>()
             .ActivateOnEnter<GroundEnergyBomb>()
+            .ActivateOnEnter<HighPoweredLaser>()
             .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

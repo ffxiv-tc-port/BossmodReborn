@@ -29,6 +29,7 @@ public enum AID : uint
 
     ConvenientSelfDestructionLarge = 18664, // GoliathTank->self, 10.0s cast, range 85 circle, line of sight
     ConvenientSelfDestructionSmall = 18665, // GoliathTank->self, 8.0s cast, range 22 circle
+    LaserTurretTank = 18662, // GoliathTank->self, no cast, range 85 width 10 rect, toward the icon-164 player ~3.3s after the icon
 
     ClangingBlow = 18672, // SerialJointedServiceModel->player, 4.0s cast, single-target, tankbuster
     ShrapnelImpact = 18675, // Helper->players, 5.0s cast, range 6 circle, stack
@@ -43,7 +44,8 @@ public enum AID : uint
 
 public enum IconID : uint
 {
-    MissileTarget = 199 // Helper, marks a checkerboard square center at icon time
+    MissileTarget = 199, // Helper, marks a checkerboard square center at icon time
+    TurretLockon = 164, // player, targeted by the nearest GoliathTank's LaserTurretTank
 }
 
 public enum SID : uint
