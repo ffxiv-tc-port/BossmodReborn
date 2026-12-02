@@ -59,9 +59,13 @@ sealed class ArenaChange(BossModule module) : Components.GenericAOEs(module)
 {
     private static readonly AOEShapeDonut donut = new(21f, 24f);
 
+    private readonly AOEInstance[] _oneAOEInstance = new AOEInstance[1];
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
-        return new AOEInstance[1] { new(donut, default) };
+        {
+            _oneAOEInstance[0] = new(donut, default);
+            return _oneAOEInstance;
+        }
     }
 }
 
