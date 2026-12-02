@@ -13,6 +13,8 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
 {
     public WorldState WorldState => autorot.Bossmods.WorldState;
     public float ForceMovementIn = float.MaxValue; // TODO: reconsider
+    /// <summary>最近一次前半段的移動是冰結的亂數方向；只給 <see cref="MovementJitterLog"/> 分型用（主執行緒寫、主執行緒讀）。</summary>
+    public bool FreezingWander;
     public Preset? AIPreset = aiPreset;
     private static readonly AIConfig _config = Service.Config.Get<AIConfig>();
     private static readonly AutorotationConfig _pathConfig = Service.Config.Get<AutorotationConfig>();
@@ -193,6 +195,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
     {
         naviDecision = default;
         ForceMovementIn = float.MaxValue;
+        FreezingWander = false;
         if (player.IsDead)
         {
             _stillInDangerSince = default; // 死亡時不走 UpdateMovement：不歸零的話復活後第一幀就跳過 0.5 秒門檻
@@ -564,6 +567,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             if (dir == default)
                 dir = new WDir(randomO1, randomO2) is var d && d != default ? d.ToVec3() : new WDir(1f, default).ToVec3();
             autorot.Hints.ForcedMovement = dir;
+            FreezingWander = true;
             decision = new() { LeewaySeconds = float.MaxValue };
             return true;
         }
@@ -1256,13 +1260,13 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         }
         else
         {
-            TrackLine(null);
+            TrackLine(null, float.MaxValue);
             Volatile.Write(ref _pathVis, null);
             return;
         }
         var urgent = !early && AIPathDisplay.IsUrgent(navi.LeewaySeconds, Autorotation.MiscAI.NormalMovement.UrgentLeewaySeconds);
         var preview = early || kind == AIPathDisplay.Kind.Preview;
-        TrackLine(early ? AIPathLineDigest.Kind.EarlyPreview : preview ? AIPathLineDigest.Kind.Preview : AIPathLineDigest.Kind.MovingAtOnce);
+        TrackLine(early ? AIPathLineDigest.Kind.EarlyPreview : preview ? AIPathLineDigest.Kind.Preview : urgent ? AIPathLineDigest.Kind.MovingUrgent : AIPathLineDigest.Kind.MovingAtOnce, navi.LeewaySeconds);
         var prev = _pathVis;
         if (prev != null && prev.Destination == dest && prev.NextWaypoint == next && prev.Urgent == urgent && prev.Preview == preview)
             return;
@@ -1283,8 +1287,8 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         return _earlyPreview.TryGetResult(_ex.Now, out dest, out next);
     }
 
-    // 線「從沒有到出現」記一筆（種類與離判定幾秒）；提早預告之後 AI 自己的線出現時記早了幾秒
-    private void TrackLine(AIPathLineDigest.Kind? kind)
+    // 線「從沒有到出現」記一筆（種類、離判定幾秒、當下餘裕與兩個時機設定）；提早預告之後 AI 自己的線出現時記早了幾秒
+    private void TrackLine(AIPathLineDigest.Kind? kind, float leeway)
     {
         var now = _ex.Now;
         if (kind is not { } k)
@@ -1299,7 +1303,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             _lineStart = now;
             _lineSawReal = k != AIPathLineDigest.Kind.EarlyPreview;
             var soonest = k == AIPathLineDigest.Kind.EarlyPreview ? AIPathPreview.SoonestCovering(_naviPreview, _naviPreviewCount, _naviPosition, _naviNow) : SoonestForbiddenCovering();
-            AIPathLineDigest.Record(k, now, soonest is DateTime s ? (float)(s - now).TotalSeconds : float.NaN);
+            AIPathLineDigest.Record(k, now, soonest is DateTime s ? (float)(s - now).TotalSeconds : float.NaN, leeway, _naviActivationCushion, _config.MovementUrgencyThreshold);
             return;
         }
         if (!_lineSawReal && k != AIPathLineDigest.Kind.EarlyPreview)

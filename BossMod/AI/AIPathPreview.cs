@@ -174,17 +174,25 @@ public sealed class AIPathPreview : IThreadPoolWorkItem
 /// <remarks>任何執行緒都可呼叫；鎖內只做計數與組字串，寫 log 在鎖外。</remarks>
 public static class AIPathLineDigest
 {
-    public enum Kind { Preview, MovingAtOnce, EarlyPreview, Count }
+    /// <remarks><see cref="MovingAtOnce"/>＝黃線（餘裕 ≥ 換色門檻）、<see cref="MovingUrgent"/>＝紅線；彙總的「第一眼就黃線」沿用舊意思＝兩者合計。</remarks>
+    public enum Kind { Preview, MovingAtOnce, EarlyPreview, MovingUrgent, Count }
+
+    /// <summary>離判定超過這個秒數＝常駐禁區（例如以 <c>DateTime.MaxValue</c> 當生效時刻的場地外），計入「不知道」；與光柵化把生效時刻夾在 120 秒內同口徑。</summary>
+    public const float PermanentLeadSeconds = 120f;
 
     private const int Cap = 128;
     private static readonly object _lock = new();
     private static readonly int[] _counts = new int[(int)Kind.Count];
     private static readonly float[] _leads = new float[Cap], _gains = new float[Cap], _sortScratch = new float[Cap];
-    private static int _nLeads, _nGains, _unknownLead;
+    private static readonly float[] _leeways = new float[Cap], _cushions = new float[Cap], _thresholds = new float[Cap];
+    private static int _nLeads, _nGains, _unknownLead, _permanentLead, _nLeeways, _nSettings;
     private static DateTime _windowStart, _windowLast;
 
     /// <param name="lead">出現時離判定幾秒；NaN＝不知道（找不到蓋到腳下的那一波）。</param>
-    public static void Record(Kind kind, DateTime now, float lead)
+    /// <param name="leeway">出現時的尋路餘裕；不是有限值（沒有要閃的危險，例如提早預告）就不計。</param>
+    /// <param name="cushion">當下的 <c>ActivationTimeCushion</c>。</param>
+    /// <param name="threshold">當下的 <c>MovementUrgencyThreshold</c>。</param>
+    public static void Record(Kind kind, DateTime now, float lead, float leeway, float cushion, float threshold)
     {
         string? summary;
         lock (_lock)
@@ -192,10 +200,23 @@ public static class AIPathLineDigest
             summary = TakeSummaryIfDue(now);
             Touch(now);
             ++_counts[(int)kind];
-            if (float.IsNaN(lead))
+            if (float.IsNaN(lead) || lead > PermanentLeadSeconds)
+            {
                 ++_unknownLead;
+                if (lead > PermanentLeadSeconds)
+                    ++_permanentLead;
+            }
             else if (_nLeads < Cap)
+            {
                 _leads[_nLeads++] = lead;
+            }
+            if (leeway < float.MaxValue && _nLeeways < Cap)
+                _leeways[_nLeeways++] = leeway;
+            if (_nSettings < Cap)
+            {
+                _cushions[_nSettings] = cushion;
+                _thresholds[_nSettings++] = threshold;
+            }
         }
         if (summary != null)
             Service.Logger.Information(summary);
@@ -239,15 +260,24 @@ public static class AIPathLineDigest
             return null;
         var sb = new StringBuilder();
         sb.Append("[AI 閃避路徑][每分鐘彙總] ").Append(_windowStart.ToString("HH:mm:ss")).Append('～').Append(_windowLast.ToString("HH:mm:ss"))
-            .Append("：線出現 ").Append(_counts[0] + _counts[1] + _counts[2]).Append(" 次（白色預告 ").Append(_counts[0])
-            .Append("、第一眼就黃線 ").Append(_counts[1]).Append("、畫出但還不危險就提早預告 ").Append(_counts[2]).Append("）；出現時離判定 ");
+            .Append("：線出現 ").Append(_counts[0] + _counts[1] + _counts[2] + _counts[3]).Append(" 次（白色預告 ").Append(_counts[0])
+            .Append("、第一眼就黃線 ").Append(_counts[1] + _counts[3]).Append("、畫出但還不危險就提早預告 ").Append(_counts[2]).Append("）；出現時離判定 ");
         AppendStats(sb, _leads, _nLeads);
         if (_unknownLead != 0)
             sb.Append("（不知道 ").Append(_unknownLead).Append(" 次）");
         sb.Append("；提早預告比 AI 自己的線早 ");
         AppendStats(sb, _gains, _nGains);
+        sb.Append("；第一眼就在走拆開：黃線（餘裕 ≥1 秒）").Append(_counts[1]).Append(" 次、紅線 ").Append(_counts[3]).Append(" 次");
+        if (_permanentLead != 0)
+            sb.Append("；離判定不知道裡有 ").Append(_permanentLead).Append(" 次是常駐禁區（生效在 120 秒後）");
+        sb.Append("；出現時尋路餘裕 ");
+        AppendMedian(sb, _leeways, _nLeeways);
+        sb.Append("、閃避時機安全緩衝 ");
+        AppendMedian(sb, _cushions, _nSettings);
+        sb.Append("、移動急迫度緩衝 ");
+        AppendMedian(sb, _thresholds, _nSettings);
         Array.Clear(_counts);
-        _nLeads = _nGains = _unknownLead = 0;
+        _nLeads = _nGains = _unknownLead = _permanentLead = _nLeeways = _nSettings = 0;
         _windowStart = _windowLast = default;
         return sb.ToString();
     }
@@ -264,5 +294,18 @@ public static class AIPathLineDigest
         Array.Sort(_sortScratch, 0, n);
         var median = (n & 1) == 1 ? _sortScratch[n >> 1] : 0.5f * (_sortScratch[(n >> 1) - 1] + _sortScratch[n >> 1]);
         sb.Append("中位 ").Append(median.ToString("f1")).Append(" 秒、最短 ").Append(_sortScratch[0].ToString("f1")).Append(" 秒");
+    }
+
+    private static void AppendMedian(StringBuilder sb, float[] values, int n)
+    {
+        if (n == 0)
+        {
+            sb.Append("中位 ? 秒");
+            return;
+        }
+        Array.Copy(values, _sortScratch, n);
+        Array.Sort(_sortScratch, 0, n);
+        var median = (n & 1) == 1 ? _sortScratch[n >> 1] : 0.5f * (_sortScratch[(n >> 1) - 1] + _sortScratch[n >> 1]);
+        sb.Append("中位 ").Append(median.ToString("f1")).Append(" 秒");
     }
 }

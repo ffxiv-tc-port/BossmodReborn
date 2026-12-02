@@ -1007,7 +1007,7 @@ public sealed class Plugin : IDalamudPlugin
             return;
         }
         var suppressed = _movementOverride.AutoMovementPaused || _movementOverride.IsMoveRequested() || _movementOverride.YieldingToFollowPath;
-        _jitterLog.Update(_ws.CurrentTime, player.Position, player.InCombat, _movementOverride.DesiredDirection, suppressed);
+        _jitterLog.Update(_ws.CurrentTime, player.Position, player.InCombat, _movementOverride.DesiredDirection, suppressed, AI.AIManager.Instance?.Beh?.FreezingWander ?? false);
     }
 
     private unsafe bool CheckInteractRange(Actor? player, Actor? target)
