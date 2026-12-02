@@ -4,6 +4,9 @@ public enum OID : uint
 {
     Boss = 0x1996, // 第一階段，R7.44
     BossP2 = 0x1997, // 第二階段，R5.27；開場就在場上、不可選取
+    ExecratedWill = 0x1999, // 意志信徒
+    ExecratedWit = 0x199A, // 智慧信徒，讀條美拉西迪亞隕石
+    ExecratedThew = 0x199C, // 活力信徒
     FlamingHalberdVoidzone = 0x1EA2A4, // 焚身炎戟落點留下的火圈
     IcyVoidzone = 0x1EA2A5, // 冰與火之後首領腳下的冰圈
     SouthernCrossVoidzone = 0x1EA2A6, // 南十字星落點留下的冰圈
@@ -21,6 +24,8 @@ public enum AID : uint
     FlamingHalberd = 7716, // 0x199D->location, no cast, range 12 circle spread
     DemonicDive = 7717, // BossP2->location, no cast, range 7 circle stack
     Ciclicle = 7723, // BossP2->self, 4.7s cast, range 10-20 donut
+    MeracydianMeteor = 7731, // ExecratedWit->location, 19.7s cast, range 100 circle
+    Tyrfing = 7735, // BossP2->player, 2.7s cast, single-target；之後 4 下 7736 再接 7737
     TyrfingFire = 7737, // BossP2->player, no cast, range 5 circle
 }
 
@@ -51,6 +56,12 @@ class MetalCutterP2(BossModule module) : Components.Cleave(module, (uint)AID.Met
 class FlamingHalberd(BossModule module) : Components.SpreadFromIcon(module, (uint)IconID.FlamingHalberd, (uint)AID.FlamingHalberd, 12f, 5.1d);
 class DemonicDive(BossModule module) : Components.StackWithIcon(module, (uint)IconID.DemonicDive, (uint)AID.DemonicDive, 7f, 5.2d, PartyState.MaxPartySize, PartyState.MaxPartySize);
 class Ciclicle(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Ciclicle, new AOEShapeDonut(10f, 20f));
+
+// 提爾鋒整串 6 下打同一個坦克；TyrfingFire 的預測落在最後一下，這裡讓減傷對準第一下
+class Tyrfing(BossModule module) : Components.SingleTargetCast(module, (uint)AID.Tyrfing);
+class MeracydianMeteor(BossModule module) : Components.CastHint(module, (uint)AID.MeracydianMeteor, "Kill the Execrated Wit!", true);
+class ExecratedWit(BossModule module) : Components.Adds(module, (uint)OID.ExecratedWit, 2);
+class ExecratedWillThew(BossModule module) : Components.AddsMulti(module, [(uint)OID.ExecratedWill, (uint)OID.ExecratedThew], 1);
 
 class TyrfingFire(BossModule module) : Components.BaitAwayIcon(module, 5f, (uint)IconID.Tyrfing, (uint)AID.TyrfingFire, 8.2d, tankbuster: true, damageType: AIHints.PredictedDamageType.Tankbuster)
 {
@@ -274,11 +285,15 @@ class T07ZurvanStates : StateMachineBuilder
             .ActivateOnEnter<IcyVoidzone>()
             .ActivateOnEnter<SouthernCrossVoidzone>()
             .ActivateOnEnter<Ciclicle>()
+            .ActivateOnEnter<Tyrfing>()
             .ActivateOnEnter<TyrfingFire>()
+            .ActivateOnEnter<MeracydianMeteor>()
+            .ActivateOnEnter<ExecratedWit>()
+            .ActivateOnEnter<ExecratedWillThew>()
             .ActivateOnEnter<BrokenSealTowers>()
             .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }
 
-[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 223, NameID = 5567)]
+[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "ffxiv-tc-port, LTS", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 223, NameID = 5567)]
 public class T07Zurvan(WorldState ws, Actor primary) : ZurvanModule(ws, primary, (uint)OID.BossP2);
