@@ -2,98 +2,352 @@ namespace BossMod.Heavensward.Dungeon.D16GreatGubalLibraryHard.D162LiquidFlame;
 
 public enum OID : uint
 {
-    Boss = 0x176B, // 液態火焰
-    LiquidFlameB = 0x176C, // 液態火焰（另一個模型）
-    LiquidFlameC = 0x176D // 液態火焰（另一個模型）
+    Boss = 0x176B,
+    Helper = 0x1B2,
+    FireRing = 0x1EA1D5,
+    Floor = 0x1EA1D6,
+    FireCenter = 0x1EA1FA
 }
 
-// 契約：這個列舉＝模組知道的技能。列舉以外的敵方讀條由 Components.UnclaimedCastAOEs 照沒有模組時的猜法處理，
-// 所以刻意不把其他技能列進來（列了就不再被猜）。
 public enum AID : uint
 {
-    Bibliocide = 6469, // Boss->self, 3.0s cast, range 100 circle
-    Rush = 6471, // Boss->player, 5.0s cast, width 4 rect charge
-    SealOfNightAndDay = 6473, // Boss->self, 6.0s cast, range 100 circle
-    Ferrofluid = 6475, // Boss->self, 6.0s cast, range 100 circle
-    Magnetism = 6476, // Boss->player, no cast, single-target
-    Repel = 6477 // Boss->player, no cast, single-target
+    AutoAttack = 872,
+    SearingWind1 = 6468,
+    Bibliocide = 6469,
+    SeaOfFlamesVisual = 6470,
+    Slosh = 6471,
+    SearingWind2 = 6472,
+    SealOfNightAndDay = 6473,
+    SealOfNightAndDayFail = 6474,
+    Ferrofluid = 6475,
+    Magnetism = 6476,
+    Repel = 6477,
+    SealOfNightAndDaySuccess = 6483,
+    SeaOfFlames = 6504
 }
 
-public enum IconID : uint
+public enum SID : uint
 {
-    FerrofluidA = 48, // player/Boss
-    FerrofluidB = 49 // player/Boss
+    PositiveCharge = 698,
+    NegativeCharge = 699,
+    Anthropomorph = 766,
+    Chiromorph = 767,
+    Anemomorph = 768,
+    Sunseal = 1135,
+    Moonseal = 1136
 }
 
+public enum TetherID : uint
+{
+    Ferrofluid = 28,
+    Slosh = 57
+}
+
+sealed class SearingWind1(BossModule module) : Components.Cleave(module, (uint)AID.SearingWind1, new AOEShapeCone(11f, 30f.Degrees()));
+sealed class SearingWind2(BossModule module) : Components.Cleave(module, (uint)AID.SearingWind2, new AOEShapeCone(13f, 30f.Degrees()));
 sealed class Bibliocide(BossModule module) : Components.RaidwideCast(module, (uint)AID.Bibliocide);
-sealed class SealOfNightAndDay(BossModule module) : Components.CastHint(module, (uint)AID.SealOfNightAndDay, "Sunseal: red sigil, Moonseal: blue sigil", true);
+sealed class SeaOfFlames(BossModule module) : Components.SimpleAOEs(module, (uint)AID.SeaOfFlames, 6f);
 
-// 突進：讀條時點一名玩家，判定時衝到他當下的位置 ⇒ 範圍每幀從首領畫到被點的人，不是讀條開始時的那一點。
-// 刻意不報死刑：被點的不一定是坦克，傷害也只是一般技能的量。
-sealed class Rush(BossModule module) : Components.GenericBaitAway(module, (uint)AID.Rush)
+sealed class Slosh(BossModule module) : Components.BaitAwayChargeCast(module, (uint)AID.Slosh, 2f)
 {
-    private const float HalfWidth = 2f;
-
-    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    public override void AddHints(int slot, Actor actor, TextHints hints)
     {
-        if (spell.Action.ID == WatchedAction && WorldState.Actors.Find(spell.TargetID) is Actor target)
-            CurrentBaits.Add(new(caster, target, new AOEShapeRect((target.Position - caster.Position).Length(), HalfWidth), Module.CastFinishAt(spell)));
-    }
-
-    public override void Update()
-    {
-        var baits = CollectionsMarshal.AsSpan(CurrentBaits);
-        for (var i = 0; i < baits.Length; ++i)
+        base.AddHints(slot, actor, hints);
+        var count = CurrentBaits.Count;
+        for (var i = 0; i < count; ++i)
         {
-            ref var b = ref baits[i];
-            var length = (b.Target.Position - b.Source.Position).Length();
-            if (b.Shape is AOEShapeRect rect && Math.Abs(rect.LengthFront - length) > 0.5f)
-                b.Shape = new AOEShapeRect(length, HalfWidth);
+            var b = CurrentBaits[i];
+            if (b.Target == actor && actor.Position.InCircle(b.Source.Position, 18f))
+            {
+                hints.Add("Move far away from boss!");
+                return;
+            }
         }
     }
 
-    public override void OnCastFinished(Actor caster, ActorCastInfo spell)
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        if (spell.Action.ID == WatchedAction)
-            CurrentBaits.RemoveAll(b => b.Source == caster);
+        base.AddAIHints(slot, actor, assignment, hints);
+        var count = CurrentBaits.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var b = CurrentBaits[i];
+            if (b.Target == actor)
+            {
+                hints.AddForbiddenZone(ShapeDistance.Circle(b.Source.Position, 18f), b.Activation);
+            }
+        }
     }
 }
 
-// 磁石：首領和玩家頭上各一個 +／- 標記；和首領同號靠近首領、異號遠離（cactbot、攻略）。
-// 只給文字提示：吸／推的距離沒有證據，畫不出安全範圍。
-sealed class Ferrofluid(BossModule module) : BossComponent(module)
+sealed class VortexFire(BossModule module) : Components.GenericAOEs(module)
 {
-    private uint _bossIcon;
-    private DateTime _expire;
-    private readonly uint[] _playerIcons = new uint[PartyState.MaxAllies];
+    private static readonly AOEShapeCircle centerShape = new(4f);
+    private static readonly AOEShapeDonut ringShape = new(18f, 25f);
+    private readonly List<Actor> _center = module.Enemies((uint)OID.FireCenter);
+    private readonly List<Actor> _ring = module.Enemies((uint)OID.FireRing);
+    private readonly List<AOEInstance> _aoes = [];
 
-    public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
-        if (iconID is not ((uint)IconID.FerrofluidA or (uint)IconID.FerrofluidB))
-            return;
-        _expire = WorldState.FutureTime(15d); // 吸／推事件沒來時不讓提示一直掛著
-        var slot = Raid.FindSlot(actor.InstanceID);
-        if (slot >= 0)
-            _playerIcons[slot] = iconID;
-        else if (actor.Type != ActorType.Player)
-            _bossIcon = iconID;
+        _aoes.Clear();
+        AddActive(_center, centerShape);
+        AddActive(_ring, ringShape);
+        return CollectionsMarshal.AsSpan(_aoes);
+    }
+
+    private void AddActive(List<Actor> actors, AOEShape shape)
+    {
+        var count = actors.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var a = actors[i];
+            if (a.EventState != 7)
+            {
+                _aoes.Add(new(shape, a.Position));
+            }
+        }
+    }
+}
+
+sealed class Ferrofluid(BossModule module) : Components.GenericKnockback(module, stopAtWall: true)
+{
+    private DateTime _activation;
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.Ferrofluid)
+        {
+            _activation = Module.CastFinishAt(spell, 0.8d);
+        }
     }
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
         if (spell.Action.ID is (uint)AID.Magnetism or (uint)AID.Repel)
         {
-            _bossIcon = 0;
-            Array.Clear(_playerIcons);
+            _activation = default;
         }
+    }
+
+    public override void Update()
+    {
+        if (_activation != default && WorldState.CurrentTime > _activation.AddSeconds(1.5d))
+        {
+            _activation = default;
+        }
+    }
+
+    private static int Charge(Actor actor)
+    {
+        if (actor.FindStatus((uint)SID.PositiveCharge) != null)
+        {
+            return 1;
+        }
+        if (actor.FindStatus((uint)SID.NegativeCharge) != null)
+        {
+            return -1;
+        }
+        return 0;
+    }
+
+    public override ReadOnlySpan<Knockback> ActiveKnockbacks(int slot, Actor actor)
+    {
+        if (_activation == default)
+        {
+            return [];
+        }
+        var bc = Charge(Module.PrimaryActor);
+        var pc = Charge(actor);
+        if (bc == 0 || pc == 0)
+        {
+            return [];
+        }
+        return new Knockback[1] { new(Module.PrimaryActor.Position, 10f, _activation, kind: bc == pc ? Kind.AwayFromOrigin : Kind.TowardsOrigin) };
+    }
+
+    public override bool DestinationUnsafe(int slot, Actor actor, WPos pos) => pos.InCircle(Arena.Center, 4f) || !pos.InCircle(Arena.Center, 18f);
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (_activation == default || IsImmune(slot, _activation))
+        {
+            return;
+        }
+        var bc = Charge(Module.PrimaryActor);
+        var pc = Charge(actor);
+        if (bc == 0 || pc == 0)
+        {
+            return;
+        }
+        var forbidden = bc == pc
+            ? ShapeDistance.InvertedCircle(Module.PrimaryActor.Position, 7.5f)
+            : ShapeDistance.Circle(Module.PrimaryActor.Position, 14.5f);
+        hints.AddForbiddenZone(forbidden, _activation);
+    }
+}
+
+sealed class SealOfNightAndDay(BossModule module) : Components.CastCounter(module, (uint)AID.SealOfNightAndDay)
+{
+    private static readonly WPos _nw = new(167.18f, 16.51f);
+    private static readonly WPos _se = new(188.40f, 37.73f);
+    private static readonly WPos _ne = new(188.40f, 16.51f);
+    private static readonly WPos _sw = new(167.18f, 37.73f);
+    private static readonly WPos[] _allSuns = [_se, _nw];
+    private static readonly WPos[] _allMoons = [_ne, _sw];
+    private static readonly WPos[] _northSuns = [_nw];
+    private static readonly WPos[] _northMoons = [_ne];
+    private static readonly WPos[] _southSuns = [_se];
+    private static readonly WPos[] _southMoons = [_sw];
+    private const float SpotRadius = 2.5f;
+
+    private WPos[] _suns = [];
+    private WPos[] _moons = [];
+    private DateTime _activation;
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.SealOfNightAndDay)
+        {
+            _activation = Module.CastFinishAt(spell, 1.1d);
+        }
+    }
+
+    public override void OnActorEAnim(Actor actor, uint state)
+    {
+        if (actor.OID != (uint)OID.Floor)
+        {
+            return;
+        }
+
+        switch (state)
+        {
+            case 0x00040008u:
+                _suns = _allSuns;
+                _moons = _allMoons;
+                break;
+            case 0x00200040u:
+                _suns = _northSuns;
+                _moons = _northMoons;
+                break;
+            case 0x01000200u:
+                _suns = _southSuns;
+                _moons = _southMoons;
+                break;
+            default:
+                _suns = [];
+                _moons = [];
+                _activation = default;
+                break;
+        }
+    }
+
+    private WPos[] GoodSpots(Actor actor)
+    {
+        if (actor.FindStatus((uint)SID.Sunseal) != null)
+        {
+            return _suns;
+        }
+        if (actor.FindStatus((uint)SID.Moonseal) != null)
+        {
+            return _moons;
+        }
+        return [];
+    }
+
+    private WPos[] BadSpots(Actor actor)
+    {
+        if (actor.FindStatus((uint)SID.Sunseal) != null)
+        {
+            return _moons;
+        }
+        if (actor.FindStatus((uint)SID.Moonseal) != null)
+        {
+            return _suns;
+        }
+        return [];
+    }
+
+    private static bool InAnySpot(Actor actor, WPos[] spots)
+    {
+        for (var i = 0; i < spots.Length; ++i)
+        {
+            if (actor.Position.InCircle(spots[i], SpotRadius))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
-        var mine = _playerIcons[slot];
-        if (_bossIcon == 0 || mine == 0 || WorldState.CurrentTime >= _expire)
+        if (actor.FindStatus((uint)SID.Sunseal) != null)
+        {
+            hints.Add("Go to the glowing sun symbol!", _suns.Length > 0 && !InAnySpot(actor, _suns));
+        }
+        else if (actor.FindStatus((uint)SID.Moonseal) != null)
+        {
+            hints.Add("Go to the glowing moon symbol!", _moons.Length > 0 && !InAnySpot(actor, _moons));
+        }
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        var spots = GoodSpots(actor);
+        if (spots.Length == 0)
+        {
             return;
-        hints.Add(mine == _bossIcon ? "Same mark as boss: go close!" : "Different mark from boss: go away!", false);
+        }
+        var best = spots[0];
+        var bestDistSq = (best - actor.Position).LengthSq();
+        for (var i = 1; i < spots.Length; ++i)
+        {
+            var dSq = (spots[i] - actor.Position).LengthSq();
+            if (dSq < bestDistSq)
+            {
+                bestDistSq = dSq;
+                best = spots[i];
+            }
+        }
+        hints.AddForbiddenZone(ShapeDistance.InvertedCircle(best, SpotRadius - 0.5f), _activation != default ? _activation : WorldState.FutureTime(5d));
+    }
+
+    public override void DrawArenaBackground(int pcSlot, Actor pc)
+    {
+        var spots = GoodSpots(pc);
+        for (var i = 0; i < spots.Length; ++i)
+        {
+            Arena.ZoneCircle(spots[i], SpotRadius, Colors.SafeFromAOE);
+        }
+    }
+
+    public override void DrawArenaForeground(int pcSlot, Actor pc)
+    {
+        var good = GoodSpots(pc);
+        var bad = BadSpots(pc);
+        if (good.Length > 0)
+        {
+            for (var i = 0; i < good.Length; ++i)
+            {
+                Arena.AddCircle(good[i], SpotRadius, Colors.Safe, 2f);
+            }
+            for (var i = 0; i < bad.Length; ++i)
+            {
+                Arena.AddCircle(bad[i], SpotRadius, Colors.Danger, 2f);
+            }
+        }
+        else
+        {
+            for (var i = 0; i < _suns.Length; ++i)
+            {
+                Arena.AddCircle(_suns[i], SpotRadius, Colors.Object, 2f);
+            }
+            for (var i = 0; i < _moons.Length; ++i)
+            {
+                Arena.AddCircle(_moons[i], SpotRadius, Colors.Object, 2f);
+            }
+        }
     }
 }
 
@@ -102,30 +356,20 @@ sealed class D162LiquidFlameStates : StateMachineBuilder
     public D162LiquidFlameStates(BossModule module) : base(module)
     {
         TrivialPhase()
+            .ActivateOnEnter<SearingWind1>()
+            .ActivateOnEnter<SearingWind2>()
             .ActivateOnEnter<Bibliocide>()
-            .ActivateOnEnter<Rush>()
-            .ActivateOnEnter<SealOfNightAndDay>()
+            .ActivateOnEnter<SeaOfFlames>()
+            .ActivateOnEnter<Slosh>()
+            .ActivateOnEnter<VortexFire>()
             .ActivateOnEnter<Ferrofluid>()
-            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
+            .ActivateOnEnter<SealOfNightAndDay>();
     }
 }
 
-// 場地與尋路沿用沒有模組時的做法（跟著玩家走的方框）：這個副本沒有障礙物圖，也沒有錄影可量場地。
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 196, NameID = 5218)]
-public sealed class D162LiquidFlame(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
-
-// 液態火焰在 Garland 有三個 BNpcBase（同名、模型不同），沒有錄影分不出開打時是哪一個 ⇒ 三個都註冊、共用同一套狀態。
-// 推錯的 OID 只是永遠不載入；限定這個 CFC，避免同 OID 在別處誤啟用。
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 196, NameID = 5218,
-    PrimaryActorOID = (uint)OID.LiquidFlameB, StatesType = typeof(D162LiquidFlameStates))]
-public sealed class D162LiquidFlameB(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
+[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "The Combat Reborn Team (LTS)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 196, NameID = 5218)]
+public sealed class D162LiquidFlame(WorldState ws, Actor primary) : BossModule(ws, primary, arena.Center, arena)
 {
-    protected override bool CheckPull() => base.CheckPull() && WorldState.CurrentCFCID == 196u;
-}
-
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 196, NameID = 5218,
-    PrimaryActorOID = (uint)OID.LiquidFlameC, StatesType = typeof(D162LiquidFlameStates))]
-public sealed class D162LiquidFlameC(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
-{
-    protected override bool CheckPull() => base.CheckPull() && WorldState.CurrentCFCID == 196u;
+    private static readonly WPos center = new(177.79f, 27.12f);
+    private static readonly ArenaBoundsComplex arena = new([new Circle(center, 24.35f)], [new Rectangle(new(177.79f, 2.34f), 8f, 1f), new Rectangle(new(177.79f, 51.88f), 8f, 1f)]);
 }

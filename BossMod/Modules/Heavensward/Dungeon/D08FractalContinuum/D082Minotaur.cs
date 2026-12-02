@@ -145,7 +145,7 @@ public class D082Minotaur(WorldState ws, Actor primary) : BossModule(ws, primary
             var e = hints.PotentialTargets[i];
             e.Priority = e.Actor.OID switch
             {
-                (uint)OID.FlawedShabti or (uint)OID.ContinuumConservator or (uint)OID.Urstrix or (uint)OID.FlawedShabti => 1,
+                (uint)OID.FlawedShabti or (uint)OID.ContinuumConservator or (uint)OID.Urstrix or (uint)OID.FlawedNaga => 1,
                 _ => 0
             };
         }

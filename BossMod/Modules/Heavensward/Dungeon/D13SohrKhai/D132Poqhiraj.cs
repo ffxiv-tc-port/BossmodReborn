@@ -170,7 +170,7 @@ class GallopKBHint(BossModule module) : Components.GenericAOEs(module)
     }
 }
 
-class Touchdown(BossModule module) : Components.SimpleAOEs(module, (uint)AID.TouchdownVisual, 25f);
+sealed class Touchdown(BossModule module) : Components.ProximityAOEs(module, (uint)AID.TouchdownVisual, 25f);
 
 class BurningBright(BossModule module) : Components.BaitAwayCast(module, (uint)AID.BurningBright, new AOEShapeRect(28.5f, 3f), endsOnCastEvent: true)
 {

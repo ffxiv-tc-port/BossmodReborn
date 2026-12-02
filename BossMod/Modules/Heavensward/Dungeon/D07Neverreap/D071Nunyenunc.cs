@@ -2,42 +2,131 @@ namespace BossMod.Heavensward.Dungeon.D07Neverreap.D071Nunyenunc;
 
 public enum OID : uint
 {
-    Boss = 0xF6B, // 奴涅努克怪鳥
-    NunyenuncsShadow = 0xF80, // 奴涅努克之影
-    NunyenuncsFeather = 0xF81 // 奴涅努克之羽
+    Boss = 0xF6B,
+    NunyenuncsShadow = 0xF80,
+    NunyenuncsFeather = 0xF81,
+    Helper = 0x19A
 }
 
-// 沒有列技能：狂風暴羽有 Omen，交給 UnclaimedCastAOEs 照後備猜法處理。
+public enum AID : uint
+{
+    AutoAttack = 871,
+
+    Countershade = 3882,
+    Filoplumes = 3883,
+    FeatherSquallVisual = 3884,
+    FeatherSquall = 3885,
+    Sideslip = 3886,
+    Pellet = 4181,
+    Mist = 4652
+}
+
+public enum SID : uint
+{
+    Dropsy = 531,
+    Concealed = 676
+}
+
+sealed class Filoplumes(BossModule module) : Components.Cleave(module, (uint)AID.Filoplumes, new AOEShapeRect(8.8f, 1.5f));
+sealed class FeatherSquall(BossModule module) : Components.SimpleAOEs(module, (uint)AID.FeatherSquall, 6f);
+
+sealed class NunyenuncsShadow(BossModule module) : Components.Adds(module, (uint)OID.NunyenuncsShadow, 2)
+{
+    private Actor? _shadow;
+
+    private Actor? ActiveShadow() => _shadow != null && !_shadow.IsDeadOrDestroyed ? _shadow : null;
+
+    public override void OnActorCreated(Actor actor)
+    {
+        if (actor.OID == (uint)OID.NunyenuncsShadow)
+        {
+            _shadow = actor;
+        }
+    }
+
+    public override void OnActorModelStateChange(Actor actor, byte modelState, byte animState1, byte animState2)
+    {
+        if (actor == _shadow && animState1 == 0)
+        {
+            _shadow = null;
+        }
+    }
+
+    public override void OnActorPlayActionTimelineEvent(Actor actor, ushort id)
+    {
+        if (actor == _shadow && id == 0x008C)
+        {
+            _shadow = null;
+        }
+    }
+
+    public override void OnActorDestroyed(Actor actor)
+    {
+        if (actor == _shadow)
+        {
+            _shadow = null;
+        }
+    }
+
+    public override void AddGlobalHints(GlobalHints hints)
+    {
+        if (ActiveShadow() != null)
+        {
+            hints.Add("Find and kill Nunyenunc's Shadow!");
+        }
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        base.AddAIHints(slot, actor, assignment, hints);
+        if (ActiveShadow() is Actor shadow && !shadow.IsTargetable)
+        {
+            hints.GoalZones.Add(hints.GoalSingleTarget(shadow.Position, 5f));
+        }
+    }
+
+    public override void DrawArenaForeground(int pcSlot, Actor pc)
+    {
+        if (ActiveShadow() is Actor shadow)
+        {
+            Arena.Actor(shadow, Colors.Enemy, true);
+            if (!shadow.IsTargetable)
+            {
+                Arena.AddCircle(shadow.Position, shadow.HitboxRadius, Colors.Danger, 2f);
+                Arena.AddLine(pc.Position, shadow.Position, Colors.Safe);
+            }
+        }
+    }
+}
+
+sealed class NunyenuncsFeather(BossModule module) : Components.Adds(module, (uint)OID.NunyenuncsFeather, 3)
+{
+    public override void AddGlobalHints(GlobalHints hints)
+    {
+        if (ActiveActors.Count != 0)
+        {
+            hints.Add("Kill the feathers before they explode!");
+        }
+    }
+}
+
 sealed class D071NunyenuncStates : StateMachineBuilder
 {
     public D071NunyenuncStates(BossModule module) : base(module)
     {
         TrivialPhase()
-            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
+            .ActivateOnEnter<Filoplumes>()
+            .ActivateOnEnter<FeatherSquall>()
+            .ActivateOnEnter<NunyenuncsShadow>()
+            .ActivateOnEnter<NunyenuncsFeather>();
     }
 }
 
-// 場地與尋路沿用沒有模組時的做法（跟著玩家走的方框）：這個副本沒有障礙物圖，也沒有錄影可量場地。
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 33, NameID = 3726)]
-public sealed class D071Nunyenunc(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
+[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "The Combat Reborn Team (LTS)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 33, NameID = 3726)]
+public sealed class D071Nunyenunc(WorldState ws, Actor primary) : BossModule(ws, primary, arena.Center, arena)
 {
-    // 攻略：羽毛會爆炸並上易傷，要盡快打掉；霧中首領消失時要找到影子打倒。
-    protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
-    {
-        base.CalculateModuleAIHints(slot, actor, assignment, hints);
-        var count = hints.PotentialTargets.Count;
-        for (var i = 0; i < count; ++i)
-        {
-            var e = hints.PotentialTargets[i];
-            if (e.Actor.OID is (uint)OID.NunyenuncsFeather or (uint)OID.NunyenuncsShadow)
-                e.Priority = 1;
-        }
-    }
-
-    protected override void DrawEnemies(int pcSlot, Actor pc)
-    {
-        Arena.Actor(PrimaryActor);
-        Arena.Actors(Enemies((uint)OID.NunyenuncsShadow));
-        Arena.Actors(Enemies((uint)OID.NunyenuncsFeather));
-    }
+    private static readonly WPos[] vertices = [new(53f, 241.9f), new(58.2f, 241.3f), new(61.5f, 240.1f), new(64.3f, 238.2f), new(70.2f, 231.9f), new(71.8f, 228.8f), new(73.2f, 222f),
+        new(73.1f, 218.5f), new(69.1f, 210.7f), new(67f, 208f), new(64.3f, 205.8f), new(58.1f, 203.2f), new(53f, 202.3f), new(44.5f, 203.7f), new(40.2f, 206.7f), new(37.8f, 209.2f),
+        new(35.4f, 213.8f), new(33.3f, 222f), new(35.9f, 231.9f), new(39.2f, 235.8f), new(46.3f, 240.5f)];
+    private static readonly ArenaBoundsComplex arena = new([new PolygonCustom(vertices)]);
 }

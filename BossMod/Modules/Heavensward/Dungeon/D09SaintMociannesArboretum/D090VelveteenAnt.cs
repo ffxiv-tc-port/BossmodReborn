@@ -96,7 +96,7 @@ class D090VelveteenAntStates : StateMachineBuilder
                         break;
                     }
                 }
-                return alldeadordestroyed || D092QueenHawk.D092QueenHawk.ArenaBounds.Contains(Module.Raid.Player()!.Position - D092QueenHawk.D092QueenHawk.ArenaBounds.Center);
+                return alldeadordestroyed || Module.Raid.Player() is Actor player && D092QueenHawk.D092QueenHawk.ArenaBounds.Contains(player.Position - D092QueenHawk.D092QueenHawk.ArenaBounds.Center);
             };
     }
 }

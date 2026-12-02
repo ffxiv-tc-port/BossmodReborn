@@ -2,68 +2,160 @@ namespace BossMod.Heavensward.Dungeon.D18SohmAlHard.D183LavaScorpion;
 
 public enum OID : uint
 {
-    Boss = 0x1918, // 熔岩蠍
-    ScorpionsClaw = 0x1919, // 硬螯蠍
-    ScorpionsTail = 0x12AC // 尖尾蠍
+    Boss = 0x1918,
+    ScorpionsTail = 0x12AC,
+    ScorpionsClaw = 0x1919,
+    Helper = 0x19A,
+    Lava = 0x1EA260,
+    LavaPuddleSmall = 0x1EA261,
+    LavaPuddleMedium = 0x1EA262,
+    LavaPuddleLarge = 0x1EA263
 }
 
-// 契約：這個列舉＝模組知道的技能。列舉以外的敵方讀條由 Components.UnclaimedCastAOEs 照沒有模組時的猜法處理，
-// 所以刻意不把其他技能列進來（列了就不再被猜）。
 public enum AID : uint
 {
-    FlyingPress = 7230, // Boss->player, 4.0s cast, range 6 circle
-    DeadlyThrust = 7232, // Boss->player, 4.0s cast, single-target
-    MoltenSilkDonut = 7234, // Boss->self, 3.0s cast, range 5-10 donut
-    Borehole = 7238, // ScorpionsClaw->location, 12.0s cast, single-target
-    DeadlyThrustTail = 7240 // ScorpionsTail->player, 3.0s cast, single-target
+    AutoAttack = 870,
+
+    FlyingPress = 7230,
+    VolcanicActivity = 7231,
+    DeadlyThrust = 7232,
+    RealmShaker = 7233,
+    MoltenSilkDonut = 7234,
+    MoltenSilkCone1 = 7235,
+    MoltenSilkCone2 = 7236,
+    Hiss = 7237,
+    Borehole = 7238,
+    DeadlyThrustTail = 7240
+}
+
+public enum SID : uint
+{
+    Burns = 284
+}
+
+public enum IconID : uint
+{
+    FlyingPress = 23
 }
 
 sealed class FlyingPress(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.FlyingPress, 6f);
+sealed class VolcanicActivity(BossModule module) : Components.SimpleAOEs(module, (uint)AID.VolcanicActivity, 4f);
 sealed class DeadlyThrust(BossModule module) : Components.SingleTargetCast(module, (uint)AID.DeadlyThrust);
 sealed class DeadlyThrustTail(BossModule module) : Components.SingleTargetCast(module, (uint)AID.DeadlyThrustTail);
-// CastType 10 的甜甜圈後備猜法內徑一律 3；Omen gl_sircle_1005 是外 10／內 5。
-sealed class MoltenSilkDonut(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MoltenSilkDonut, new AOEShapeDonut(5f, 10f));
-sealed class Borehole(BossModule module) : Components.CastHint(module, (uint)AID.Borehole, "Kill the Scorpion's Claw!", true);
+sealed class RealmShaker(BossModule module) : Components.SimpleAOEs(module, (uint)AID.RealmShaker, 6.6f);
+sealed class MoltenSilkDonut(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MoltenSilkDonut, new AOEShapeDonut(5f, 13.6f));
+sealed class MoltenSilkCone(BossModule module) : Components.SimpleAOEGroups(module, [(uint)AID.MoltenSilkCone1, (uint)AID.MoltenSilkCone2], new AOEShapeCone(11.6f, 135f.Degrees()));
+sealed class ScorpionsTail(BossModule module) : Components.Adds(module, (uint)OID.ScorpionsTail, 1);
+
+sealed class ScorpionsClaw(BossModule module) : Components.Adds(module, (uint)OID.ScorpionsClaw, 2)
+{
+    public override void AddGlobalHints(GlobalHints hints)
+    {
+        if (ActiveActors.Count != 0)
+        {
+            hints.Add("Kill the Scorpion's Claws before Borehole finishes!");
+        }
+    }
+}
+
+sealed class ArenaChange(BossModule module) : BossComponent(module)
+{
+    public override void OnActorEAnim(Actor actor, uint state)
+    {
+        if (actor.OID == (uint)OID.Lava && state == 0x00020004u && Arena.Bounds != D183LavaScorpion.LavaArena)
+        {
+            Arena.Bounds = D183LavaScorpion.LavaArena;
+            Arena.Center = D183LavaScorpion.LavaArena.Center;
+        }
+    }
+}
+
+sealed class LavaPuddleSmall(BossModule module) : Components.Voidzone(module, 4f, m => GetVoidzones(m, (uint)OID.LavaPuddleSmall))
+{
+    public static Actor[] GetVoidzones(BossModule module, uint oid)
+    {
+        var enemies = module.Enemies(oid);
+        var count = enemies.Count;
+        if (count == 0)
+        {
+            return [];
+        }
+        var voidzones = new Actor[count];
+        var index = 0;
+        for (var i = 0; i < count; ++i)
+        {
+            var z = enemies[i];
+            if (z.EventState != 7)
+            {
+                voidzones[index++] = z;
+            }
+        }
+        return voidzones[..index];
+    }
+}
+
+sealed class LavaPuddleMedium(BossModule module) : Components.Voidzone(module, 7f, m => LavaPuddleSmall.GetVoidzones(m, (uint)OID.LavaPuddleMedium));
+sealed class LavaPuddleLarge(BossModule module) : Components.Voidzone(module, 10f, m => LavaPuddleSmall.GetVoidzones(m, (uint)OID.LavaPuddleLarge));
 
 sealed class D183LavaScorpionStates : StateMachineBuilder
 {
     public D183LavaScorpionStates(BossModule module) : base(module)
     {
         TrivialPhase()
+            .ActivateOnEnter<ArenaChange>()
             .ActivateOnEnter<FlyingPress>()
+            .ActivateOnEnter<VolcanicActivity>()
             .ActivateOnEnter<DeadlyThrust>()
             .ActivateOnEnter<DeadlyThrustTail>()
+            .ActivateOnEnter<RealmShaker>()
             .ActivateOnEnter<MoltenSilkDonut>()
-            .ActivateOnEnter<Borehole>()
-            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
+            .ActivateOnEnter<MoltenSilkCone>()
+            .ActivateOnEnter<ScorpionsTail>()
+            .ActivateOnEnter<ScorpionsClaw>()
+            .ActivateOnEnter<LavaPuddleSmall>()
+            .ActivateOnEnter<LavaPuddleMedium>()
+            .ActivateOnEnter<LavaPuddleLarge>();
     }
 }
 
-// 場地與尋路沿用沒有模組時的做法（跟著玩家走的方框）：這個副本沒有障礙物圖，也沒有錄影可量場地。
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 221, NameID = 5531)]
-public sealed class D183LavaScorpion(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
+[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "The Combat Reborn Team (LTS)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 221, NameID = 5531)]
+public sealed class D183LavaScorpion(WorldState ws, Actor primary) : BossModule(ws, primary, arena.Center, arena)
 {
-    // 硬螯蠍的打洞讀完前要打倒（攻略），尖尾蠍會放弱化版致命尾刺 ⇒ 硬螯蠍優先，其次尖尾蠍。
-    protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    // Hella bodged arena shape, but it's better than nothing
+    private static readonly WPos[] vertices = [new(131.4f, -278.3f), new(136.9f, -278.3f), new(138.9f, -281.5f), new(143.3f, -284.1f), new(146.9f, -287.3f), new(149.9f, -291f),
+        new(152f, -295.1f), new(153.3f, -299.3f), new(153.9f, -305.5f), new(153.6f, -309.5f), new(152f, -315f), new(149.3f, -319.8f), new(147f, -322.6f), new(143f, -326.1f),
+        new(138.4f, -328.8f), new(131.4f, -330.7f), new(127.6f, -331f), new(119.7f, -329.8f), new(114f, -326.9f), new(110.5f, -324.1f), new(106f, -318.8f), new(103.8f, -314.4f),
+        new(102.4f, -309.5f), new(102.1f, -304.3f), new(102.8f, -299.1f), new(104.5f, -294f), new(107.4f, -289.3f), new(111.1f, -285.4f), new(113.3f, -283.6f), new(120.5f, -279.4f),
+        new(123.1f, -278.6f)];
+    private static readonly ArenaBoundsComplex arena = new([new PolygonCustom(vertices)]);
+    private static readonly WDir[] lavaTileShape = [new(-6.03f, 1.20f), new(-3.97f, 2.52f), new(-3.91f, 4.82f), new(-1.77f, 5.21f),
+        new(0.19f, 4.91f), new(2.13f, 5.84f), new(2.98f, 5.20f), new(4.02f, 4.71f), new(4.07f, 3.55f), new(4.69f, 2.33f),
+        new(5.93f, 1.42f), new(6.38f, 0.08f), new(4.57f, -2.46f), new(3.97f, -4.86f), new(2.06f, -5.84f), new(-0.57f, -5.28f),
+        new(-2.25f, -5.40f), new(-4.07f, -4.57f), new(-4.74f, -2.78f), new(-6.21f, -0.92f)];
+    private static readonly (WPos Center, bool Inverted)[] lavaOuterTiles = [(new(121.54f, -289.45f), false), (new(131.55f, -292.93f), false),
+        (new(141.55f, -296.41f), true), (new(143.53f, -306.94f), false), (new(135.51f, -313.99f), true), (new(127.48f, -321.04f), false),
+        (new(117.48f, -317.56f), true), (new(115.50f, -307.03f), false), (new(113.52f, -296.50f), true)];
+    private static Shape[] BuildLavaArena()
     {
-        base.CalculateModuleAIHints(slot, actor, assignment, hints);
-        var count = hints.PotentialTargets.Count;
+        var count = lavaOuterTiles.Length;
+        var shapes = new Shape[count + 4];
+        var core = new WPos[count];
         for (var i = 0; i < count; ++i)
         {
-            var e = hints.PotentialTargets[i];
-            e.Priority = e.Actor.OID switch
+            var (center, inverted) = lavaOuterTiles[i];
+            core[i] = center;
+            var verts = new WPos[lavaTileShape.Length];
+            for (var j = 0; j < lavaTileShape.Length; ++j)
             {
-                (uint)OID.ScorpionsClaw => 2,
-                (uint)OID.ScorpionsTail => 1,
-                _ => e.Priority
-            };
+                verts[j] = inverted ? center - lavaTileShape[j] : center + lavaTileShape[j];
+            }
+            shapes[i + 1] = new PolygonCustom(verts);
         }
+        shapes[0] = new PolygonCustom(core);
+        shapes[count + 1] = new Rectangle(new(113.3f, -301.8f), 1.6f, 0.6f);
+        shapes[count + 2] = new Rectangle(new(143.7f, -301.7f), 1.6f, 0.6f);
+        shapes[count + 3] = new Circle(new(127.2f, -290.5f), 1.2f);
+        return shapes;
     }
-
-    protected override void DrawEnemies(int pcSlot, Actor pc)
-    {
-        Arena.Actor(PrimaryActor);
-        Arena.Actors(Enemies((uint)OID.ScorpionsClaw));
-        Arena.Actors(Enemies((uint)OID.ScorpionsTail));
-    }
+    public static readonly ArenaBoundsComplex LavaArena = new(BuildLavaArena());
 }

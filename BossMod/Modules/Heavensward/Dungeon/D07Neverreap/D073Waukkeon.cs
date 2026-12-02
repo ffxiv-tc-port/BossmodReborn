@@ -2,31 +2,124 @@ namespace BossMod.Heavensward.Dungeon.D07Neverreap.D073Waukkeon;
 
 public enum OID : uint
 {
-    Boss = 0xF83 // 招雷巨蛇
+    Boss = 0xF83,
+    DivineWind = 0xF84,
+    DivineMist = 0xF85,
+    DivineGale = 0x10DB,
+    Helper = 0x19A
 }
 
-// 契約：這個列舉＝模組知道的技能。列舉以外的敵方讀條由 Components.UnclaimedCastAOEs 照沒有模組時的猜法處理，
-// 所以刻意不把其他技能列進來（列了就不再被猜）。
 public enum AID : uint
 {
-    Turbine = 4116 // Boss->self, 5.0s cast, range 40 circle, knockback
+    AutoAttack = 872,
+
+    StrongWind1 = 4113,
+    StrongWind2 = 4558,
+    DeepDepression = 4114,
+    VacuumWave = 4115,
+    Turbine = 4116,
+    FinRays = 4117,
+    SeventyFourDegrees = 4118,
+    Overflow = 4119
 }
 
-// 渦輪是全場傷害加擊退（攻略：貼著首領、背後留最大空間，免得被推下平台）。
-// 擊退距離與平台形狀沒有證據，只給提示不算擊退落點。
-sealed class Turbine(BossModule module) : Components.RaidwideCast(module, (uint)AID.Turbine, "Raidwide + knockback: stand next to boss, room behind you");
+public enum SID : uint
+{
+    Tailwind = 678,
+    Windwall = 679
+}
+
+public enum IconID : uint
+{
+    SeventyFourDegrees = 1
+}
+
+sealed class FinRays(BossModule module) : Components.Cleave(module, (uint)AID.FinRays, new AOEShapeCone(13.4f, 60f.Degrees()));
+sealed class Turbine(BossModule module) : Components.RaidwideCast(module, (uint)AID.Turbine);
+
+sealed class TurbineKnockback(BossModule module) : Components.SimpleKnockbacks(module, (uint)AID.Turbine, 15f)
+{
+    public override bool DestinationUnsafe(int slot, Actor actor, WPos pos)
+    {
+        if (!Arena.InBounds(pos))
+        {
+            return true;
+        }
+        var winds = Module.Enemies((uint)OID.DivineWind);
+        var count = winds.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            if (pos.InCircle(winds[i].Position, 4f))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (Casters.Count != 0 && !IsImmune(slot, Casters[0].Activation))
+        {
+            hints.AddForbiddenZone(UpstreamKnockbackZones.InComplexPolygonAwayFromOrigin(Arena.Center, Casters[0].Origin, 15f, D073Waukkeon.ArenaBounds.poly), Casters[0].Activation);
+        }
+    }
+}
+
+sealed class DivineWind(BossModule module) : Components.Voidzone(module, 4f, m => m.Enemies((uint)OID.DivineWind), 4f);
+
+sealed class DivineMist(BossModule module) : Components.Adds(module, (uint)OID.DivineMist, 3)
+{
+    public override void AddGlobalHints(GlobalHints hints)
+    {
+        if (ActiveActors.Count != 0)
+        {
+            hints.Add("Kill the Divine Mist first!");
+        }
+    }
+}
+
+sealed class DivineGale(BossModule module) : Components.Adds(module, (uint)OID.DivineGale, 2)
+{
+    public override void AddGlobalHints(GlobalHints hints)
+    {
+        if (ActiveActors.Count != 0)
+        {
+            hints.Add("Kill the Divine Gales to remove Windwall!");
+        }
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        base.AddAIHints(slot, actor, assignment, hints);
+        if (Module.PrimaryActor.FindStatus((uint)SID.Windwall) != null)
+        {
+            hints.SetPriority(Module.PrimaryActor, AIHints.Enemy.PriorityInvincible);
+        }
+    }
+}
 
 sealed class D073WaukkeonStates : StateMachineBuilder
 {
     public D073WaukkeonStates(BossModule module) : base(module)
     {
         TrivialPhase()
+            .ActivateOnEnter<FinRays>()
             .ActivateOnEnter<Turbine>()
-            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
+            .ActivateOnEnter<TurbineKnockback>()
+            .ActivateOnEnter<DivineWind>()
+            .ActivateOnEnter<DivineMist>()
+            .ActivateOnEnter<DivineGale>();
     }
 }
 
-// 場地與尋路沿用沒有模組時的做法（跟著玩家走的方框）：這個副本沒有障礙物圖，也沒有錄影可量場地。
-// 小怪優先度刻意不做：攻略同時寫「神域水泡先不管」與「先打水泡再打旋風」，順序沒有定論。
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 33, NameID = 3740)]
-public sealed class D073Waukkeon(WorldState ws, Actor primary) : SimpleBossModule(ws, primary);
+[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "The Combat Reborn Team (LTS)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 33, NameID = 3740)]
+public sealed class D073Waukkeon(WorldState ws, Actor primary) : BossModule(ws, primary, ArenaBounds.Center, ArenaBounds)
+{
+    private static readonly WPos[] vertices = [new(172f, -322f), new(179.7f, -323.9f), new(181.4f, -324.8f), new(185.5f, -328.9f), new(187.2f, -329.8f), new(189.2f, -333f),
+        new(190.6f, -336.3f), new(190.8f, -340f), new(191.9f, -343.3f), new(191.3f, -345f), new(191.7f, -346.7f), new(188.9f, -351.2f), new(188.8f, -352.8f), new(187.2f, -353.8f),
+        new(186.5f, -355.2f), new(180.4f, -359.5f), new(177.7f, -360.7f), new(174.8f, -360.8f), new(173.4f, -361.4f), new(172f, -361f), new(170.5f, -362.7f), new(167.5f, -361.9f),
+        new(165f, -360f), new(163.5f, -359.7f), new(160.8f, -358.4f), new(157.3f, -355.3f), new(153.6f, -349.9f), new(152.6f, -346.7f), new(151.2f, -339.4f), new(152.5f, -337.9f),
+        new(152.5f, -335.9f), new(154.2f, -332.5f), new(159f, -326.4f), new(160.5f, -325.1f), new(164.2f, -323.6f)];
+    public static readonly ArenaBoundsComplex ArenaBounds = new([new PolygonCustom(vertices)]);
+}

@@ -2,49 +2,204 @@ namespace BossMod.Heavensward.Dungeon.D12LostCityOfAmdaporHard.D122WingedLion;
 
 public enum OID : uint
 {
-    Boss = 0x14D1, // 雙翼飛獅
-    ArcaneSphere = 0x155F // 立體魔法陣
+    Boss = 0x14D1,
+    Helper = 0xD25,
+    ArcaneSphere = 0x155F,
+    AmdaporiGargoyle = 0x14D2,
+    HolyOrb = 0x1E9F43,
+    WindOrb = 0x1E9F44,
+    StoneOrb = 0x1E9F45
 }
 
-// 契約：這個列舉＝模組知道的技能。列舉以外的敵方讀條由 Components.UnclaimedCastAOEs 照沒有模組時的猜法處理，
-// 所以刻意不把其他技能列進來（列了就不再被猜）。
 public enum AID : uint
 {
-    AncientHoly = 5577 // Boss->self, 3.0s cast, single-target (goes untargetable, Arcane Sphere grows)
+    AutoAttack = 872,
+
+    Scratch = 5589,
+    AncientAeroVisual = 5582,
+    AncientAero = 5583,
+    AncientAeroExplosion = 5984,
+    Aero = 5585,
+    AncientStoneVisual = 5586,
+    AncientStone = 5587,
+    AncientStoneExplosion = 5755,
+    Stone = 5588,
+    AncientHolyVisual = 5577,
+    AncientHoly1 = 5578,
+    AncientHoly2 = 5581,
+    Holy = 5580,
+    AncientLibraVisual = 5757,
+    AncientLibra = 5590
 }
 
-sealed class AncientHoly(BossModule module) : Components.CastHint(module, (uint)AID.AncientHoly, "Kill the Arcane Sphere!");
+public enum SID : uint
+{
+    WindResistanceDownII = 1052,
+    EarthResistanceDownII = 1053
+}
+
+sealed class AncientAero(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AncientAero, 10f);
+sealed class AncientStone(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AncientStone, 5f);
+sealed class AncientLibra(BossModule module) : Components.RaidwideCastDelay(module, (uint)AID.AncientLibraVisual, (uint)AID.AncientLibra, 2.1d);
+sealed class AmdaporiGargoyle(BossModule module) : Components.Adds(module, (uint)OID.AmdaporiGargoyle, 1);
+
+sealed class ArcaneSphere(BossModule module) : Components.Adds(module, (uint)OID.ArcaneSphere, 3)
+{
+    public override void AddGlobalHints(GlobalHints hints)
+    {
+        if (ActiveActors.Count != 0)
+        {
+            hints.Add("Kill the Arcane Sphere before it explodes!");
+        }
+    }
+}
+
+sealed class Orbs(BossModule module) : BossComponent(module)
+{
+    private readonly List<Actor> _wind = module.Enemies((uint)OID.WindOrb);
+    private readonly List<Actor> _stone = module.Enemies((uint)OID.StoneOrb);
+    private readonly List<Actor> _holy = module.Enemies((uint)OID.HolyOrb);
+    private readonly HashSet<ulong> _done = [];
+
+    public override void OnActorCreated(Actor actor)
+    {
+        if (actor.OID is (uint)OID.WindOrb or (uint)OID.StoneOrb or (uint)OID.HolyOrb)
+        {
+            _done.Remove(actor.InstanceID);
+        }
+    }
+
+    public override void OnActorEAnim(Actor actor, uint state)
+    {
+        if (actor.OID is (uint)OID.WindOrb or (uint)OID.StoneOrb or (uint)OID.HolyOrb && state is 0x00010002u or 0x01000200u)
+        {
+            _done.Add(actor.InstanceID);
+        }
+    }
+
+    private static bool SafeToPop(Actor orb, Actor player) => orb.OID switch
+    {
+        (uint)OID.WindOrb => player.FindStatus((uint)SID.WindResistanceDownII) == null,
+        (uint)OID.StoneOrb => player.FindStatus((uint)SID.EarthResistanceDownII) == null,
+        _ => true
+    };
+
+    private Actor? Popper(Actor orb)
+    {
+        Actor? best = null;
+        var bestDist = float.MaxValue;
+        Actor? fallback = null;
+        var fallbackDist = float.MaxValue;
+        var tankId = Module.PrimaryActor.TargetID;
+        var party = Raid.WithoutSlot(false, true);
+        var len = party.Length;
+        for (var i = 0; i < len; ++i)
+        {
+            var p = party[i];
+            if (!SafeToPop(orb, p))
+            {
+                continue;
+            }
+            var d = (p.Position - orb.Position).LengthSq();
+            if (p.InstanceID != tankId)
+            {
+                if (d < bestDist)
+                {
+                    bestDist = d;
+                    best = p;
+                }
+            }
+            else if (d < fallbackDist)
+            {
+                fallbackDist = d;
+                fallback = p;
+            }
+        }
+        return best ?? fallback;
+    }
+
+    private IEnumerable<Actor> ActiveOrbs()
+    {
+        foreach (var list in new[] { _wind, _stone, _holy })
+        {
+            var count = list.Count;
+            for (var i = 0; i < count; ++i)
+            {
+                var o = list[i];
+                if (!_done.Contains(o.InstanceID) && o.EventState != 7)
+                {
+                    yield return o;
+                }
+            }
+        }
+    }
+
+    public override void AddGlobalHints(GlobalHints hints)
+    {
+        foreach (var _ in ActiveOrbs())
+        {
+            hints.Add("Pop the orbs before they explode!");
+            return;
+        }
+    }
+
+    public override void AddHints(int slot, Actor actor, TextHints hints)
+    {
+        foreach (var o in ActiveOrbs())
+        {
+            if (Popper(o) == actor)
+            {
+                hints.Add("Pop the orb!", false);
+                return;
+            }
+        }
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        foreach (var o in ActiveOrbs())
+        {
+            if (!SafeToPop(o, actor))
+            {
+                hints.AddForbiddenZone(ShapeDistance.Circle(o.Position, 2f));
+            }
+            else if (Popper(o) == actor)
+            {
+                hints.GoalZones.Add(hints.GoalSingleTarget(o.Position, 1f, 10f));
+            }
+        }
+    }
+
+    public override void DrawArenaForeground(int pcSlot, Actor pc)
+    {
+        foreach (var o in ActiveOrbs())
+        {
+            var color = !SafeToPop(o, pc) ? Colors.Danger : Popper(o) == pc ? Colors.Safe : Colors.Object;
+            Arena.AddCircle(o.Position, 1.5f, color);
+        }
+    }
+}
 
 sealed class D122WingedLionStates : StateMachineBuilder
 {
     public D122WingedLionStates(BossModule module) : base(module)
     {
         TrivialPhase()
-            .ActivateOnEnter<AncientHoly>()
-            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
+            .ActivateOnEnter<AncientAero>()
+            .ActivateOnEnter<AncientStone>()
+            .ActivateOnEnter<AncientLibra>()
+            .ActivateOnEnter<AmdaporiGargoyle>()
+            .ActivateOnEnter<ArcaneSphere>()
+            .ActivateOnEnter<Orbs>();
     }
 }
 
-// 場地與尋路沿用沒有模組時的做法（跟著玩家走的方框）：這個副本沒有障礙物圖，也沒有錄影可量場地。
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 140, NameID = 4745)]
-public sealed class D122WingedLion(WorldState ws, Actor primary) : SimpleBossModule(ws, primary)
+[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "The Combat Reborn Team (LTS)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 140, NameID = 4745)]
+public sealed class D122WingedLion(WorldState ws, Actor primary) : BossModule(ws, primary, arena.Center, arena)
 {
-    // 古代神聖期間魔法陣會長大，攻略寫「魔法陣最優先、小怪等魔法陣倒了再打」。
-    protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
-    {
-        base.CalculateModuleAIHints(slot, actor, assignment, hints);
-        var count = hints.PotentialTargets.Count;
-        for (var i = 0; i < count; ++i)
-        {
-            var e = hints.PotentialTargets[i];
-            if (e.Actor.OID == (uint)OID.ArcaneSphere)
-                e.Priority = 1;
-        }
-    }
-
-    protected override void DrawEnemies(int pcSlot, Actor pc)
-    {
-        Arena.Actor(PrimaryActor);
-        Arena.Actors(Enemies((uint)OID.ArcaneSphere));
-    }
+    private static readonly WPos[] vertices = [new(-272f, -204.1f), new(-268.2f, -204.5f), new(-264.6f, -205.6f), new(-261.2f, -207.3f), new(-258.2f, -209.6f), new(-255.8f, -212.4f),
+        new(-253.1f, -217.2f), new(-252.1f, -220.7f), new(-251.8f, -224.2f), new(-252.4f, -229.5f), new(-253.4f, -232.8f), new(-255.1f, -235.8f), new(-258.2f, -239.8f), new(-265.4f, -244.1f),
+        new(-272f, -245f), new(-277f, -244.5f), new(-280.1f, -243.5f), new(-285.9f, -239.9f), new(-288.3f, -237.4f), new(-290.9f, -232.9f), new(-292.1f, -229.5f), new(-292.7f, -224.2f),
+        new(-292.3f, -220.6f), new(-291.3f, -217f), new(-289.6f, -213.7f), new(-287.4f, -210.6f), new(-277.7f, -204.8f)];
+    private static readonly ArenaBoundsComplex arena = new([new PolygonCustom(vertices)]);
 }
