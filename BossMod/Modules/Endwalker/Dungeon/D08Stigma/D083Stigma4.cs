@@ -46,10 +46,112 @@ public enum SID : uint
 }
 
 class MindhackRaidwide(BossModule module) : Components.RaidwideCast(module, (uint)AID.Mindhack);
-class Mindhack(BossModule module) : Components.StatusDrivenForcedMarch(module, 2f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace, activationLimit: 8);
+// 方向狀態到期時依當下面向轉向、強制前進 2 秒（實測 10～12 碼）。電磁釋放在那之後才結算時，危險看的是落點：
+// 先站到「有面向能走進安全處」的距離，到期前用面向限制轉向。
+sealed class Mindhack(BossModule module) : Components.StatusDrivenForcedMarch(module, 2f, (uint)SID.ForwardMarch, (uint)SID.AboutFace, (uint)SID.LeftFace, (uint)SID.RightFace, activationLimit: 8f)
+{
+    private const float MinMarch = 10f, MaxMarch = 12f;
+    private const float InSafe = 6.5f, OutSafe = 16.5f; // 落點離圓心：甜甜圈內徑 7、圓半徑 16，各留半個身位
+    private const int Samples = 72;
+    private static readonly Angle step = (360f / Samples).Degrees();
+    private ElectromagneticReleaseIn? _in;
+    private ElectromagneticReleaseOut? _out;
 
-class ElectromagneticReleaseIn(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ElectromagneticReleaseIn, new AOEShapeDonut(7f, 60f));
-class ElectromagneticReleaseOut(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ElectromagneticReleaseOut, 16f);
+    public bool DefersRelease(Actor actor, DateTime releaseAt)
+    {
+        var s = State.GetValueOrDefault(actor.InstanceID);
+        return s != null && s.PendingMoves.Count != 0 && s.PendingMoves[0].activation < releaseAt;
+    }
+
+    private static WPos? FirstAfter(Components.SimpleAOEs? comp, DateTime after)
+    {
+        if (comp == null)
+            return null;
+        var casters = CollectionsMarshal.AsSpan(comp.Casters);
+        for (var i = 0; i < casters.Length; ++i)
+            if (casters[i].Activation > after)
+                return casters[i].Origin;
+        return null;
+    }
+
+    private (WPos? donut, WPos? circle) ReleasesAfter(DateTime t)
+    {
+        _in ??= Module.FindComponent<ElectromagneticReleaseIn>();
+        _out ??= Module.FindComponent<ElectromagneticReleaseOut>();
+        return (FirstAfter(_in, t), FirstAfter(_out, t));
+    }
+
+    private bool LandingUnsafe(WPos pos, WPos? donut, WPos? circle)
+        => !Module.InBounds(pos) || donut is { } d && !pos.InCircle(d, InSafe) || circle is { } c && pos.InCircle(c, OutSafe);
+
+    public override bool DestinationUnsafe(int slot, Actor actor, WPos pos)
+    {
+        var (donut, circle) = ReleasesAfter(WorldState.CurrentTime);
+        return LandingUnsafe(pos, donut, circle);
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        var s = State.GetValueOrDefault(actor.InstanceID);
+        if (s == null || s.PendingMoves.Count == 0)
+            return;
+        var move = s.PendingMoves[0];
+        var (donut, circle) = ReleasesAfter(move.activation);
+        // 站位範圍保證「朝圓心或背對圓心走」不論走 10 或 12 碼都落在安全處
+        if (donut is { } d)
+            hints.AddForbiddenZone(ShapeDistance.InvertedDonut(d, MaxMarch - InSafe + 0.5f, MinMarch + InSafe - 0.5f), move.activation);
+        if (circle is { } c)
+            hints.AddForbiddenZone(ShapeDistance.Circle(c, OutSafe - MinMarch + 0.5f), move.activation);
+
+        var pos = actor.Position;
+        Span<bool> bad = stackalloc bool[Samples];
+        var start = -1;
+        var any = false;
+        for (var i = 0; i < Samples; ++i)
+        {
+            var dir = (i * step + move.dir).ToDirection();
+            bad[i] = LandingUnsafe(pos + MinMarch * dir, donut, circle) || LandingUnsafe(pos + MaxMarch * dir, donut, circle);
+            any |= bad[i];
+            if (!bad[i] && start < 0)
+                start = i;
+        }
+        if (!any || start < 0)
+            return; // 每個面向都安全＝不必轉；每個面向都不安全＝轉向救不了，交給站位範圍
+        var run = 0;
+        for (var k = 1; k <= Samples; ++k)
+        {
+            var i = (start + k) % Samples;
+            if (bad[i])
+            {
+                ++run;
+                continue;
+            }
+            if (run != 0)
+            {
+                var first = start + k - run;
+                hints.ForbiddenDirections.Add(((first + 0.5f * (run - 1)) * step, 0.5f * run * step, move.activation));
+                run = 0;
+            }
+        }
+    }
+}
+
+// 強制移動會在結算前開始的人，危險要看走完的落點（由 Mindhack 處理），這裡不再把他拉向現在的安全處。
+class ElectromagneticRelease(BossModule module, uint aid, AOEShape shape) : Components.SimpleAOEs(module, aid, shape)
+{
+    private Mindhack? _march;
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        _march ??= Module.FindComponent<Mindhack>();
+        if (Casters.Count != 0 && _march != null && _march.DefersRelease(actor, Casters[0].Activation))
+            return;
+        base.AddAIHints(slot, actor, assignment, hints);
+    }
+}
+
+sealed class ElectromagneticReleaseIn(BossModule module) : ElectromagneticRelease(module, (uint)AID.ElectromagneticReleaseIn, new AOEShapeDonut(7f, 60f));
+sealed class ElectromagneticReleaseOut(BossModule module) : ElectromagneticRelease(module, (uint)AID.ElectromagneticReleaseOut, new AOEShapeCircle(16f));
 
 class FireBreath(BossModule module) : Components.SimpleAOEs(module, (uint)AID.FireBreath, new AOEShapeCone(40f, 60f.Degrees()));
 class Touchdown(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Touchdown, 7f);
