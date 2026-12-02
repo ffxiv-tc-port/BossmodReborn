@@ -1,11 +1,11 @@
 namespace BossMod.Shadowbringers.Trial.T06EmeraldWeapon;
 
-// 首領 OID 沒有錄影：綠寶石武器第一階段的模型（ModelChara 2966）、名字是綠寶石武器的列有三個，分不出哪列是這場，三個都註冊。
+// 首領 OID 沒有錄影：綠寶石武器第一階段的模型（ModelChara 2966）、名字是綠寶石武器的列有三個；
+// 0x3041 是極神版的首領（極版模組實測），不註冊以免撞號；其餘兩列分不出哪列是這場，都註冊。
 // 第二階段的本體換哪個 OID 沒有證據，刻意不註冊（不畫換階段）。
 public enum OID : uint
 {
     BossCandidateA = 0x303A,
-    BossCandidateB = 0x3041,
     BossCandidateC = 0x316D,
 }
 
@@ -90,9 +90,6 @@ public abstract class T06EmeraldWeapon(WorldState ws, Actor primary) : Unverifie
 
 [ModuleInfo(BossModuleInfo.Maturity.WIP, StatesType = typeof(T06EmeraldWeaponStates), PrimaryActorOID = (uint)OID.BossCandidateA, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 762, NameID = EmeraldWeaponNameID)]
 public sealed class T06EmeraldWeaponA(WorldState ws, Actor primary) : T06EmeraldWeapon(ws, primary);
-
-[ModuleInfo(BossModuleInfo.Maturity.WIP, StatesType = typeof(T06EmeraldWeaponStates), PrimaryActorOID = (uint)OID.BossCandidateB, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 762, NameID = EmeraldWeaponNameID)]
-public sealed class T06EmeraldWeaponB(WorldState ws, Actor primary) : T06EmeraldWeapon(ws, primary);
 
 [ModuleInfo(BossModuleInfo.Maturity.WIP, StatesType = typeof(T06EmeraldWeaponStates), PrimaryActorOID = (uint)OID.BossCandidateC, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 762, NameID = EmeraldWeaponNameID)]
 public sealed class T06EmeraldWeaponC(WorldState ws, Actor primary) : T06EmeraldWeapon(ws, primary);

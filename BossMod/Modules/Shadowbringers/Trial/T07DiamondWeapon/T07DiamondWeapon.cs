@@ -1,10 +1,9 @@
 namespace BossMod.Shadowbringers.Trial.T07DiamondWeapon;
 
-// 首領 OID 沒有錄影：鑽石武器的模型（ModelChara 3056）有兩列，分不出哪列是這場，兩個都註冊。
+// 首領 OID 沒有錄影：鑽石武器的模型（ModelChara 3056）有兩列；0x32DF 是極神版的首領（極版模組實測），這場只註冊另一列。
 public enum OID : uint
 {
     BossCandidateA = 0x32DC,
-    BossCandidateB = 0x32DF,
 }
 
 // 只列有元件處理的技能；其餘讀條交給 UnclaimedCastAOEs 照沒有模組時的猜法。
@@ -49,6 +48,3 @@ public abstract class T07DiamondWeapon(WorldState ws, Actor primary) : Unverifie
 
 [ModuleInfo(BossModuleInfo.Maturity.WIP, StatesType = typeof(T07DiamondWeaponStates), PrimaryActorOID = (uint)OID.BossCandidateA, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 781, NameID = DiamondWeaponNameID)]
 public sealed class T07DiamondWeaponA(WorldState ws, Actor primary) : T07DiamondWeapon(ws, primary);
-
-[ModuleInfo(BossModuleInfo.Maturity.WIP, StatesType = typeof(T07DiamondWeaponStates), PrimaryActorOID = (uint)OID.BossCandidateB, Contributors = "ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 781, NameID = DiamondWeaponNameID)]
-public sealed class T07DiamondWeaponB(WorldState ws, Actor primary) : T07DiamondWeapon(ws, primary);
