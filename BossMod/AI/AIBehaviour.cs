@@ -20,7 +20,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
     private static readonly AutorotationConfig _pathConfig = Service.Config.Get<AutorotationConfig>();
     // 疊加層用的路線：後半段（可能在執行緒集區上）整份換成新的不可變紀錄，主執行緒只讀這個參考
     private Autorotation.MiscAI.NormalMovement.MovementVisualization? _pathVis;
-    private readonly NavigationDecision.Context _naviCtx = new() { LogTag = "AI" };
+    private readonly NavigationDecision.Context _naviCtx = new() { LogTag = "AI", LogExitSwitch = true };
     private NavigationDecision _naviDecision;
     // 背景尋路的全部輸入：主執行緒在丟到背景（_naviJob）之前取好，背景只讀這幾個欄位、不碰 hints／WorldState／Actor（主執行緒下一幀會 Clear hints、改 Actor）。
     // 同一時間只有一個 Execute 在跑（_semaphore），背景那次讀完之前不會被換掉；兩個區域陣列長度＝筆數，長度沒變就就地覆寫

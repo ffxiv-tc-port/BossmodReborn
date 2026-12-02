@@ -20,6 +20,11 @@ public struct NavigationDecision
         public DodgeLookahead.Buffers? Lookahead; // 第一次真的有未來危險區時才建
         public string LogTag = "";
         public bool LogLookahead = true;
+        /// <summary>換出口診斷（見 <see cref="TrackExitSwitch"/>）；只給實際驅動移動、每幀尋路的那一份開，重算用的副本開了會重複記。</summary>
+        public bool LogExitSwitch;
+        internal WPos ExitPrevBest;
+        internal float ExitPrevG;
+        internal DateTime ExitPrevTime, ExitLastLogged;
 
         /// <summary>搬走 <paramref name="donor"/> 的大緩衝（地圖兩張表、節點表、光柵化暫存），其餘狀態維持新建時的值。</summary>
         /// <remarks>
@@ -440,6 +445,8 @@ public struct NavigationDecision
             else
                 _hysteresisDigest.Tick(now);
         }
+        if (ctx.LogExitSwitch)
+            TrackExitSwitch(ctx, now, playerPosition, bestNodeIndex, startHit, sticky?.KeptLast == true, localForbiddenZones, effectiveSpeed, forbiddenZoneCushion, activationTimeCushion);
         var pathBy = startHit ? pathLeeway - Math.Max(0f, ServerJudgementLeadSeconds - activationTimeCushion) : float.MaxValue;
         ctx.PublishPath(now, pathBy);
         ctx.PublishPathLeeway(now, pathLeeway, activationTimeCushion, waypoints.first);
@@ -489,6 +496,113 @@ public struct NavigationDecision
         Service.Logger.Debug(steering
             ? $"[閃避預判]{tag} 目前位置接不上下一波：共 {r.Waves} 波、第一波 {r.FirstWaveIn:f1} 秒後；改往 {(destination is WPos d ? $"({d.X:f1},{d.Z:f1})" : "原地")}，約 {timeToGoal:f1} 秒到、餘裕 {(leeway < 1e6f ? $"{leeway:f1} 秒" : "不限")}（接得上的安全格 {r.GoodCells}／{r.SafeCells}）"
             : $"[閃避預判]{tag} 解除");
+    }
+
+    private const float ExitSwitchMinJump = 2f; // 最佳格移動超過這個距離才算「換了目的地」
+    private const float ExitSwitchMaxGap = 1f; // 上一次參考點太舊（中間沒尋路）就不比
+    private const double ExitSwitchLogInterval = 1d;
+    private static readonly MinuteLogDigest _exitSwitchDigest = new("[換出口][每分鐘彙總]",
+        ["出口來不及・舊出口被禁區蓋住", "出口來不及・舊出口沒被禁區蓋住"], [-1, -1], []);
+
+    /// <summary>
+    /// 純診斷、不參與決策：最佳格換了位置，而且腳下某個禁區的期限（真實生效時間扣 <see cref="ServerJudgementLeadSeconds"/>，不扣生效緩衝）
+    /// 「舊最佳格期限前走得到、新路線到期限時還在區裡」時記一行 Information。
+    /// 舊出口的到達秒數：本幀搜尋展開到那一格就取它的 G，沒展開到取「直線距離／速度」與「上一次的 G 扣掉經過時間」較大者；新路線在期限時的位置沿父節點鏈內插。
+    /// 契約：只由持有該 Context 的那條執行緒呼叫；條件不成立的幀不配置。每秒最多一行，全部次數進每分鐘彙總。
+    /// </summary>
+    private static void TrackExitSwitch(Context ctx, DateTime now, WPos playerPosition, int bestIndex, bool startHit, bool keptLast,
+        (Func<WPos, float>, DateTime, ulong)[] zones, float speed, float zoneCushion, float activationCushion)
+    {
+        _exitSwitchDigest.Tick(now);
+        var pf = ctx.ThetaStar;
+        var map = ctx.Map;
+        var best = bestIndex == pf.StartNodeIndex ? playerPosition : pf.CellCenter(bestIndex);
+        var newEta = pf.NodeByIndex(bestIndex).GScore;
+        var prev = ctx.ExitPrevBest;
+        var prevG = ctx.ExitPrevG;
+        var gap = (float)(now - ctx.ExitPrevTime).TotalSeconds;
+        var hadPrev = ctx.ExitPrevTime != default && gap is >= 0f and <= ExitSwitchMaxGap;
+        // 去抖動沿用上一個路點時角色仍往舊出口走：參考點留著，等真的換了再比
+        if (keptLast && hadPrev)
+            return;
+        ctx.ExitPrevBest = best;
+        ctx.ExitPrevG = newEta;
+        ctx.ExitPrevTime = now;
+        if (!hadPrev || !startHit || (best - prev).LengthSq() <= ExitSwitchMinJump * ExitSwitchMinJump)
+            return;
+
+        var (ox, oy) = map.WorldToGrid(prev);
+        var oldSearched = map.InBounds(ox, oy) && pf.NodeByIndex(map.GridToIndex(ox, oy)).OpenHeapIndex != 0;
+        var oldStraight = (prev - playerPosition).Length() / speed;
+        var oldCarried = prevG - gap;
+        var oldEta = oldSearched ? pf.NodeByIndex(map.GridToIndex(ox, oy)).GScore : MathF.Max(oldStraight, oldCarried);
+        var found = -1;
+        var t = float.MaxValue;
+        for (var i = 0; i < zones.Length; ++i)
+        {
+            var zt = (float)(zones[i].Item2 - now).TotalSeconds;
+            var deadline = zt - ServerJudgementLeadSeconds;
+            if (!(deadline > 0f) || zt >= t || oldEta > deadline || zones[i].Item1(playerPosition) > 0f || zones[i].Item1(prev) <= 0f)
+                continue;
+            if (zones[i].Item1(PathPositionAt(pf, map, bestIndex, playerPosition, deadline)) > 0f)
+                continue;
+            found = i;
+            t = zt;
+        }
+        if (found < 0)
+            return;
+
+        var coverT = float.MaxValue;
+        ulong coverSource = 0;
+        for (var i = 0; i < zones.Length; ++i)
+        {
+            if (zones[i].Item1(prev) > 0f)
+                continue;
+            var zt = (float)(zones[i].Item2 - now).TotalSeconds;
+            if (zt < coverT)
+            {
+                coverT = zt;
+                coverSource = zones[i].Item3;
+            }
+        }
+        var covered = coverT != float.MaxValue;
+        _exitSwitchDigest.Record(covered ? 0 : 1, now);
+        if ((now - ctx.ExitLastLogged).TotalSeconds is >= 0d and < ExitSwitchLogInterval)
+            return;
+        ctx.ExitLastLogged = now;
+        var tag = ctx.LogTag.Length != 0 ? $"[{ctx.LogTag}]" : "";
+        var cover = covered
+            ? $"舊出口被 {coverT:f2} 秒後生效的禁區蓋住（{(coverSource != 0 ? $"來源 {coverSource:X}" : "來源未標記")}）"
+            : "舊出口沒有被禁區蓋住（換目的地另有原因）";
+        var deadlineNow = t - ServerJudgementLeadSeconds;
+        Service.Logger.Information($"[換出口]{tag} 換了目的地，原本來得及的出口沒走：腳下禁區 {t:f2} 秒後生效（扣伺服器判定提早 {ServerJudgementLeadSeconds:f1} 秒＝{deadlineNow:f2} 秒內要離開；第 {found + 1}／{zones.Length} 個禁區、{(zones[found].Item3 != 0 ? $"來源 {zones[found].Item3:X}" : "來源未標記")}）；" +
+            $"舊出口 ({prev.X:f2},{prev.Z:f2}) 約 {oldEta:f2} 秒到（{(oldSearched ? "本幀尋路" : $"直線 {oldStraight:f2}／上一次路線 {oldCarried:f2} 取大")}，比期限早 {deadlineNow - oldEta:f2} 秒），{cover}；" +
+            $"新目的地 ({best.X:f2},{best.Z:f2}) 約 {newEta:f2} 秒到，照新路線到期限時還在那一區裡；玩家 ({playerPosition.X:f2},{playerPosition.Z:f2})；" +
+            $"生效緩衝 {activationCushion:f1} 秒、禁區距離緩衝 {zoneCushion:f1} 碼、移動速度 {speed:f1}（只記錄，不改決策）");
+    }
+
+    /// <summary>沿 <paramref name="cell"/> 的父節點鏈，走了 <paramref name="seconds"/> 秒時的位置（G 就是秒數）；走得完就是終點。</summary>
+    private static WPos PathPositionAt(ThetaStar pf, Map map, int cell, WPos start, float seconds)
+    {
+        if (cell == pf.StartNodeIndex)
+            return start;
+        if (pf.NodeByIndex(cell).GScore <= seconds)
+            return pf.CellCenter(cell);
+        for (var left = map.Width * map.Height; left > 0; --left)
+        {
+            ref var node = ref pf.NodeByIndex(cell);
+            var parent = node.ParentIndex;
+            ref var pn = ref pf.NodeByIndex(parent);
+            if (parent == pf.StartNodeIndex || pn.GScore <= seconds)
+            {
+                var a = parent == pf.StartNodeIndex ? start : pf.CellCenter(parent);
+                var span = node.GScore - pn.GScore;
+                var f = span > 0f ? Math.Clamp((seconds - pn.GScore) / span, 0f, 1f) : 1f;
+                return a + (pf.CellCenter(cell) - a) * f;
+            }
+            cell = parent;
+        }
+        return start;
     }
 
     // 只在新舊第一路點夾角 > 90 度時介入；腳下安全時整段不得碰任何危險格，腳下危險時上一個路點要是安全格、整段可走且每格餘裕 >= MinLeeway。
