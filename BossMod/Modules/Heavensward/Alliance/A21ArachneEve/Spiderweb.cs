@@ -31,7 +31,6 @@ sealed class SpiderWeb(BossModule module) : BossComponent(module)
 
     private static ArenaBoundsComplex BuildSpiderweb()
     {
-        // extracted from collision data - material ID: 0002700A
         WPos[] verticesHole1 = [new(29.48507f, -81.26209f), new(33.57198f, -79.1205f), new(36.32985f, -76.86601f), new(36.56158f, -75.94496f),
         new(36.45509f, -75.44612f), new(36.0412f, -74.96638f), new(35.21034f, -74.77068f), new(33.41146f, -75.28911f), new(31.02655f, -76.18025f),
         new(28.36747f, -77.232f), new(24.73944f, -78.52534f), new(21.79821f, -80.24445f), new(21.38703f, -80.93793f), new(21.71251f, -81.70696f),

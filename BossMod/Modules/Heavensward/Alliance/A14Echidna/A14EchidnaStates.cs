@@ -12,11 +12,15 @@ class A14EchidnaStates : StateMachineBuilder
             .ActivateOnEnter<AbyssalReaperKnockback>()
             .ActivateOnEnter<Petrifaction1>()
             .ActivateOnEnter<Petrifaction2>()
-            .ActivateOnEnter<Gehenna>()
             .ActivateOnEnter<BloodyHarvest>()
             .ActivateOnEnter<Deathstrike>()
             .ActivateOnEnter<FlameWreath>()
             .ActivateOnEnter<SerpentineStrike>()
+            .ActivateOnEnter<DemonicDescent>()
+            .ActivateOnEnter<EchidnaCleave>()
+            .ActivateOnEnter<Gehenna>()
+            .ActivateOnEnter<SplitTether>()
+            .ActivateOnEnter<Adds>()
             .ActivateOnEnter<PullApart>();
     }
 }

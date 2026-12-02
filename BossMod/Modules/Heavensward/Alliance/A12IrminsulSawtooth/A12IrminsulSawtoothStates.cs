@@ -2,18 +2,21 @@
 
 class A12IrminsulSawtoothStates : StateMachineBuilder
 {
-    public A12IrminsulSawtoothStates(BossModule module) : base(module)
+    public A12IrminsulSawtoothStates(A12IrminsulSawtooth module) : base(module)
     {
         TrivialPhase()
             .ActivateOnEnter<WhiteBreath>()
             .ActivateOnEnter<MeanThrash>()
             .ActivateOnEnter<MeanThrashKnockback>()
-            .ActivateOnEnter<MucusBomb>()
-            .ActivateOnEnter<MucusSpray>()
+            .ActivateOnEnter<SawtoothCleave>()
             .ActivateOnEnter<Rootstorm>()
             .ActivateOnEnter<Ambush>()
-            //.ActivateOnEnter<AmbushKnockback>()
             .ActivateOnEnter<ShockwaveStomp>()
-            .ActivateOnEnter<Resistances>();
+            .ActivateOnEnter<MucusBomb>()
+            .ActivateOnEnter<MucusBombTether>()
+            .ActivateOnEnter<MucusSpray>()
+            .ActivateOnEnter<Resistances>()
+            .ActivateOnEnter<Adds>()
+            .Raw.Update = () => module.PrimaryActor.IsDeadOrDestroyed && (module.Sawtooth()?.IsDeadOrDestroyed ?? true);
     }
-}
+}

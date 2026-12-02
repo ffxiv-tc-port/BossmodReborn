@@ -12,6 +12,12 @@ class A11CetusStates : StateMachineBuilder
             .ActivateOnEnter<ExpulsionAOE>()
             .ActivateOnEnter<ExpulsionKnockback>()
             .ActivateOnEnter<BiteAndRun>()
+            .ActivateOnEnter<Hydrocannon>()
+            .ActivateOnEnter<WaterPuddle>()
+            .ActivateOnEnter<HydrobombBait>()
+            .ActivateOnEnter<HydrobombAOE>()
+            .ActivateOnEnter<HydrosphereTether>()
+            .ActivateOnEnter<Adds>()
             .ActivateOnEnter<Hydrospheres>();
     }
 }

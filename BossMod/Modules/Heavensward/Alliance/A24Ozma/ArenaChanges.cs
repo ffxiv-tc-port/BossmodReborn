@@ -39,7 +39,6 @@ sealed class ArenaChanges(BossModule module) : BossComponent(module)
     // 走道外框取自碰撞；尋路往內縮 0.5（上游 AdjustForHitboxInwards，我方只有尋路用的 Offset）。
     private static ArenaBoundsComplex BuildSplitArena()
     {
-        // extracted from collision data - material ID: 000070004
         WPos[] arena1 = [new(273.306f, 242.08784f), new(271.97888f, 242.14471f), new(270.55304f, 242.62935f), new(265.99969f, 242.87611f),
         new(265.99969f, 243.15482f), new(265.99969f, 243.29796f), new(265.99969f, 255.9353f), new(265.99969f, 272.87061f), new(266.20413f, 274.4176f),
         new(266.80356f, 275.85919f), new(267.75705f, 277.09711f), new(268.99969f, 278.047f), new(270.44678f, 278.6441f), new(271.99969f, 278.84778f),

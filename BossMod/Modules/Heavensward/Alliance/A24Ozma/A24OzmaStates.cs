@@ -12,8 +12,16 @@ class A24OzmaStates : StateMachineBuilder
             .ActivateOnEnter<MeteorImpact>()
             .ActivateOnEnter<HolyKB>()
             .ActivateOnEnter<Holy>()
-            .ActivateOnEnter<ExecrationAOE>()
             .ActivateOnEnter<AccelerationBomb>()
-            .Raw.Update = () => module.PrimaryActor.IsDestroyed && IsWipedOrLeftRaid();
+            .ActivateOnEnter<BlackHole>()
+            .ActivateOnEnter<Assimilation>()
+            .ActivateOnEnter<Meteor>()
+            .ActivateOnEnter<MeteorStack>()
+            .ActivateOnEnter<Tornado>()
+            .ActivateOnEnter<FlareStar>()
+            .ActivateOnEnter<Execration>()
+            .ActivateOnEnter<OzmasphereOrbs>()
+            .ActivateOnEnter<Adds>()
+            .Raw.Update = () => module.PrimaryActor.IsDead || (module.PrimaryActor.IsDestroyed && IsWipedOrLeftRaid());
     }
 }
