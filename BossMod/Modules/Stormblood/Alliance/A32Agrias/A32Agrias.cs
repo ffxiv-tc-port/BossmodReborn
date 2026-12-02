@@ -5,6 +5,8 @@ class NorthswainsStrikeEphemeralKnight(BossModule module) : Components.SimpleAOE
 class CleansingFlameSpread(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.CleansingFlameSpread, 6);
 sealed class MortalBlow(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MortalBlow, 30f);
 sealed class HeavenlyJudgment(BossModule module) : Components.RaidwideCast(module, (uint)AID.HeavenlyJudgment2);
+// 雷鳴劍：朝坦克的扇形、沒有預兆圖示；半角沒有官方資料，照上游取 45 度。
+sealed class ThunderSlash(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ThunderSlash, new AOEShapeCone(60f, 45f.Degrees()));
 
 // 同一個落點先後各放一次 15 碼圓與 15～30 碼環，順序不固定、間隔約 4.6 秒 ⇒ 第一發讀條時就把第二發也畫出來。
 sealed class HallowedBolt(BossModule module) : Components.GenericAOEs(module)

@@ -12,6 +12,7 @@ class A32AgriasStates : StateMachineBuilder
             .ActivateOnEnter<ShieldKnightInvulnerable>()
             .ActivateOnEnter<MortalBlow>()
             .ActivateOnEnter<HeavenlyJudgment>()
+            .ActivateOnEnter<ThunderSlash>()
             .ActivateOnEnter<HolyShieldBlock>()
             .ActivateOnEnter<DivineRuination>();
     }
