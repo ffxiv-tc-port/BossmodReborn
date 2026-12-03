@@ -1145,6 +1145,12 @@
   "Margin = how long before the server judges the hit you would be out of the zone if you walked along the AI's path. Larger values dash earlier and more often; smaller values dash only when walking is clearly too late.": {
     "message": "餘裕＝照 AI 的路線走出危險區的時刻，比伺服器判定命中早多少秒。調大會更早、更常放；調小則只在走路明顯來不及時才放。"
   },
+  "Sprint when walking out would be too late (read tooltip!)": {
+    "message": "走路來不及閃時用衝刺（請看說明！）"
+  },
+  "Only while BossMod's AI is enabled. Uses the same \"walking would be too late\" check and the same margin slider as the dash dodge above: when no dash can be used (or the dash dodge is off), BossMod uses Sprint instead. No target is needed.\n\nNever fires in PvP, while Sprint is already active, while you steer manually, while vnavmesh is walking a route, while mounted or casting, with a knockback pending, or while the escape hatch key is held.\n\nWorks even with \"Forbid actions\" on, because it is a dodge, not part of the rotation. The AI may therefore use up Sprint's cooldown before you get to press it yourself.": {
+    "message": "只在 BossMod 的 AI 啟用時生效。和上面的位移閃避用同一個「走路來不及」判定與同一個餘裕門檻：沒有能放的位移技（或位移閃避關著）時，BossMod 會改用衝刺。不需要目標。\n\nPvP 中、身上已有衝刺狀態、您正在手動移動、vnavmesh 正在走路線、騎乘中、詠唱中、身上有待生效的擊退，或按住逃生鍵（「詠唱期間允許移動需按住的按鍵」）時一律不放。\n\n即使開了「禁止技能」也會生效，因為這是閃避，不是輸出循環的一部分。所以您自己想按衝刺時，冷卻可能已經被 AI 用掉。"
+  },
   "Auto misdirection: prevent movement under misdirection if angle between normal movement and misdirected is greater than this threshold (set to 180 to disable).": {
     "message": "自動誤導：若正常移動方向與誤導方向的夾角大於此閾值則禁止移動（設為 180 停用）。"
   },

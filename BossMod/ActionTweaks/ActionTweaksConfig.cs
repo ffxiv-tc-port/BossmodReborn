@@ -127,6 +127,9 @@ public sealed class ActionTweaksConfig : ConfigNode
     [PropertySlider(0f, 1f, Speed = 0.01f)]
     public float DashDodgeTriggerSlack = 0.2f;
 
+    [PropertyDisplay("Sprint when walking out would be too late (read tooltip!)", tooltip: "Only while BossMod's AI is enabled. Uses the same \"walking would be too late\" check and the same margin slider as the dash dodge above: when no dash can be used (or the dash dodge is off), BossMod uses Sprint instead. No target is needed.\n\nNever fires in PvP, while Sprint is already active, while you steer manually, while vnavmesh is walking a route, while mounted or casting, with a knockback pending, or while the escape hatch key is held.\n\nWorks even with \"Forbid actions\" on, because it is a dodge, not part of the rotation. The AI may therefore use up Sprint's cooldown before you get to press it yourself.")]
+    public bool DashDodgeSprint = true;
+
     [PropertyDisplay("Automatically manage auto attacks", tooltip: "This setting prevents starting autos early during countdown, starts them automatically at pull, when switching targets and when using any actions that don't explicitly cancel autos.")]
     public bool AutoAutos = false;
 

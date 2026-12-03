@@ -212,7 +212,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
             return;
 
         _oocActionsTweak.FillActions(player, _hints);
-        if (Config.DashDodge)
+        if (Config.DashDodge || Config.DashDodgeSprint)
             _dashDodge.FillActions(player, _hints, _manualQueue.CastHazardNavigation, DashDodgeGates());
         AutoQueue = _hints.ActionsToExecute.FindBest(_ws, player, _ws.Client.Cooldowns, EffectiveAnimationLock, _hints, _animLockTweak.DelayEstimate, _dismountTweak.AutoDismountEnabled);
         if (AutoQueue.Delay > 0)
@@ -241,7 +241,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
         {
             followPath = true; // 讀不到 vnavmesh 的狀態＝當作它在走，不放
         }
-        return new(AI.AIManager.Instance?.Beh != null, _manualQueue.EscapeHatchHeld, _movement.UserMove != default, _movement.AutoMovementPaused, followPath, EffectiveAnimationLock);
+        return new(AI.AIManager.Instance?.Beh != null, _manualQueue.EscapeHatchHeld, _movement.UserMove != default, _movement.AutoMovementPaused, followPath, EffectiveAnimationLock, Service.ClientState?.IsPvP ?? true);
     }
 
     // 位移路徑上有沒有地形：與 CheckActionLoS 同一支射線、同樣抬高 2 碼；解析不到碰撞模組時當作擋著

@@ -10,13 +10,14 @@ namespace BossMod;
 /// 只在 Draw 回呼（<c>ActionManagerEx.FinishActionGather</c>，主執行緒）呼叫。優先度高於緊急模式 ⇒ <c>ActionQueue.CanExecute</c>
 /// 不跑射程、<c>ForbidExecute</c>、熱病與禁打目標，這些全在這裡自己判；任何一項判不出來（含例外、IPC 失敗）都是不放。
 /// 每幀重算、不跨幀存 Actor，推進佇列的那一發只活一幀。
+/// 緊急衝刺（<c>DashDodgeSprint</c>）用同一個判定與同一組閘門，只在這一幀推不出位移技時才推衝刺。
 /// </remarks>
 public sealed class DashDodgeTweak
 {
     public const float Priority = 9500;
 
-    /// <summary>呼叫端每幀抄好的狀態（讀 ImGui／vnavmesh 資料分享的那幾個只能在呼叫端讀）。</summary>
-    public readonly record struct Gates(bool AIActive, bool EscapeHatchHeld, bool UserMoving, bool AutoMovePaused, bool FollowPathActive, float AnimationLock);
+    /// <summary>呼叫端每幀抄好的狀態（讀 ImGui／vnavmesh 資料分享的那幾個只能在呼叫端讀）。<paramref name="InPvP"/> 只擋衝刺。</summary>
+    public readonly record struct Gates(bool AIActive, bool EscapeHatchHeld, bool UserMoving, bool AutoMovePaused, bool FollowPathActive, float AnimationLock, bool InPvP);
 
     private enum Reason
     {
@@ -41,6 +42,7 @@ public sealed class DashDodgeTweak
     private const float LandingClearance = 1f; // 落點離每個危險區邊緣至少這麼遠（目標會動、形狀有誤差）
     private const float MeshTolerance = 1f; // 野外：網格上最近的點離落點不超過這麼遠
     private const double LockoutSeconds = 2; // 放出後這段時間不再推（落地前還在區裡，別把第二格充能也用掉）
+    private const double SprintLockoutSeconds = 2; // 衝刺狀態要等伺服器回來才掛上：這段時間只擋衝刺，不擋位移技
     private const int StuckFrames = 20;
     private const double LogInterval = 5;
 
@@ -57,7 +59,7 @@ public sealed class DashDodgeTweak
     private ActionID _pushed;
     private int _pushedFrames, _stuckFrames;
     private string _pushedDetail = "";
-    private DateTime _lockoutUntil;
+    private DateTime _lockoutUntil, _sprintLockoutUntil;
     private DateTime _meshIpcFailedAt;
 
     /// <param name="actionStatus">遊戲的 <c>GetActionStatus</c>（0＝可以用）。</param>
@@ -113,23 +115,26 @@ public sealed class DashDodgeTweak
     {
         if (_pushedFrames == 0 || action != _pushed)
             return;
-        _lockoutUntil = _ws.CurrentTime.AddSeconds(LockoutSeconds);
+        if (action == ActionDefinitions.IDSprint)
+            _sprintLockoutUntil = _ws.CurrentTime.AddSeconds(SprintLockoutSeconds);
+        else
+            _lockoutUntil = _ws.CurrentTime.AddSeconds(LockoutSeconds);
         Service.Logger.Information($"[BMR][位移閃避] 用「{action.Name()}」（{action}）閃：{_pushedDetail}（推了 {_pushedFrames} 幀後放出）");
         _pushedFrames = _stuckFrames = 0;
         _pushed = default;
     }
 
-    private bool TryFill(Actor player, AIHints hints, Pathfinding.NavigationDecision.Context? nav, in Gates gates)
+    /// <summary>
+    /// 「走路來不及」的判定本體（位移閃避與緊急衝刺共用，離線探針也直接呼叫）：腳下禁區最早的生效時間，與照尋路路線走出去比伺服器判定早幾秒。
+    /// </summary>
+    /// <returns>false＝不用閃（沒有新鮮的尋路餘裕、腳下中心不在任何禁區內，或已經什麼都來不及）；true 時 <paramref name="margin"/> 是否低於門檻由呼叫端判。</returns>
+    public static bool TryGetWalkMargin(Pathfinding.NavigationDecision.Context nav, List<(Func<WPos, float> shapeDistance, DateTime activation, ulong Source)> zones,
+        WPos pos, DateTime now, out float margin, out float toHit, out DateTime activation)
     {
-        if (!_config.DashDodge || !gates.AIActive || nav == null || player.IsDead)
-            return false;
-        var now = _ws.CurrentTime;
+        margin = toHit = float.NaN;
+        activation = DateTime.MaxValue;
         if (!nav.TryGetPathLeeway(now, out var moveBy, out var cushion))
             return false;
-
-        var pos = player.Position;
-        var zones = hints.ForbiddenZones;
-        var activation = DateTime.MaxValue;
         for (var i = 0; i < zones.Count; ++i)
         {
             var z = zones[i];
@@ -138,11 +143,24 @@ public sealed class DashDodgeTweak
         }
         if (activation == DateTime.MaxValue)
             return false; // 中心不在任何區內（只有格子擦到邊）：不算要閃
-        var toHit = (float)(activation - now).TotalSeconds;
+        toHit = (float)(activation - now).TotalSeconds;
         if (toHit <= MinDashSeconds + Pathfinding.NavigationDecision.ServerJudgementLeadSeconds)
             return false; // 已生效或快生效：什麼位移都來不及，不是「想放」
         // 尋路的格子生效時間是 max(0, 生效−現在−緩衝)：還沒進緩衝時把緩衝加回來，進了就以真正剩下的時間為準
-        var margin = Math.Min(toHit, cushion) + (float)(moveBy - now).TotalSeconds - Pathfinding.NavigationDecision.ServerJudgementLeadSeconds;
+        margin = Math.Min(toHit, cushion) + (float)(moveBy - now).TotalSeconds - Pathfinding.NavigationDecision.ServerJudgementLeadSeconds;
+        return true;
+    }
+
+    private bool TryFill(Actor player, AIHints hints, Pathfinding.NavigationDecision.Context? nav, in Gates gates)
+    {
+        var dashOn = _config.DashDodge;
+        var sprintOn = _config.DashDodgeSprint;
+        if (!(dashOn || sprintOn) || !gates.AIActive || nav == null || player.IsDead)
+            return false;
+        var now = _ws.CurrentTime;
+        var pos = player.Position;
+        if (!TryGetWalkMargin(nav, hints.ForbiddenZones, pos, now, out var margin, out var toHit, out var activation))
+            return false;
         if (!(margin < _config.DashDodgeTriggerSlack))
             return false;
         if (now < _lockoutUntil)
@@ -176,7 +194,7 @@ public sealed class DashDodgeTweak
         var bestScore = float.MaxValue;
         WPos bestTo = default;
         var nr = 0;
-        for (var c = 0; c < _candidates.Length; ++c)
+        for (var c = 0; dashOn && c < _candidates.Length; ++c)
         {
             var (def, geo) = _candidates[c];
             if (!def.IsUnlocked(_ws, player))
@@ -196,8 +214,13 @@ public sealed class DashDodgeTweak
 
         if (bestIndex < 0)
         {
+            var sprintBlock = sprintOn ? TrySprint(player, hints, gates, now, margin, toHit, dest) : "設定關閉";
+            if (sprintBlock == null)
+                return true;
             if (nr > 0 && CanLog(2, 0))
-                Service.Logger.Information($"[BMR][位移閃避] 走路來不及（餘裕 {margin:f2} 秒、{toHit:f2} 秒後生效）但沒有能放的位移技：{DescribeReasons(nr)}");
+                Service.Logger.Information($"[BMR][位移閃避] 走路來不及（餘裕 {margin:f2} 秒、{toHit:f2} 秒後生效）但沒有能放的位移技：{DescribeReasons(nr)}；衝刺：{sprintBlock}");
+            else if (nr == 0 && sprintOn && CanLog(5, 0))
+                Service.Logger.Information($"[BMR][位移閃避] 走路來不及（餘裕 {margin:f2} 秒、{toHit:f2} 秒後生效）但不衝刺：{sprintBlock}");
             return false;
         }
 
@@ -215,6 +238,51 @@ public sealed class DashDodgeTweak
         if (gates.AnimationLock <= 0 && ++_stuckFrames == StuckFrames && CanLog(3, best.ID.ID))
             Service.Logger.Information($"[BMR][位移閃避] 「{best.ID.Name()}」（{best.ID}）推了連續 {StuckFrames} 幀沒放出（{_pushedDetail}）");
         return true;
+    }
+
+    // 回傳 null＝推了衝刺；否則是不推的原因（常數字串，不配置）
+    private string? TrySprint(Actor player, AIHints hints, in Gates gates, DateTime now, float margin, float toHit, WPos? dest)
+    {
+        if (gates.InPvP)
+            return "PvP 中不用";
+        if (now < _sprintLockoutUntil)
+            return "剛放過";
+        if (player.FindStatus((uint)ClassShared.SID.Sprint) != null)
+            return "衝刺狀態已在身上";
+        var id = ActionDefinitions.IDSprint;
+        var def = ActionDefinitions.Instance[id];
+        if (def == null || !def.IsUnlocked(_ws, player))
+            return "沒有這個技能";
+        if (def.ReadyIn(_ws.Client.Cooldowns, _ws.Client.DutyActions) > 0.05f)
+            return "冷卻中";
+        uint status;
+        try
+        {
+            status = _actionStatus(id, player.InstanceID);
+        }
+        catch (Exception)
+        {
+            status = uint.MaxValue;
+        }
+        if (status != 0)
+            return "遊戲說現在不能用";
+
+        hints.ActionsToExecute.Push(id, player, Priority);
+        if (_pushed != id)
+        {
+            _pushed = id;
+            _pushedFrames = _stuckFrames = 0;
+            var pos = player.Position;
+            _pushedDetail = dest is WPos d
+                ? $"走路來不及（餘裕 {margin:f2} 秒、腳下禁區 {toHit:f2} 秒後生效），目的地 ({d.X:f1}, {d.Z:f1})、還有 {(d - pos).Length():f1} 碼，位置 ({pos.X:f1}, {pos.Z:f1})"
+                : $"走路來不及（餘裕 {margin:f2} 秒、腳下禁區 {toHit:f2} 秒後生效），沒有目的地，位置 ({pos.X:f1}, {pos.Z:f1})";
+            if (CanLog(4, id.ID))
+                Service.Logger.Information($"[BMR][位移閃避][衝刺] 推衝刺：{_pushedDetail}");
+        }
+        ++_pushedFrames;
+        if (gates.AnimationLock <= 0 && ++_stuckFrames == StuckFrames && CanLog(3, id.ID))
+            Service.Logger.Information($"[BMR][位移閃避] 「{id.Name()}」（{id}）推了連續 {StuckFrames} 幀沒放出（{_pushedDetail}）");
+        return null;
     }
 
     // 回傳 Value：落點離最近危險區邊緣的距離（不危險時）或該原因的數值
