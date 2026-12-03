@@ -98,6 +98,9 @@ public enum TetherID : uint
 sealed class TormentUntoDeath(BossModule module) : Components.BaitAwayCast(module, (uint)AID.TormentUntoDeath,
     new AOEShapeCone(15f, 37.5f.Degrees()), tankbuster: true);
 
+sealed class TormentUntoDeathRepeat(BossModule module) : Components.BaitAwayCast(module, (uint)AID.TormentUntoDeath1,
+    new AOEShapeCone(15f, 37.5f.Degrees()), tankbuster: true);
+
 sealed class TsukuNoMaiogi(BossModule module)
     : Components.SimpleAOEs(module, (uint)AID.TsukiNoMaiogi, new AOEShapeCircle(10f), 7);
 
@@ -190,13 +193,58 @@ sealed class MoonStatus(BossModule module) : BossComponent(module)
 // Anti-twilight is a raidwide that marks the end of the waxing/waning phases.
 sealed class Antitwilight(BossModule module) : Components.RaidwideCast(module, (uint)AID.Antitwilight);
 
-sealed class Lunacy(BossModule module) : Components.StackWithCastTargets(module, (uint)AID.Lunacy, 6f, 8, 8);
+// 分攤以點名圖示起算、連打三下;每下之後目標可能換人,最後一下後 2.5 秒沒再打就收掉。
+sealed class Lunacy(BossModule module) : Components.UniformStackSpread(module, 6f, default, 8, 8)
+{
+    private DateTime _lastHit;
 
-sealed class DarkBlade(BossModule module) : Components.SimpleAOEs(module, (uint)AID.DarkBlade, new AOEShapeCone(70f, 105f.Degrees()));
+    public override void Update()
+    {
+        if (_lastHit != default && WorldState.CurrentTime > _lastHit.AddSeconds(2.5d))
+        {
+            _lastHit = default;
+            Stacks.Clear();
+        }
+        base.Update();
+    }
 
-sealed class BrightBlade(BossModule module) : Components.SimpleAOEs(module, (uint)AID.BrightBlade, new AOEShapeCone(70f, 105f.Degrees()));
+    public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
+    {
+        if (iconID == (uint)IconID.LunacyStack)
+        {
+            _lastHit = default;
+            Stacks.Clear();
+            AddStack(actor, WorldState.FutureTime(5.1d));
+        }
+    }
 
-sealed class DanceOfTheDead(BossModule module) : Components.RaidwideCast(module, (uint)AID.DanceOfTheDead1);
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID is (uint)AID.Lunacy or (uint)AID.Lunacy1 && Stacks.Count != 0)
+        {
+            _lastHit = WorldState.CurrentTime;
+            ref var stack = ref Stacks.Ref(0);
+            stack.Activation = WorldState.FutureTime(1.1d);
+            if (WorldState.Actors.Find(spell.MainTargetID) is Actor target)
+            {
+                stack.Target = target;
+            }
+        }
+    }
+}
+
+sealed class BrightDarkBlade(BossModule module) : Components.SimpleAOEGroups(module, [(uint)AID.BrightBlade, (uint)AID.DarkBlade], new AOEShapeCone(70f, 105f.Degrees()));
+
+// 首領的 DanceOfTheDead1 是瞬發全場;由幽靈的 DanceOfTheDead 預告,約 5 秒後落下。
+sealed class DanceOfTheDead(BossModule module) : Components.RaidwideInstant(module, (uint)AID.DanceOfTheDead1, 5d)
+{
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        base.OnEventCast(caster, spell);
+        if (spell.Action.ID == (uint)AID.DanceOfTheDead)
+            Activation = WorldState.FutureTime(Delay);
+    }
+}
 
 sealed class ToAshes(BossModule module) : Components.RaidwideCast(module, (uint)AID.ToAshes);
 
@@ -209,6 +257,7 @@ sealed class TsukuyomiStates : StateMachineBuilder
             // Phase 1 simple aoe attacks
             .ActivateOnEnter<TsukuNoMaiogi>()
             .ActivateOnEnter<TormentUntoDeath>()
+            .ActivateOnEnter<TormentUntoDeathRepeat>()
             .ActivateOnEnter<SteelOfTheUnderworld>()
             .ActivateOnEnter<Reprimand>()
             .ActivateOnEnter<MidnightHaze>()
@@ -226,8 +275,7 @@ sealed class TsukuyomiStates : StateMachineBuilder
             .ActivateOnEnter<Lunacy>()
             // Final Phase with no moon status. Uses all the other 1st phase aoe
             .ActivateOnEnter<DanceOfTheDead>()
-            .ActivateOnEnter<DarkBlade>()
-            .ActivateOnEnter<BrightBlade>()
+            .ActivateOnEnter<BrightDarkBlade>()
             .ActivateOnEnter<ToAshes>();
     }
 }
