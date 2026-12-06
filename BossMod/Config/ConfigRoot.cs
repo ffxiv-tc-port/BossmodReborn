@@ -94,7 +94,10 @@ public sealed class ConfigRoot
         }
     }
 
-    public void SaveToFile(FileInfo file)
+    public void SaveToFile(FileInfo file) => TrySaveToFile(file);
+
+    // 回傳是否寫成功；失敗記 Warning（型別與訊息），完整堆疊留 Debug
+    public bool TrySaveToFile(FileInfo file)
     {
         string? tmp = null;
         try
@@ -135,14 +138,17 @@ public sealed class ConfigRoot
             }
             File.Move(tmp, file.FullName, true);
             tmp = null;
+            return true;
         }
         catch (Exception e)
         {
+            Service.Logger?.Warning($"[Config] 設定存檔失敗（{e.GetType().Name}: {e.Message}）");
             Service.Log($"Failed to save config to {file.FullName}: {e}");
             if (tmp != null)
             {
                 try { File.Delete(tmp); } catch { }
             }
+            return false;
         }
     }
 

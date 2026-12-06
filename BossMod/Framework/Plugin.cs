@@ -50,12 +50,9 @@ public sealed class Plugin : IDalamudPlugin
     private readonly ConfigListener<MiscConfig> _multibox;
     private bool _multiboxUnlocked;
 
-    // 設定存檔去抖動用的狀態(見 RequestConfigSave)
-    private static readonly TimeSpan ConfigSaveDebounce = TimeSpan.FromSeconds(1d);
+    // 設定存檔去抖動與失敗重試(見 ConfigSaveScheduler)
     private readonly FileInfo _configFile;
-    private readonly object _configSaveLock = new();
-    private DateTime _configSaveDeadline = DateTime.MaxValue; // MaxValue 表示目前沒有待寫入的改動
-    private Task? _configSaveTask;
+    private readonly ConfigSaveScheduler _configSave;
 
     // windows
     private readonly ConfigUI _configUI; // TODO: should be a proper window!
@@ -107,6 +104,7 @@ public sealed class Plugin : IDalamudPlugin
         Service.Config.Initialize();
         Service.Config.LoadFromFile(dalamud.ConfigFile);
         _configFile = dalamud.ConfigFile;
+        _configSave = new(() => Service.Config.TrySaveToFile(_configFile));
         Service.Config.Modified.Subscribe(RequestConfigSave);
 
         // 🔴 多開解鎖刻意放在設定載入「之後」才跑:更早的時間點設定還讀不到,掛不上開關。它做的是關掉本行程的單一實例互斥鎖
@@ -247,55 +245,14 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
-    // 設定存檔去抖動:設定 UI 的 DragFloat/DragInt/ColorEdit 在「拖曳期間每一幀」都會回傳 true 並觸發 Modified。
-    // 每次都直接排背景存檔的話,並行的 Task 會互搶同一個 FileShare.None 的檔案 handle,落地順序沒有保證(最後成功寫入的可能是較舊的快照)。
-    // 所以合流:只記下「最後一次改動的時間」,等安靜 ConfigSaveDebounce 之後才真的寫一次。
-    private void RequestConfigSave()
-    {
-        lock (_configSaveLock)
-            _configSaveDeadline = DateTime.UtcNow + ConfigSaveDebounce;
-    }
+    // 設定 UI 的 DragFloat/DragInt/ColorEdit 在「拖曳期間每一幀」都會觸發 Modified ⇒ 去抖動後才寫(見 ConfigSaveScheduler)
+    private void RequestConfigSave() => _configSave.Request(DateTime.UtcNow);
 
     // 每幀檢查一次:待寫入的改動安靜夠久了就真的存檔,且同一時間只允許一個存檔在跑
-    private void UpdatePendingConfigSave()
-    {
-        lock (_configSaveLock)
-        {
-            if (_configSaveDeadline == DateTime.MaxValue || DateTime.UtcNow < _configSaveDeadline)
-                return;
-            if (_configSaveTask is { IsCompleted: false })
-                return; // 上一次存檔還沒寫完,下一幀再試,避免兩個寫入互搶檔案 handle
+    private void UpdatePendingConfigSave() => _configSave.Update(DateTime.UtcNow);
 
-            _configSaveDeadline = DateTime.MaxValue;
-            _configSaveTask = Task.Run(() => Service.Config.SaveToFile(_configFile));
-        }
-    }
-
-    // 卸載外掛/關遊戲時同步沖掉待寫入的改動,避免使用者最後一次調整因為去抖延遲而遺失
-    private void FlushPendingConfigSave()
-    {
-        Task? inflight;
-        bool pending;
-        lock (_configSaveLock)
-        {
-            inflight = _configSaveTask;
-            pending = _configSaveDeadline != DateTime.MaxValue;
-            _configSaveDeadline = DateTime.MaxValue;
-            _configSaveTask = null;
-        }
-
-        try
-        {
-            inflight?.Wait(TimeSpan.FromSeconds(5d));
-        }
-        catch (Exception e)
-        {
-            Service.Log($"Failed to wait for pending config save: {e}");
-        }
-
-        if (pending)
-            Service.Config.SaveToFile(_configFile);
-    }
+    // 卸載外掛/關遊戲時同步沖掉待寫入的改動(含上次失敗沒補上的),避免使用者最後一次調整遺失
+    private void FlushPendingConfigSave() => _configSave.Flush(TimeSpan.FromSeconds(5d));
 
     private void OnCommand(string cmd, string args)
     {
