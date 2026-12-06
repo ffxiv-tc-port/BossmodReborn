@@ -784,7 +784,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     /// <summary>
     /// 每幀在 Draw 回呼裡、<c>AIHintsBuilder.Update</c> 之後、循環模組之前呼叫（主執行緒）：算出硬詠唱最晚何時結束，
     /// 並把 <c>hints.MaxCastTime</c> 壓到不超過它（一般佇列與 BMR 自己的循環也不起會吃掉動身時間的詠唱）。
-    /// <paramref name="active"/> 為 false（AI 關著或逃生鍵按著）時不讓位、不動 MaxCastTime，升緊急模式照舊。
+    /// <paramref name="active"/> 為 false（AI 關著、逃生鍵按著、或 BMR 確定不會移動，見 <c>ActionManagerEx.CastHazardStillReason</c>）時不讓位、不動 MaxCastTime，升緊急模式照舊。
     /// 已在詠唱而期限早於它的滑步點時設 <c>hints.ForceCancelCast</c>（ActionManagerEx 的 Update 路徑下一幀取消）。
     /// </summary>
     /// <remarks>

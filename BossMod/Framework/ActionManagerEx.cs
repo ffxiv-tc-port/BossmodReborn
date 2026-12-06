@@ -193,8 +193,51 @@ public sealed unsafe class ActionManagerEx : IDisposable
         _manualQueue.EscapeHatchHeld = escapeHatchHeld;
         _dashIntercept.Update(_hints, escapeHatchHeld);
         // 讀「現在負責移動」那一份尋路上一次的閃避預判與腳下餘裕：自動移動舉手時是它（主執行緒），否則是 AI（背景執行緒，經 Volatile 欄位）
-        _manualQueue.CastHazardNavigation = Autorotation.MiscAI.NormalMovement.OwnsMovement ? Autorotation.MiscAI.NormalMovement.NavigationContext : AI.AIManager.Instance?.Beh?.NavigationContext;
-        _manualQueue.UpdateCastHazard(aiHolds); // 會呼叫模組的形狀函式，排最後：擲例外不影響上面兩項
+        var normalMovementOwns = Autorotation.MiscAI.NormalMovement.OwnsMovement;
+        _manualQueue.CastHazardNavigation = normalMovementOwns ? Autorotation.MiscAI.NormalMovement.NavigationContext : AI.AIManager.Instance?.Beh?.NavigationContext;
+        // 暫停狀態由 Plugin.DrawUI 在這支之前、同一幀寫好（UpdateAutoMovementPause 是 DrawUI 的第一步）
+        var stillReason = aiHolds ? CastHazardStillReason(normalMovementOwns, _aiConfig.ForbidMovement, _aiConfig.ForbidAIMovementMounted, _ws.Party.Player() is { MountId: not 0 },
+            _movement.ExternalHoldActive, _movement.PauseKeyHeld, _aiConfig.PauseKeyYieldsToDanger) : null;
+        LogCastHazardStill(stillReason);
+        _manualQueue.UpdateCastHazard(aiHolds && stillReason == null); // 會呼叫模組的形狀函式，排最後：擲例外不影響上面兩項
+    }
+
+    private readonly AI.AIConfig _aiConfig = Service.Config.Get<AI.AIConfig>();
+    private string? _loggedCastHazardStill;
+
+    /// <summary>
+    /// AI 開著、逃生鍵沒按時，BMR 這一幀確定不會移動的原因；null＝會移動（詠唱讓位照常）。
+    /// 不會移動時讓位只會讓人站著又丟掉詠唱，所以讓位整段停用（與 AI 關同一條路）。
+    /// </summary>
+    /// <remarks>
+    /// 「禁止移動」「騎乘時閒置」只管 AI 自己的尋路：自動移動模組（NormalMovement）舉手時照樣會走，不算不動。
+    /// 暫停鍵按著但「危險時暫停鍵失效」開著時，腳下危險快生效 AI 仍會走 ⇒ 不算不動。純函式，離線探針直接呼叫。
+    /// </remarks>
+    public static string? CastHazardStillReason(bool normalMovementOwns, bool forbidMovement, bool idleWhileMounted, bool mounted, bool externalHold, bool pauseKeyHeld, bool pauseYieldsToDanger)
+    {
+        if (externalHold)
+            return "其他插件暫停了自動移動";
+        if (pauseKeyHeld && !pauseYieldsToDanger)
+            return "「暫停自動移動」鍵按著（危險時暫停鍵失效 關）";
+        if (normalMovementOwns)
+            return null;
+        if (forbidMovement)
+            return "AI 禁止移動 開";
+        if (idleWhileMounted && mounted)
+            return "AI 騎乘時閒置、在坐騎上";
+        return null;
+    }
+
+    // 只在原因變化時記一行（Information：回報「詠唱沒被取消」時要看得到）
+    private void LogCastHazardStill(string? reason)
+    {
+        if (reason == _loggedCastHazardStill)
+            return;
+        if (reason != null)
+            Service.Logger.Information($"[MAO][詠唱讓位] BMR 這一幀不會移動（{reason}）⇒ 不為閃避取消詠唱、不壓詠唱時間上限");
+        else
+            Service.Logger.Information($"[MAO][詠唱讓位] 恢復：BMR 會移動或 AI 已關（先前：{_loggedCastHazardStill}）");
+        _loggedCastHazardStill = reason;
     }
 
     public void QueueManualActions()
