@@ -234,6 +234,8 @@ public abstract class QuestBattle : ZoneModule
     // these fields are moved here from QBD
     private readonly record struct NavigationWaypoint(Vector3 Position, bool SpecifiedInPath);
     private Task<List<NavigationWaypoint>>? PathfindTask;
+    private System.Threading.CancellationTokenSource? _pathfindCts; // 換新的尋路或模組卸載時取消舊的（等網格的迴圈才停得下來）
+    private const int MeshWaitMaxTries = 600; // 0.5 秒一次 ⇒ 最多等 5 分鐘（第一次進區、沒有快取時建網格可能要幾分鐘）
     private List<NavigationWaypoint> CurrentWaypoints = [];
     private int CurrentObjectiveNavigationProgress;
     //private List<Waypoint> CurrentConnections = [];
@@ -315,6 +317,7 @@ public abstract class QuestBattle : ZoneModule
     protected override void Dispose(bool disposing)
     {
         _subscriptions.Dispose();
+        _pathfindCts?.Cancel();
 
         // TODO: get rid of stuff below, this is bad...
         if (Service.Condition != null)
@@ -339,9 +342,12 @@ public abstract class QuestBattle : ZoneModule
             }
         }
 
-        if (PathfindTask?.IsCompletedSuccessfully ?? false)
+        if (PathfindTask is { IsCompleted: true } done)
         {
-            CurrentWaypoints = PathfindTask.Result;
+            if (done.IsCompletedSuccessfully)
+                CurrentWaypoints = done.Result;
+            else
+                Service.Logger.Information($"[QBD] 任務戰尋路沒有完成：{(done.IsCanceled ? "已取消" : $"{done.Exception?.InnerException?.GetType().Name}: {done.Exception?.InnerException?.Message}")}；這一段不自動走");
             PathfindTask = null;
         }
     }
@@ -495,15 +501,25 @@ public abstract class QuestBattle : ZoneModule
             return;
         }
 
-        PathfindTask = Task.Run(() => TryPathfind([new Waypoint(start), .. connections]));
+        _pathfindCts?.Cancel();
+        var cts = _pathfindCts = new();
+        // 被換掉的舊工作之後才失敗也要有人讀它的例外，否則 GC 時由 Dalamud 記成未觀察的 Task 例外
+        if (PathfindTask is { IsCompleted: false } old)
+            _ = old.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        PathfindTask = Task.Run(() => TryPathfind([new Waypoint(start), .. connections], cts.Token));
     }
 
-    private async Task<List<NavigationWaypoint>> TryPathfind(IEnumerable<Waypoint> connectionPoints)
+    private async Task<List<NavigationWaypoint>> TryPathfind(IEnumerable<Waypoint> connectionPoints, System.Threading.CancellationToken cancel)
     {
-        while (!MeshIsReady())
+        for (var tries = 0; !MeshIsReady(); ++tries)
         {
+            if (tries >= MeshWaitMaxTries)
+            {
+                Service.Logger.Information($"[QBD] vnavmesh 的網格 {MeshWaitMaxTries / 2} 秒內沒有就緒，這次任務戰尋路放棄（換下一個目標或重進時再試）");
+                return [];
+            }
             Log($"navmesh is not ready - waiting");
-            await Task.Delay(500).ConfigureAwait(true);
+            await Task.Delay(500, cancel).ConfigureAwait(true);
         }
         var points = connectionPoints.Take(3).ToList();
         if (points.Count < 2)
@@ -526,6 +542,12 @@ public abstract class QuestBattle : ZoneModule
             }
 
             var ptVecs = await task.ConfigureAwait(true);
+            // vnavmesh 找不到路時回空清單
+            if (ptVecs.Count < 2)
+            {
+                Service.Logger.Information($"[QBD] vnavmesh 找不到路：{Utils.Vec3String(start.Position)} → {Utils.Vec3String(end.Position)}（回傳 {ptVecs.Count} 點）；這一段不自動走");
+                return [];
+            }
             // returned path always contains the destination point twice for whatever reason
             ptVecs.RemoveAt(ptVecs.Count - 1);
 
@@ -539,7 +561,7 @@ public abstract class QuestBattle : ZoneModule
         }
 
         if (points.Count > 2)
-            thesePoints.AddRange(await TryPathfind(connectionPoints.Skip(1)).ConfigureAwait(true));
+            thesePoints.AddRange(await TryPathfind(connectionPoints.Skip(1), cancel).ConfigureAwait(true));
         return thesePoints;
     }
 
