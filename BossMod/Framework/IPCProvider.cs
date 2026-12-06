@@ -410,7 +410,24 @@ sealed class IPCProvider : IDisposable
         // 🔴 這個是唯一在本類別裡「訂閱別人事件」的端點，所以退訂必須掛進 _disposeActions ——
         //    漏掉的話 RotationModuleManager 會一直握著已 Dispose 的 IPCProvider 的委派。
         var plannedActionsChangedProvider = Service.PluginInterface.GetIpcProvider<object>("BossMod.Plan.ActionsChanged");
-        void OnPlannedActionsChanged() => plannedActionsChangedProvider.SendMessage();
+        // 觸發點在 RotationModuleManager 重建 ActiveModules 之前：訂閱端擲例外不攔＝那一幀的循環整段跳過（同 DirectorUpdate 的理由）
+        long plannedActionsErrorLoggedAt = -60000;
+        void OnPlannedActionsChanged()
+        {
+            try
+            {
+                plannedActionsChangedProvider.SendMessage();
+            }
+            catch (Exception ex)
+            {
+                var now = Environment.TickCount64;
+                if (now - plannedActionsErrorLoggedAt >= 60000)
+                {
+                    plannedActionsErrorLoggedAt = now;
+                    Service.Logger.Information($"[BMR IPC] BossMod.Plan.ActionsChanged 的訂閱端擲例外，已略過；60 秒內同類不再記：{ex}");
+                }
+            }
+        }
         autorotation.PlannedActionsChanged += OnPlannedActionsChanged;
         _disposeActions += () => autorotation.PlannedActionsChanged -= OnPlannedActionsChanged;
 

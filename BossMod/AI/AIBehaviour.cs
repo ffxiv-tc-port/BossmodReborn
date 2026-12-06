@@ -153,10 +153,11 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         cancel = true;
     }
 
-    /// <summary>每幀由 <c>AIManager.Update</c> 在主執行緒呼叫，呼叫端不等回傳的 Task。</summary>
+    /// <summary>每幀由 <c>AIManager.Update</c> 在主執行緒呼叫；回傳的 Task 已完成（不必等），失敗時呼叫端讀它的例外。</summary>
     /// <remarks>
     /// 尋路丟到背景時，後半段在背景做完尋路的那條執行緒上接著跑、跑完才放號誌（背景先做完就在主執行緒當場接著跑），
-    /// 與 <c>await Task.Run(...)</c> 的接法相同，只是不配置 Task 與狀態機。任何一段擲的例外都照舊變成沒人觀察的已失敗 Task。
+    /// 與 <c>await Task.Run(...)</c> 的接法相同，只是不配置 Task 與狀態機。主執行緒那段擲的例外放進回傳的已失敗 Task，
+    /// 背景後半段的放進 <see cref="TakeBackgroundError"/>；兩者都由 <c>AIManager.Update</c> 節流記 log。
     /// </remarks>
     public Task Execute(Actor player, Actor master)
     {
@@ -350,8 +351,12 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         }
         _semaphore.Release();
         if (error != null)
-            _ = Task.FromException(error);
+            Volatile.Write(ref _poolError, error);
     }
+
+    // 背景後半段擲的例外：存起來由主執行緒下一幀經 TakeBackgroundError 取走記 log（不做成沒人觀察的 Task）
+    private Exception? _poolError;
+    public Exception? TakeBackgroundError() => Interlocked.Exchange(ref _poolError, null);
 
     /// <summary>背景尋路＋其後的 Execute 後半段。每個 AIBehaviour 一個、重用；號誌保證同一時間最多一個在跑。</summary>
     /// <remarks>

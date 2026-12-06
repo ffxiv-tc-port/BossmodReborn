@@ -75,6 +75,9 @@ public sealed class BossModuleManager : IDisposable
             }
             catch (Exception ex)
             {
+                // 這場剩下的時間都沒有模組了 ⇒ 要讓回報看得到（Warning 一行），完整堆疊照舊走 Debug
+                var st = m.StateMachine.ActiveState;
+                Service.Logger.Warning($"[BMM] 首領模組 {m.GetType().Name} 更新時擲出例外（{ex.GetType().Name}: {ex.Message}），已強制卸載；當時狀態 {(st != null ? $"0x{st.ID:X} 「{st.Name}」" : "未啟動")}");
                 Service.Log($"Boss module {m.GetType()} crashed: {ex}");
                 wasActive = true; // force unload if exception happened before activation
                 isActive = false;

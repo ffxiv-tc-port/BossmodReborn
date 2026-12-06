@@ -151,9 +151,29 @@ public sealed class RotationModuleManager : IDisposable
             var m = ActiveModules[i];
             var values = Preset?.ActiveStrategyOverrides(m.DataIndex, Preset.CurrentModifiers(), m.Values) ?? Planner?.ActiveStrategyOverrides(m.DataIndex) ?? throw new InvalidOperationException("Both preset and plan are null, but there are active modules");
             var timing = DrawStepTimer.Start(); // 卡頓診斷：單一模組超過門檻時另記一行（不影響外層的分段）
-            m.Module.Execute(values, target, estimatedAnimLockDelay, isMoving);
+            // 逐模組隔離：前面的模組擲例外不可害後面的（例如 NormalMovement）這一幀整個沒跑
+            try
+            {
+                m.Module.Execute(values, target, estimatedAnimLockDelay, isMoving);
+            }
+            catch (Exception ex)
+            {
+                LogModuleFailure(m.Module.GetType(), ex);
+            }
             DrawStepTimer.Stop(in timing, "循環模組", m.Module.GetType());
         }
+    }
+
+    private readonly Dictionary<Type, long> _moduleFailureLoggedMs = [];
+
+    // 主執行緒；同一模組型別每 10 秒至多一行
+    private void LogModuleFailure(Type module, Exception ex)
+    {
+        var now = Environment.TickCount64;
+        if (_moduleFailureLoggedMs.TryGetValue(module, out var last) && now - last < 10_000)
+            return;
+        _moduleFailureLoggedMs[module] = now;
+        Service.Logger.Error(ex, $"[RMM] 循環模組 {module.Name} 擲出例外，這一幀只跳過它，後面的模組照常執行（同一模組每 10 秒最多記一次）");
     }
 
     public Actor? ResolveTargetOverride(StrategyTarget strategy, int param) => strategy switch

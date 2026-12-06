@@ -31,8 +31,19 @@ static class DeepDungeonNav
     // 🔴 但 **vnavmesh 自己的處理常式擲出來的例外不是 IpcError** —— CallGate 是直接呼叫對方註冊的委派，對方內部炸掉會原樣往上冒。
     //    這些呼叫點在 `Update()` 與 ImGui 繪製途中，讓它冒出去會打斷 BMR 整個 frame，
     //    所以額外接一層 Exception，並記一行要使用者回報的診斷（Information）。
+    //    走路期間每幀都會呼叫的端點（Path.IsRunning）出錯時不可每幀一行含堆疊 ⇒ 同一端點每 10 秒至多一行。
+    private static readonly Dictionary<string, long> _unexpectedLoggedMs = [];
     private static void LogUnexpected(string endpoint, Exception ex)
-        => Service.Logger.Information($"[DD nav] vnavmesh.{endpoint} 擲出非 IPC 例外（已忽略，不影響 BMR）: {ex}");
+    {
+        var now = Environment.TickCount64;
+        lock (_unexpectedLoggedMs)
+        {
+            if (_unexpectedLoggedMs.TryGetValue(endpoint, out var last) && now - last < 10_000)
+                return;
+            _unexpectedLoggedMs[endpoint] = now;
+        }
+        Service.Logger.Information($"[DD nav] vnavmesh.{endpoint} 擲出非 IPC 例外（已忽略，不影響 BMR；同一端點每 10 秒最多記一次）: {ex}");
+    }
 
     // ICallGateSubscriber 建立時不探測對方在不在（純本地物件、零成本），
     // 真正的探測發生在 InvokeFunc()：對方沒註冊同名端點就丟 IpcNotReadyError。

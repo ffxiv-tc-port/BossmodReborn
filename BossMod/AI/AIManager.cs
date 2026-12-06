@@ -80,6 +80,18 @@ sealed class AIManager : IDisposable
     /// <summary>寫入點改完 AI 狀態後呼叫：真的變了才記一行。只在主執行緒呼叫；<paramref name="source"/> 傳上面的常數。</summary>
     internal void NoteState(string source) => _stateLog.Note(CaptureState(), source);
 
+    private long _aiErrorLoggedAtMs = long.MinValue / 2; // 不用 MinValue：下面相減會溢位
+
+    // AI 的例外原本變成沒人觀察的 Task（GC 時才由 Dalamud 記、無節流）；改成主執行緒每 10 秒至多一行
+    private void ReportAIError(string where, Exception ex)
+    {
+        var now = Environment.TickCount64;
+        if (now - _aiErrorLoggedAtMs < 10_000)
+            return;
+        _aiErrorLoggedAtMs = now;
+        Service.Logger.Error(ex, $"[AI] AIBehaviour.Execute {where}擲出例外（同類失敗每 10 秒最多記一次）");
+    }
+
     // 設定頁的整數輸入框沒有夾限（0 按「−」＝−1）；讀取處夾到隊伍槽號範圍，不改存檔值
     private int FollowSlot => Math.Clamp(_config.FollowSlot, 0, PartyState.MaxPartySize - 1);
 
@@ -111,8 +123,14 @@ sealed class AIManager : IDisposable
         var master = WorldState.Party[MasterSlot];
         var running = Beh != null && player != null && master != null && !WorldState.Party.Members[PartyState.PlayerSlot].InCutscene;
         if (running)
-            _ = Beh!.Execute(player!, master!);
-        else
+        {
+            var exec = Beh!.Execute(player!, master!);
+            if (exec.IsFaulted)
+                ReportAIError("主執行緒那段", exec.Exception!.InnerException ?? exec.Exception);
+        }
+        if (Beh?.TakeBackgroundError() is { } bgError)
+            ReportAIError("背景尋路後的後半段", bgError);
+        if (!running)
             Controller.Clear();
         Controller.ArrivalHoldEnabled = _config.ArrivalHold;
         Controller.ArrivalHoldDistance = _config.ArrivalHoldDistance;
