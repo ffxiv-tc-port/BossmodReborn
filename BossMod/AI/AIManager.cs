@@ -80,13 +80,16 @@ sealed class AIManager : IDisposable
     /// <summary>寫入點改完 AI 狀態後呼叫：真的變了才記一行。只在主執行緒呼叫；<paramref name="source"/> 傳上面的常數。</summary>
     internal void NoteState(string source) => _stateLog.Note(CaptureState(), source);
 
+    // 設定頁的整數輸入框沒有夾限（0 按「−」＝−1）；讀取處夾到隊伍槽號範圍，不改存檔值
+    private int FollowSlot => Math.Clamp(_config.FollowSlot, 0, PartyState.MaxPartySize - 1);
+
     public void Update()
     {
         NoteState(SrcUnknown);
         ApplyTransientAIPresetIfChanged();
 
         if (!_autoEnableAttempted && _config.AutoEnableOnLoad && Beh == null && WorldState.Party.Player() != null
-            && WorldState.Party.Members[_config.FollowSlot].IsValid())
+            && WorldState.Party.Members[FollowSlot].IsValid())
         {
             // deferred to the first tick where party data actually exists (rather than done in the constructor) so this doesn't race plugin load;
             // only attempted once per login, so it won't fight a player who deliberately switches AI back off afterward.
@@ -94,7 +97,7 @@ sealed class AIManager : IDisposable
             // the same tick: gate on both, otherwise the "!Members[MasterSlot].IsValid() -> SwitchToIdle()" check right below undoes this on the
             // same frame it just enabled AI (and it never retries, since the attempt flag is already set).
             _autoEnableAttempted = true;
-            SwitchToFollow(_config.FollowSlot);
+            SwitchToFollow(FollowSlot);
             NoteState(SrcAutoEnable);
         }
 
@@ -325,7 +328,7 @@ sealed class AIManager : IDisposable
     internal void EnableConfig(bool enable)
     {
         if (enable)
-            SwitchToFollow(_config.FollowSlot);
+            SwitchToFollow(FollowSlot);
         else
             SwitchToIdle();
     }
@@ -333,7 +336,7 @@ sealed class AIManager : IDisposable
     private void ToggleConfig()
     {
         if (Beh == null)
-            SwitchToFollow(_config.FollowSlot);
+            SwitchToFollow(FollowSlot);
         else
             SwitchToIdle();
     }
@@ -391,7 +394,10 @@ sealed class AIManager : IDisposable
     private void HandleFollowCommand(string[] messageData)
     {
         if (messageData.Length < 2)
+        {
             Service.ChatGui.Print("[AI] Missing follow target.");
+            return;
+        }
 
         if (messageData[1].StartsWith("Slot", StringComparison.OrdinalIgnoreCase) &&
             int.TryParse(messageData[1].AsSpan(4), out var slot) && slot >= 1 && slot <= 8)
