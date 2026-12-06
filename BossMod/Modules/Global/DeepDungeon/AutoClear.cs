@@ -323,7 +323,7 @@ public abstract partial class AutoClear : ZoneModule
         {
             try
             {
-                DeepDungeonNav.Stop();
+                DeepDungeonNav.StopOwn();
             }
             catch (Exception ex)
             {
@@ -871,6 +871,7 @@ public abstract partial class AutoClear : ZoneModule
 
     private DateTime _walkStopEnforceUntil = DateTime.MinValue;
     private DateTime _walkNextEnforce = DateTime.MinValue;
+    private bool _walkStopAll; // 使用者按「停止移動」＝照舊停掉任何 vnavmesh 路徑；自動收回只停我們自己的
 
     private bool WalkActive => _walkState != WalkState.Idle;
 
@@ -1467,7 +1468,7 @@ public abstract partial class AutoClear : ZoneModule
                 break;
             case WalkState.Moving:
                 // vnavmesh 沒有「到了」的回呼，路徑點走完就是到了（或被停掉了）
-                if (!DeepDungeonNav.IsPathRunning())
+                if (!DeepDungeonNav.IsOwnPathRunning())
                 {
                     _walkState = WalkState.Idle;
                     _walkMessage = null;
@@ -1501,9 +1502,9 @@ public abstract partial class AutoClear : ZoneModule
             return;
         _walkNextEnforce = now.AddMilliseconds(100);
 
-        var running = DeepDungeonNav.IsPathRunning();
+        var running = _walkStopAll ? DeepDungeonNav.IsPathRunning() : DeepDungeonNav.IsOwnPathRunning();
         if (running)
-            DeepDungeonNav.Stop();
+            StopNav(_walkStopAll);
         else if (!DeepDungeonNav.IsSimpleMovePathfinding())
             _walkStopEnforceUntil = DateTime.MinValue;
     }
@@ -1838,13 +1839,22 @@ public abstract partial class AutoClear : ZoneModule
         return true;
     }
 
-    private void RequestWalkStop()
+    private static void StopNav(bool all)
+    {
+        if (all)
+            DeepDungeonNav.Stop();
+        else
+            DeepDungeonNav.StopOwn();
+    }
+
+    private void RequestWalkStop(bool stopAll = false)
     {
         ++_walkGeneration; // 還在背景算的路徑就此作廢
         _walkTask = null;
         _walkState = WalkState.Idle;
         _walkMessage = null;
-        DeepDungeonNav.Stop();
+        _walkStopAll = stopAll;
+        StopNav(stopAll);
         _walkStopEnforceUntil = World.CurrentTime.AddSeconds(3d);
         _walkNextEnforce = DateTime.MinValue;
     }
@@ -1919,7 +1929,7 @@ public abstract partial class AutoClear : ZoneModule
         // 停止一律可按：Path.Stop 對「本來就沒在動」是安全的無操作，
         // 而按鈕變灰的那半秒恰好是最想反悔的半秒。
         if (ImGui.Button(Loc.T("DD_WalkStop", "Stop moving")))
-            RequestWalkStop();
+            RequestWalkStop(stopAll: true);
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Loc.T("DD_WalkStopTooltip", "Asks vnavmesh to stop. Safe to press at any time. Note this also stops movement started by other plugins."));
 

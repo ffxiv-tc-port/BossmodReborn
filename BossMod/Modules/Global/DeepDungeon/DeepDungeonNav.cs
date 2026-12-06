@@ -63,6 +63,20 @@ static class DeepDungeonNav
     private static readonly Lazy<ICallGateSubscriber<List<Vector3>, bool, object>?> PathMoveTo =
         new(() => Service.PluginInterface?.GetIpcSubscriber<List<Vector3>, bool, object>("vnavmesh.Path.MoveTo"));
 
+    // ── 帶擁有者的路徑端點（vnavmesh a5220d3 起）：只認得／只停得到我們自己送出的路 ──
+    // 提供端：Path.MoveToOwned＝RegisterAction(List<Vector3>, bool fly, string owner)；Path.IsRunningOwned、Path.StopIfOwner＝RegisterFunc(string) → bool。
+    // 舊版 vnavmesh 沒有這三個（IpcNotReadyError）⇒ 退回 Path.MoveTo／Path.IsRunning／Path.Stop，聊天欄提示一次。
+    public const string Owner = "BossModReborn";
+    private static readonly Lazy<ICallGateSubscriber<List<Vector3>, bool, string, object>?> PathMoveToOwned =
+        new(() => Service.PluginInterface?.GetIpcSubscriber<List<Vector3>, bool, string, object>("vnavmesh.Path.MoveToOwned"));
+    private static readonly Lazy<ICallGateSubscriber<string, bool>?> PathIsRunningOwned =
+        new(() => Service.PluginInterface?.GetIpcSubscriber<string, bool>("vnavmesh.Path.IsRunningOwned"));
+    private static readonly Lazy<ICallGateSubscriber<string, bool>?> PathStopIfOwner =
+        new(() => Service.PluginInterface?.GetIpcSubscriber<string, bool>("vnavmesh.Path.StopIfOwner"));
+    // 最後一次 MoveAlong 走的是哪一種端點；查／停照同一種（每次 MoveAlong 都先試帶擁有者的，vnavmesh 升版後自動換回來）
+    private static volatile bool _lastMoveOwned = true;
+    private static bool _ownedFallbackNotified;
+
     // 📌 `Path.GetMovementAllowed` 是 RegisterFunc（回 bool），`Path.SetMovementAllowed` 是
     //    RegisterAction（吃 bool、無回傳）→ 訂閱型別分別是 <bool> 與 <bool, object>，
     //    而且後者必須用 InvokeAction()。寫錯只會在執行期炸，編譯期看不出來。
@@ -154,6 +168,49 @@ static class DeepDungeonNav
     /// 🔴 為真<b>不代表那是我們發起的移動</b>——Lifestream／Questionable 之類的也會用 vnavmesh。
     /// 拿它當「我們在移動中」顯示會說謊。呼叫端要自己記住是不是自己叫的。
     /// </remarks>
+    /// <summary>我們自己送出的路徑是不是還在走（別的插件換掉路徑＝false）；舊版 vnavmesh 退回 <see cref="IsPathRunning"/>。</summary>
+    public static bool IsOwnPathRunning()
+    {
+        if (!_lastMoveOwned)
+            return IsPathRunning();
+        try
+        {
+            return PathIsRunningOwned.Value?.InvokeFunc(Owner) ?? false;
+        }
+        catch (IpcError)
+        {
+            return IsPathRunning();
+        }
+        catch (Exception ex)
+        {
+            LogUnexpected("Path.IsRunningOwned", ex);
+            return false;
+        }
+    }
+
+    /// <summary>只停我們自己送出的路徑（別的插件的路不動）；舊版 vnavmesh 退回 <see cref="Stop"/>。</summary>
+    public static bool StopOwn()
+    {
+        if (!_lastMoveOwned)
+            return Stop();
+        try
+        {
+            if (PathStopIfOwner.Value is not { } g)
+                return false;
+            g.InvokeFunc(Owner);
+            return true;
+        }
+        catch (IpcError)
+        {
+            return Stop();
+        }
+        catch (Exception ex)
+        {
+            LogUnexpected("Path.StopIfOwner", ex);
+            return false;
+        }
+    }
+
     public static bool IsPathRunning()
     {
         try
@@ -415,9 +472,46 @@ static class DeepDungeonNav
         }
     }
 
-    /// <summary>把一條<b>已經驗過</b>的路徑交給 vnavmesh 走。</summary>
+    /// <summary>把一條<b>已經驗過</b>的路徑交給 vnavmesh 走（帶擁有者 <see cref="Owner"/>；舊版 vnavmesh 退回不帶的）。</summary>
     /// <remarks>🔴 呼叫這個之前必須先做路徑點驗證，這裡不做任何檢查。</remarks>
     public static bool MoveAlong(List<Vector3> waypoints)
+    {
+        try
+        {
+            if (PathMoveToOwned.Value is { } owned)
+            {
+                owned.InvokeAction(waypoints, false, Owner);
+                _lastMoveOwned = true;
+                return true;
+            }
+        }
+        catch (IpcNotReadyError)
+        {
+            // 舊版 vnavmesh（或根本沒裝）：往下試不帶擁有者的端點
+        }
+        catch (IpcError ex)
+        {
+            Service.Log($"[DD nav] vnavmesh.Path.MoveToOwned 失敗: {ex.Message}");
+            return false;
+        }
+        catch (Exception ex)
+        {
+            LogUnexpected("Path.MoveToOwned", ex);
+            return false;
+        }
+        if (!MoveAlongUnowned(waypoints))
+            return false;
+        _lastMoveOwned = false;
+        if (!_ownedFallbackNotified)
+        {
+            _ownedFallbackNotified = true;
+            Service.ChatGui.Print("[BMR] vnavmesh 版本較舊，沒有帶擁有者的路徑端點：深宮自動走路改用舊端點（別的插件換掉路徑時可能誤判、停止時也會停到別人的路）。更新 vnavmesh 即可恢復。");
+            Service.Logger.Information("[DD nav] vnavmesh 沒有 Path.MoveToOwned ⇒ 退回 Path.MoveTo／Path.IsRunning／Path.Stop");
+        }
+        return true;
+    }
+
+    private static bool MoveAlongUnowned(List<Vector3> waypoints)
     {
         try
         {
