@@ -343,6 +343,11 @@ public sealed class DashInterceptTweak
         _ => "未知",
     };
 
+    // 逃生鍵預設沒綁（None）：叫人「按住逃生鍵」等於沒說，改指到設定位置
+    private string EscapeHint() => _config.MoveEscapeHatch == ActionTweaksConfig.ModifierKey.None
+        ? "要強制放行需先設定逃生鍵（目前沒有設定；設定頁「詠唱期間允許移動需按住的按鍵」）。"
+        : $"要強制放行請按住逃生鍵（{_config.MoveEscapeHatch}）。";
+
     private void LogBoundsBlock(ActionID action, ActionDefinitions.DashGeometryInfo geo, WPos from, WPos to, float len, ArenaBounds bounds, FrameSnapshot snapshot)
     {
         var now = snapshot.Now;
@@ -355,7 +360,7 @@ public sealed class DashInterceptTweak
             $"[BMR][位移攔截] 攔下位移技「{action.Name()}」（{action}，{GeometryName(geo.Geometry)}型）：" +
             $"起點 ({from.X:f1}, {from.Z:f1}) → 落點 ({to.X:f1}, {to.Z:f1})，長 {len:f1} 碼；" +
             $"落點在場地邊界外（{bounds.GetType().Name}、半徑 {bounds.Radius:f1}、中心 ({c.X:f1}, {c.Z:f1})，落點離中心 {(to - c).Length():f1} 碼）。" +
-            "這一發已被吞掉；要強制放行請按住逃生鍵。");
+            $"這一發已被吞掉；{EscapeHint()}");
     }
 
     // 一行判死：互斥成因 + 實際數字。看到這一行就不必再問「是落點還是半路」「是哪個區」「門檻夠不夠」。
@@ -374,7 +379,7 @@ public sealed class DashInterceptTweak
             $"起點 ({from.X:f1}, {from.Z:f1}) → 落點 ({to.X:f1}, {to.Z:f1})，長 {len:f1} 碼；" +
             $"{where} ({hit.X:f1}, {hit.Z:f1}) 落在{when}的危險區內。" +
             $"（本幀快照 {snapshot.Zones.Length} 個生效／即將生效的區、引爆門檻 {snapshot.Threshold:f2} 秒、AI 啟用中、逃生鍵未按）" +
-            "這一發已被吞掉，下一幀安全就會自然放行；要強制放行請按住逃生鍵。");
+            $"這一發已被吞掉，下一幀安全就會自然放行；{EscapeHint()}");
     }
 
     // 「為什麼沒攔」只在成因改變、或距上次同一成因超過 60 秒時印一次 —— 這幾條在一場戰鬥裡會被踩很多次。
