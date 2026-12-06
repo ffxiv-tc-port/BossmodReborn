@@ -32,16 +32,34 @@ sealed class VoidMeteor(BossModule module) : Components.GenericBaitAway(module, 
 }
 
 // 被點名的人是擊退源，自己不被擊退。距離照錄影量約 10（極版是 13）。
+// GenericKnockback 不給 AI 禁區：這裡自己把「被推 10 米後會出界」的位置列成禁區。
 sealed class DragonsDescent(BossModule module) : Components.GenericKnockback(module, (uint)AID.DragonsDescent)
 {
+    private const float Distance = 10f;
     private Actor? _source;
     private DateTime _activation;
 
     public override ReadOnlySpan<Knockback> ActiveKnockbacks(int slot, Actor actor)
     {
         if (_source != null && _source != actor)
-            return new Knockback[1] { new(_source.Position, 10f, _activation, ignoreImmunes: true) };
+            return new Knockback[1] { new(_source.Position, Distance, _activation, ignoreImmunes: true) };
         return [];
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (_source == null || _source == actor)
+            return;
+        var origin = _source.Position;
+        var module = Module;
+        hints.AddForbiddenZone(p => module.InBounds(AwayFromSource(p, origin, Distance)) ? 1f : default, _activation);
+    }
+
+    // 漏掉擊退事件時的備援：預計擊退後 2 秒還在就清掉。
+    public override void Update()
+    {
+        if (_source != null && WorldState.CurrentTime > _activation.AddSeconds(2d))
+            _source = null;
     }
 
     public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
@@ -83,7 +101,7 @@ sealed class Explosion(BossModule module) : Components.GenericTowers(module)
     {
         var minSoakers = MinSoakers(spell.Action.ID);
         if (minSoakers != 0)
-            Towers.Add(new(spell.LocXZ, 4f, minSoakers, PartyState.MaxPartySize, _forbidden, Module.CastFinishAt(spell), actorID: caster.InstanceID));
+            Towers.Add(new(spell.LocXZ, 4f, minSoakers, minSoakers, _forbidden, Module.CastFinishAt(spell), actorID: caster.InstanceID));
     }
 
     public override void OnCastFinished(Actor caster, ActorCastInfo spell)
@@ -99,7 +117,8 @@ sealed class Explosion(BossModule module) : Components.GenericTowers(module)
             _forbidden = default;
     }
 
-    // 33945 的人數沒有標示：錄影裡與三人塔同時出現、扣掉擊退源剩七人，假設要四人（多踩無害、少踩會全體大爆炸）。
+    // 上限＝下限：GenericTowers 把「人數 < 上限」當不足，上限放寬會讓 AI 不在兩座塔間分人。
+    // 33945 沒有人數標示：錄影裡它與三人塔同時出現、扣掉擊退源剩七人，暫定四人（4 人踩過、沒失敗）。
     private static int MinSoakers(uint aid) => aid switch
     {
         (uint)AID.ExplosionQuad => 4,
@@ -113,11 +132,34 @@ sealed class Explosion(BossModule module) : Components.GenericTowers(module)
 sealed class Cauterize(BossModule module) : Components.GenericBaitAway(module, (uint)AID.Cauterize)
 {
     private static readonly AOEShapeRect _shape = new(50f, 6f);
+    private DateTime _untethered; // default＝還連著或沒有誘導
 
     public override void OnTethered(Actor source, ActorTetherInfo tether)
     {
         if (tether.ID == (uint)TetherID.Cauterize && WorldState.Actors.Find(tether.Target) is Actor target)
+        {
             CurrentBaits.Add(new(source, target, _shape, WorldState.FutureTime(8.3d)));
+            _untethered = default;
+        }
+    }
+
+    // 解除連線後黑龍約 0.1 秒內開始讀條；解除後 1 秒還沒讀條、或過了預計判定 2 秒，就清掉誘導。
+    public override void OnUntethered(Actor source, ActorTetherInfo tether)
+    {
+        if (CurrentBaits.Count != 0)
+            _untethered = WorldState.CurrentTime;
+    }
+
+    public override void Update()
+    {
+        if (CurrentBaits.Count == 0)
+            return;
+        var now = WorldState.CurrentTime;
+        if (_untethered != default && now > _untethered.AddSeconds(1d) || now > CurrentBaits[0].Activation.AddSeconds(2d))
+        {
+            CurrentBaits.Clear();
+            _untethered = default;
+        }
     }
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
@@ -151,6 +193,8 @@ sealed class GaleSphere(BossModule module) : Components.GenericAOEs(module)
             return [];
         var spheres = _spheres[_wave];
         var count = spheres.Count;
+        if (count == 0)
+            return [];
         var aoes = new AOEInstance[count];
         for (var i = 0; i < count; ++i)
         {
@@ -168,10 +212,19 @@ sealed class GaleSphere(BossModule module) : Components.GenericAOEs(module)
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
+        // 首領的風幻光球讀條＝新一輪：不論上一輪有沒有收齊事件，一律從頭算
+        if (spell.Action.ID == (uint)AID.GaleSphere)
+        {
+            _wave = 0;
+            _sides.Clear();
+            foreach (var s in _spheres)
+                s.Clear();
+            return;
+        }
         var order = CastOrder(spell.Action.ID);
         if (order < 0)
             return;
-        // 新一輪開始：上一輪的波次與方向清掉
+        // 備援：首領讀條沒收到時，上一輪四波都判定過才算新一輪
         if (_wave >= _spheres.Length)
         {
             _wave = 0;
@@ -275,22 +328,38 @@ sealed class VoidStardust(BossModule module) : Components.GenericAOEs(module)
         }
         _aoes.RemoveAt(0);
     }
+
+    // 漏掉判定事件時的備援：過了生效時間 1.5 秒還在的格子清掉。
+    public override void Update()
+    {
+        var cutoff = WorldState.FutureTime(-1.5d);
+        for (var i = _aoes.Count - 1; i >= 0; --i)
+            if (_aoes[i].Activation < cutoff)
+                _aoes.RemoveAt(i);
+    }
 }
 
 // 兩條從場中心拉出的直線分攤，依標記順序相隔約 3 秒判定；被第一條打到會帶魔法受傷加重，所以每人只進一條。
-// 不是被點名的人：固定跟第一次看到時離自己最近、還能進的那條，其餘的線當禁區。
+// 不是被點名的人：兩條都點名後（或第一個點名後 0.5 秒）鎖定離自己最近、還能進的那條，其餘的線當禁區。
+// 兩個點名不在同一幀到（錄影相隔約 0.05 秒），只看到第一條就鎖會讓所有人擠進第一條。
 sealed class EventideFall(BossModule module) : Components.GenericBaitStack(module)
 {
+    private const int NumLines = 2;
     private static readonly AOEShapeRect _shape = new(50f, 3f);
     private readonly ulong[] _choice = new ulong[PartyState.MaxPartySize];
+    private DateTime _firstMarker;
+    private int _numMarkers;
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
         switch (spell.Action.ID)
         {
             case (uint)AID.EventideFallMarker:
+                if (_numMarkers == 0)
+                    _firstMarker = WorldState.CurrentTime;
                 if (WorldState.Actors.Find(spell.MainTargetID) is Actor target)
-                    CurrentBaits.Add(new(caster, target, _shape, WorldState.FutureTime(8.6d + 3d * CurrentBaits.Count)));
+                    CurrentBaits.Add(new(caster, target, _shape, _firstMarker.AddSeconds(8.6d + 3d * _numMarkers)));
+                ++_numMarkers;
                 break;
             case (uint)AID.EventideFallAOE:
                 ++NumCasts;
@@ -325,7 +394,26 @@ sealed class EventideFall(BossModule module) : Components.GenericBaitStack(modul
                 baits[i].Forbidden.Set(slot);
         }
         if (CurrentBaits.Count == 0)
-            Array.Clear(_choice);
+            Reset();
+    }
+
+    // 漏掉判定事件時的備援：過了預計判定 2 秒還在的線清掉。
+    public override void Update()
+    {
+        if (CurrentBaits.Count == 0)
+            return;
+        var cutoff = WorldState.FutureTime(-2d);
+        for (var i = CurrentBaits.Count - 1; i >= 0; --i)
+            if (CurrentBaits[i].Activation < cutoff)
+                CurrentBaits.RemoveAt(i);
+        if (CurrentBaits.Count == 0)
+            Reset();
+    }
+
+    private void Reset()
+    {
+        Array.Clear(_choice);
+        _numMarkers = 0;
     }
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -381,7 +469,8 @@ sealed class EventideFall(BossModule module) : Components.GenericBaitStack(modul
                 best = i;
             }
         }
-        if (best >= 0 && slot is >= 0 and < PartyState.MaxPartySize)
+        var settled = len >= NumLines || WorldState.CurrentTime > _firstMarker.AddSeconds(0.5d);
+        if (best >= 0 && settled && slot is >= 0 and < PartyState.MaxPartySize)
             _choice[slot] = baits[best].Target.InstanceID;
         return best;
     }
