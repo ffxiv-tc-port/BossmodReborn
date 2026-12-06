@@ -81,7 +81,7 @@ sealed class A13ArkAngelsStates : StateMachineBuilder
         Dragonfall(id + 0x50000, 5.6f);
         Guillotine(id + 0x60000, 2.4f);
 
-        Intermission(id + 0x100000, 10.2f);
+        Intermission(id + 0x100000, 2.1f);
         UtsusemiDominionSlash(id + 0x110000, 3.2f);
         Holy(id + 0x120000, 4.2f);
         MijinGakure(id + 0x130000, 7.9f);
