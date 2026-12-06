@@ -72,6 +72,20 @@ public sealed class AIHintsBuilder : IDisposable
     {
         if (ReferenceEquals(Current, this))
             Current = null;
+        // 卸載時 RSR 還停在我們按的暫停上 ⇒ 還原一次，否則要使用者自己去 RSR 解除
+        if (isRSRpaused && _rsr != null)
+        {
+            isRSRpaused = false;
+            try
+            {
+                if (_rsr.IsInstalled)
+                    _rsr.UnPauseRSR();
+            }
+            catch (Exception ex)
+            {
+                Service.Logger.Information($"[AIHints] 卸載時解除 RSR 暫停失敗（已略過）：{ex.GetType().Name}: {ex.Message}");
+            }
+        }
         _subscriptions.Dispose();
         _severityObserver.Dispose();
         Obstacles.Dispose();
