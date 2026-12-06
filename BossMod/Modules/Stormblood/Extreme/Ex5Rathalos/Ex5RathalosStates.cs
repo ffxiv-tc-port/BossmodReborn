@@ -345,7 +345,9 @@ class TargetHints(BossModule module) : BossComponent(module)
 
     public override void Update()
     {
-        if (TryReadToppleGauge(out var gaugeValue))
+        // 遊戲內解析重播時這裡跑在執行緒池、WorldState 不是實機那份：不讀實機的原生 UI、不對實機 RSR 發 IPC，只看 SID.Toppled
+        var live = WorldState.IsLive;
+        if (live && TryReadToppleGauge(out var gaugeValue))
         {
             _toppleGaugeValue = gaugeValue;
             if (gaugeValue >= 100)
@@ -363,6 +365,8 @@ class TargetHints(BossModule module) : BossComponent(module)
 
         if (!_kotsHasResolvedOnce && (Module.FindComponent<KingOfTheSkies>()?.Resolved ?? false))
             _kotsHasResolvedOnce = true;
+        if (!live)
+            return;
 
         var bossLowHp = Module.PrimaryActor.HPRatio < _config.StopAttackHpPercent / 100f;
 

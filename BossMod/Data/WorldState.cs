@@ -23,6 +23,10 @@ public sealed class WorldState
 
     public DateTime CurrentTime => Frame.Timestamp;
 
+    // 實機那一份（Plugin 建、卸載時清）；重播／模擬器各有自己的 WorldState。模組碰原生 UI 或外部 IPC 前用它判「是不是實機」
+    public static WorldState? Live { get; internal set; }
+    public bool IsLive => ReferenceEquals(this, Live);
+
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public DateTime FutureTime(double deltaSeconds) => Frame.Timestamp.AddSeconds(deltaSeconds);
 
