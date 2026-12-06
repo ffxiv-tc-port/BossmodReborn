@@ -47,6 +47,7 @@ public enum AID : uint
     GeneratorHit = 4778, // MagitekFieldGenerator->self, no cast, single-target
     ThunderheadVisual = 4906, // Boss->self, 3.0s cast, single-target
     CetaceanRage = 4918, // Boss->self, 6.0s cast, range 50 circle
+    PrimalTears = 4924, // Helper->self, 3.0s cast, range 8 circle
     BreachBlast = 4925, // Boss->self, no cast, range 50 circle
     HowlingWing = 4928, // LanMaiiVundu->self, 2.5s cast, range 30 width 6 rect
     ExtremeWind = 4929, // VukMaiiVundu->location, 2.5s cast, range 5 circle
@@ -76,6 +77,7 @@ class BaleenBomb(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Ba
 // 判定落在目標「當下」的位置（讀條開始後跑開的人會把範圍帶走），所以當散開處理、不畫讀條開始時的落點。
 class LightningBolt(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.LightningBolt, 4f);
 class Thunderhead(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.Thunderhead, 5f);
+class PrimalTears(BossModule module) : Components.SimpleAOEs(module, (uint)AID.PrimalTears, 8f);
 class HowlingWing(BossModule module) : Components.SimpleAOEs(module, (uint)AID.HowlingWing, new AOEShapeRect(30f, 3f));
 class ExtremeWind(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ExtremeWind, 5f);
 class CetaceanRage(BossModule module) : Components.RaidwideCast(module, (uint)AID.CetaceanRage);
@@ -229,6 +231,7 @@ class T02BismarckStates : StateMachineBuilder
             .ActivateOnEnter<BaleenBomb>()
             .ActivateOnEnter<LightningBolt>()
             .ActivateOnEnter<Thunderhead>()
+            .ActivateOnEnter<PrimalTears>()
             .ActivateOnEnter<HowlingWing>()
             .ActivateOnEnter<ExtremeWind>()
             .ActivateOnEnter<CetaceanRage>()
