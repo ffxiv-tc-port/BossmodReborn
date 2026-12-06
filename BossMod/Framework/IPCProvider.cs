@@ -269,6 +269,26 @@ sealed class IPCProvider : IDisposable
         Register("Hints.ShouldStunTargets", () => IpcFrameworkGate.Get<ulong[]>("Hints.ShouldStunTargets", () => flaggedEnemies(hints.PotentialTargets, static e => e.ShouldBeStunned), []));
         // 範圍技不可波及的敵人（AIHints.Enemy.AvoidAOE，只收模組明確宣告的；一般「還沒開打」的怪不在內）。元素同上＝Actor.InstanceID（遊戲 EntityId）。
         Register("Hints.AoeAvoidTargets", () => IpcFrameworkGate.Get<ulong[]>("Hints.AoeAvoidTargets", () => flaggedEnemies(hints.PotentialTargets, static e => e.AvoidAOE), []));
+        // 不要選來打的敵人：優先度不高於 PriorityUndesirable（＝AIHints.ForbiddenTargets、AI 的 TargetIsForbidden 同一判準）。
+        // 含 Forbidden（打了可能滅團）與 Undesirable（沒在跟我方隊伍戰鬥的怪、別隊的怪）；要只擋 Forbidden 就對照下一個端點的優先度。
+        // 元素＝Actor.InstanceID（遊戲 EntityId）；沒有模組時照樣有 Undesirable 的怪。全掃不靠排序，同一幀內與 ForbiddenTargetPriorities 逐項對應。
+        Register("Hints.ForbiddenTargets", () => IpcFrameworkGate.Get<ulong[]>("Hints.ForbiddenTargets", () => flaggedEnemies(hints.PotentialTargets, static e => e.Priority <= AIHints.Enemy.PriorityUndesirable), []));
+        Register("Hints.ForbiddenTargetPriorities", () => IpcFrameworkGate.Get<int[]>("Hints.ForbiddenTargetPriorities", () =>
+        {
+            var targets = hints.PotentialTargets;
+            var n = 0;
+            for (var i = 0; i < targets.Count; ++i)
+                if (targets[i].Priority <= AIHints.Enemy.PriorityUndesirable)
+                    ++n;
+            if (n == 0)
+                return [];
+            var res = new int[n];
+            var j = 0;
+            for (var i = 0; i < targets.Count && j < n; ++i)
+                if (targets[i].Priority <= AIHints.Enemy.PriorityUndesirable)
+                    res[j++] = targets[i].Priority;
+            return res;
+        }, []));
         // true＝本場眩暈／打斷保留給模組標記的讀條（AIHints.StunReservedFor）：呼叫端只可對上面兩個清單裡的目標出手，其餘一律不用。
         // 只讀一個參考是否為 null，不必走主執行緒閘門；舊版 BMR 沒有這兩個端點＝呼叫端當作沒有保留。
         Register("Hints.StunsReserved", () => hints.StunReservedFor != null);
