@@ -17,6 +17,10 @@ public static class DodgeLookahead
     // 讓那個緩衝照常挑位置，不要逼人貼著危險區邊緣站（1 碼時離線模擬會停在離圈邊 0.4 碼處）
     public const float MinPlateauYalms = 2f;
     private const float WaveClusterSeconds = 0.5f; // 與光柵化的分群相同
+    // 已登記區的生效時間早於現在超過這麼久（沒給生效時間＝default 也是）＝持續區：每一波都算它還在。
+    // 剛過生效時間的不算（讀條結算延遲、預估時間已過的段），那類全算會變悲觀。
+    public const float PersistentPastSeconds = 3f;
+    private const int AllWaves = -2;
     private const byte Impassable = 0x80;
 
     public sealed class Buffers
@@ -110,8 +114,9 @@ public static class DodgeLookahead
 
         for (var i = 0; i < nr; ++i)
         {
-            var t = RegisteredTime(registered[i].activation, now);
-            b.RegisteredWave[i] = t <= HorizonSeconds ? WaveOf(b, waves, t) : -1;
+            var act = registered[i].activation;
+            var t = RegisteredTime(act, now);
+            b.RegisteredWave[i] = t > HorizonSeconds ? -1 : (now - act).TotalSeconds > PersistentPastSeconds ? AllWaves : WaveOf(b, waves, t); // 相減不會越界（AddSeconds 在 now 接近 MinValue 時會擲）
         }
         var futureInWaves = false;
         for (var i = 0; i < nf; ++i)
@@ -128,7 +133,7 @@ public static class DodgeLookahead
         var cells = map.Width * map.Height;
         Grow(ref b.Cover, cells);
         Grow(ref b.Set, cells);
-        ComputeCover(b, map, registered, future);
+        ComputeCover(b, map, registered, future, (1 << waves) - 1);
 
         // 最後一波：打不到的可通行格
         var lastBit = 1 << (waves - 1);
@@ -210,10 +215,11 @@ public static class DodgeLookahead
         return -1;
     }
 
-    private static void ComputeCover(Buffers b, Map map, (Func<WPos, float> shapeDistance, DateTime activation, ulong source)[] registered, (Func<WPos, float> shapeDistance, DateTime activation)[] future)
+    private static void ComputeCover(Buffers b, Map map, (Func<WPos, float> shapeDistance, DateTime activation, ulong source)[] registered, (Func<WPos, float> shapeDistance, DateTime activation)[] future, int allWavesMask)
     {
         var job = CoverJob.Local;
         job.Map = map;
+        job.AllWavesMask = allWavesMask;
         job.Width = map.Width;
         // 格心離形狀 0.71 格以內就算打得到：涵蓋光柵化「任一角落在內或格心在半格內」的判法
         job.Threshold = map.Resolution * 0.71f;
@@ -241,6 +247,7 @@ public static class DodgeLookahead
         public Map Map = null!;
         public int Width;
         public float Threshold;
+        public int AllWavesMask;
         public byte[] Cover = [];
         public int[] RegisteredWave = [];
         public int[] FutureWave = [];
@@ -267,6 +274,7 @@ public static class DodgeLookahead
             var fw = FutureWave;
             var registered = Registered;
             var future = Future;
+            var allMask = AllWavesMask;
             for (var y = from; y < to; ++y)
             {
                 var row = y * width;
@@ -283,8 +291,9 @@ public static class DodgeLookahead
                     for (var i = 0; i < registered.Length; ++i)
                     {
                         var w = rw[i];
-                        if (w >= 0 && (m & (1 << w)) == 0 && registered[i].shapeDistance(p) < threshold)
-                            m |= 1 << w;
+                        var bits = w == AllWaves ? allMask : w >= 0 ? 1 << w : 0;
+                        if (bits != 0 && (m & bits) != bits && registered[i].shapeDistance(p) < threshold)
+                            m |= bits;
                     }
                     for (var i = 0; i < future.Length; ++i)
                     {
