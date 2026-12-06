@@ -133,7 +133,7 @@ sealed class UnmovingTroika2(BossModule module) : Components.SimpleAOEs(module, 
 
 // radius are estimates
 sealed class LunarHalo(BossModule module)
-    : Components.SimpleAOEs(module, (uint)AID.LunarHalo, new AOEShapeDonut(6f, 14f));
+    : Components.SimpleAOEs(module, (uint)AID.LunarHalo, new AOEShapeDonut(4f, 16f));
 
 // 月相階段把場地切成兩半,玩家每隔幾秒疊一層光／闇,疊到 3 層就要去另一半場卸層。
 // 契約:這裡假設切半永遠是東西向;若實際也會出現南北向,要另外補邏輯。

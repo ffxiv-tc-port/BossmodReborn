@@ -6,6 +6,9 @@ sealed class DiffractivePlasma(BossModule module) : Components.RaidwideCast(modu
 sealed class Shockwave(BossModule module) : Components.RaidwideCast(module, (uint)AID.Shockwave);
 // 沒有預兆；長度照 CastType 4 加首領 hitbox（與沒有模組時的猜法相同）。
 sealed class MagitekRay(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MagitekRay, new AOEShapeRect(40f + module.PrimaryActor.HitboxRadius, 3f));
+sealed class AuraCannon(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AuraCannon, new AOEShapeRect(62.7f, 5f));
+sealed class DeepDarkness(BossModule module) : Components.RaidwideCast(module, (uint)AID.DeepDarkness);
+sealed class MagicBurst(BossModule module) : Components.SimpleAOEs(module, (uint)AID.MagicBurst, 15f);
 
 // 主加農砲是距離衰減、衰減範圍沒有證據，刻意不畫；脈輪爆發的塔、惡魔模擬程式的三人圈、設置炸彈的電線沒有證據，也不處理。
 sealed class O7NGuardianStates : StateMachineBuilder
@@ -17,6 +20,9 @@ sealed class O7NGuardianStates : StateMachineBuilder
             .ActivateOnEnter<DiffractivePlasma>()
             .ActivateOnEnter<Shockwave>()
             .ActivateOnEnter<MagitekRay>()
+            .ActivateOnEnter<AuraCannon>()
+            .ActivateOnEnter<DeepDarkness>()
+            .ActivateOnEnter<MagicBurst>()
             .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

@@ -11,8 +11,11 @@ public enum OID : uint
 public enum AID : uint
 {
     Shockwave = 10086, // Boss->self, 2.0s cast, range 60 circle, knockback
+    AuraCannon = 10087, // Dadaluma->self, 3.0s cast, range 60+R width 10 rect
     MagitekRay = 10091, // Boss->self, 3.0s cast, range 40 width 6 rect
     ArmAndHammer = 10092, // Boss->player, 4.0s cast, single-target
     DiffractivePlasma = 10094, // Boss->self, 4.0s cast, range 60 circle
-    MainCannon = 10097 // Boss->location, 3.0s cast, range 60 circle, damage falloff
+    MainCannon = 10097, // Boss->location, 3.0s cast, range 60 circle, damage falloff
+    DeepDarkness = 10687, // Bibliotaph->self, 4.0s cast, range 82 circle
+    MagicBurst = 10688 // Bibliotaph->self, 4.0s cast, range 15 circle
 }
