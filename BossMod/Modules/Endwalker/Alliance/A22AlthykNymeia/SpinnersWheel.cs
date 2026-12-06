@@ -34,10 +34,10 @@ abstract class SpinnersWheelGaze(BossModule module, bool inverted, uint aid, uin
 
     public override void OnStatusGain(Actor actor, ActorStatus status)
     {
-        if (status.ID == sid)
+        if (status.ID == sid && Raid.FindSlot(actor.InstanceID) is var slot && slot >= 0)
         {
             _activation = status.ExpireAt;
-            _affected[Raid.FindSlot(actor.InstanceID)] = true;
+            _affected[slot] = true;
         }
     }
 }
@@ -53,11 +53,11 @@ class SpinnersWheelStayMove(BossModule module) : Components.StayMove(module)
         switch (status.ID)
         {
             case (uint)SID.ArcaneFever:
-                if (Raid.FindSlot(actor.InstanceID) is var feverSlot && feverSlot >= 0)
+                if (Raid.FindSlot(actor.InstanceID) is var feverSlot && feverSlot >= 0 && feverSlot < PlayerStates.Length)
                     PlayerStates[feverSlot] = new(Requirement.Stay, status.ExpireAt);
                 break;
             case (uint)SID.FeverReversed:
-                if (Raid.FindSlot(actor.InstanceID) is var revSlot && revSlot >= 0)
+                if (Raid.FindSlot(actor.InstanceID) is var revSlot && revSlot >= 0 && revSlot < PlayerStates.Length)
                     PlayerStates[revSlot] = new(Requirement.Move, status.ExpireAt);
                 break;
             case (uint)SID.Pyretic:
@@ -72,7 +72,7 @@ class SpinnersWheelStayMove(BossModule module) : Components.StayMove(module)
         if (status.ID is (uint)SID.Pyretic or (uint)SID.FreezingUp)
         {
             --ActiveDebuffs;
-            if (Raid.FindSlot(actor.InstanceID) is var slot && slot >= 0)
+            if (Raid.FindSlot(actor.InstanceID) is var slot && slot >= 0 && slot < PlayerStates.Length)
                 PlayerStates[slot] = default;
         }
     }

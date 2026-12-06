@@ -52,6 +52,7 @@ public enum AID : uint
     HemitheossFlareAOE = 30983, // Helper->players, 5.0s cast, range 6 circle spread
     Flameviper = 30984, // Boss->self/player, 5.0s cast, range 60 width 5 rect
     AutoAttack = 30985, // Boss->player, no cast, single-target
+    BlazingFootfalls2 = 30986, // Boss->location, 12.0s cast, single-target
     TrailblazePreview = 30987, // Helper->self, 2.5s cast, range 42 width 42 rect, covers the whole arena
     QuadrupedalImpactMarker = 30988, // Helper->location, 2.5s cast, range 60 circle, marks the next landing spot in order
     Trailblaze = 30989, // Helper->self, 0.6s cast, range 42 width 42 rect
@@ -77,6 +78,46 @@ public enum TetherID : uint
 sealed class ScorchingFang(BossModule module) : Components.SimpleAOEs(module, (uint)AID.ScorchingFang, new AOEShapeRect(42, 7));
 sealed class SunsPinion(BossModule module) : Components.SimpleAOEs(module, (uint)AID.SunsPinion, new AOEShapeRect(14, 21));
 sealed class AbyssalFires(BossModule module) : Components.ProximityAOEs(module, (uint)AID.AbyssalFires, 15);
+
+sealed class AbyssalFiresVoidzone(BossModule module) : Components.GenericAOEs(module, default, "GTFO from voidzone!")
+{
+    private static readonly AOEShapeCircle _shape = new(4f);
+    private readonly List<AOEInstance> _aoes = [];
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
+    {
+        _aoes.Clear();
+        var puddles = Module.Enemies((uint)OID.MagitekArmor);
+        var count = puddles.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var p = puddles[i];
+            if (p.EventState == 0 && !_off.Contains(p.InstanceID))
+            {
+                _aoes.Add(new(_shape, p.Position));
+            }
+        }
+        return CollectionsMarshal.AsSpan(_aoes);
+    }
+
+    private readonly HashSet<ulong> _off = [];
+
+    public override void OnActorEAnim(Actor actor, uint state)
+    {
+        if (actor.OID == (uint)OID.MagitekArmor && state == 0x00040008u)
+        {
+            _off.Add(actor.InstanceID);
+        }
+    }
+
+    public override void OnActorDestroyed(Actor actor)
+    {
+        if (actor.OID == (uint)OID.MagitekArmor)
+        {
+            _off.Remove(actor.InstanceID);
+        }
+    }
+}
 sealed class TorchFlame(BossModule module) : Components.SimpleAOEs(module, (uint)AID.TorchFlame, new AOEShapeRect(10, 5));
 sealed class Gorgoneion(BossModule module) : Components.CastHint(module, (uint)AID.Gorgoneion, "Kill the gorgons!");
 sealed class Gorgons(BossModule module) : Components.Adds(module, (uint)OID.Gorgon, 1);
@@ -265,6 +306,7 @@ sealed class P8NHephaistosStates : StateMachineBuilder
             .ActivateOnEnter<ScorchingFang>()
             .ActivateOnEnter<SunsPinion>()
             .ActivateOnEnter<AbyssalFires>()
+            .ActivateOnEnter<AbyssalFiresVoidzone>()
             .ActivateOnEnter<ChthonicVent>()
             .ActivateOnEnter<TorchFlame>()
             .ActivateOnEnter<Petrifaction>()

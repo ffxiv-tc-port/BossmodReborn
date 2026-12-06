@@ -371,7 +371,7 @@ sealed class P5DeltaOpticalLaser(BossModule module) : Components.GenericAOEs(mod
     {
         if (id == 0x1E43 && actor.OID is (uint)OID.BeetleHelper or (uint)OID.FinalHelper)
         {
-            Source ??= Module.Enemies((uint)OID.OpticalUnit)[0];
+            Source ??= Module.Enemies((uint)OID.OpticalUnit) is [var unit, ..] ? unit : null;
             _activation = WorldState.FutureTime(20d);
         }
     }

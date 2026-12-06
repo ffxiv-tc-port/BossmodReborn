@@ -42,9 +42,11 @@ public enum AID : uint
 
     FloralFigure = 34944, // Boss->self, 3.0s cast, single-target, spawn Kapokapo
     RollingSpout = 34945, // Kapokapo->self, 5.0s cast, range 4-12 donut
+    RollingSpoutLong = 35435, // Kapokapo->self, 20.0s cast, range 4-12 donut
 
     ConstructiveFigure = 34948, // Boss->self, 3.0s cast, single-target, spawn AloaloGolem
     AeroII = 34949, // AloaloGolem->self, 9.3s cast, range 50 width 8 rect
+    AeroIILong = 35437, // AloaloGolem->self, 20.0s cast, range 50 width 8 rect
 
     VolcanicCoordinates = 36140, // Boss->self, 3.0s cast, single-target, visual
     VolcanicCoordinatesAOE = 36141, // Helper->location, 5.0s cast, range 6 circle
@@ -253,7 +255,7 @@ sealed class TargetedLight(BossModule module) : Components.GenericGaze(module)
     public override ReadOnlySpan<Eye> ActiveEyes(int slot, Actor actor)
     {
         _eyesBuffer.Clear();
-        if (_showEye || Active)
+        if (slot is >= 0 and < PartyState.MaxPartySize && (_showEye || Active))
             _eyesBuffer.Add(new(Module.PrimaryActor.Position, _activation, _safeDir[slot], inverted: true)); // players must face the eye
         return CollectionsMarshal.AsSpan(_eyesBuffer);
     }
@@ -267,7 +269,7 @@ sealed class TargetedLight(BossModule module) : Components.GenericGaze(module)
 
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
-        if (_rotation[slot] != default)
+        if (slot is >= 0 and < PartyState.MaxPartySize && _rotation[slot] != default)
             hints.Add($"Rotation: {(_rotation[slot].Rad < 0 ? "CW" : "CCW")}", false);
         if (!Active)
             return;
@@ -354,7 +356,7 @@ sealed class CalculatedTrajectory : Components.GenericForcedMarch
     {
         if (!_armed)
             return;
-        if (_rotation[slot] != default)
+        if (slot is >= 0 and < PartyState.MaxPartySize && _rotation[slot] != default)
             hints.Add($"Rotation: {(_rotation[slot].Rad < 0 ? "CW" : "CCW")}", false);
         base.AddHints(slot, actor, hints);
     }
@@ -432,8 +434,8 @@ sealed class CalculatedTrajectory : Components.GenericForcedMarch
 
 sealed class FlailSmash(BossModule module) : Components.ProximityAOEs(module, (uint)AID.FlailSmash, 25);
 sealed class FlailSmashLong(BossModule module) : Components.ProximityAOEs(module, (uint)AID.FlailSmashLong, 25);
-sealed class RollingSpout(BossModule module) : Components.SimpleAOEs(module, (uint)AID.RollingSpout, new AOEShapeDonut(4, 12));
-sealed class AeroII(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AeroII, new AOEShapeRect(50, 4));
+sealed class RollingSpout(BossModule module) : Components.SimpleAOEGroups(module, [(uint)AID.RollingSpout, (uint)AID.RollingSpoutLong], new AOEShapeDonut(4, 12));
+sealed class AeroII(BossModule module) : Components.SimpleAOEGroups(module, [(uint)AID.AeroII, (uint)AID.AeroIILong], new AOEShapeRect(50, 4));
 sealed class VolcanicCoordinates(BossModule module) : Components.SimpleAOEs(module, (uint)AID.VolcanicCoordinatesAOE, 6);
 
 sealed class V033TheLalaStates : StateMachineBuilder
