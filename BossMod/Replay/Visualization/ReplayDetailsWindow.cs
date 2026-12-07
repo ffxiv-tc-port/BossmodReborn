@@ -376,7 +376,7 @@ sealed class ReplayDetailsWindow : UIWindow
         ImGui.TableSetupColumn("X", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
         ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
         ImGui.TableSetupColumn("Rot", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
-        ImGui.TableSetupColumn(Loc.T("HP"), ImGuiTableColumnFlags.WidthFixed, 200);
+        ImGui.TableSetupColumn(Loc.T("HP"), ImGuiTableColumnFlags.WidthFixed, UiScale.Px(200));
         ImGui.TableSetupColumn(Loc.T("Name"), ImGuiTableColumnFlags.None, 100);
         ImGui.TableSetupColumn(Loc.T("Target"), ImGuiTableColumnFlags.None, 100);
         ImGui.TableSetupColumn(Loc.T("Cast"), ImGuiTableColumnFlags.None, 100);
@@ -451,7 +451,7 @@ sealed class ReplayDetailsWindow : UIWindow
         ImGui.TableSetupColumn("X", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
         ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
         ImGui.TableSetupColumn("Rot", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
-        ImGui.TableSetupColumn(Loc.T("HP"), ImGuiTableColumnFlags.WidthFixed, 200);
+        ImGui.TableSetupColumn(Loc.T("HP"), ImGuiTableColumnFlags.WidthFixed, UiScale.Px(200));
         ImGui.TableSetupColumn(Loc.T("Name"));
         ImGui.TableSetupColumn(Loc.T("Target"));
         ImGui.TableSetupColumn(Loc.T("Cast"));
@@ -476,7 +476,7 @@ sealed class ReplayDetailsWindow : UIWindow
         ImGui.TableSetupColumn("X", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
         ImGui.TableSetupColumn("Z", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
         ImGui.TableSetupColumn("Rot", ImGuiTableColumnFlags.WidthFixed | ImGuiTableColumnFlags.NoResize, 90);
-        ImGui.TableSetupColumn(Loc.T("HP"), ImGuiTableColumnFlags.WidthFixed, 200);
+        ImGui.TableSetupColumn(Loc.T("HP"), ImGuiTableColumnFlags.WidthFixed, UiScale.Px(200));
         ImGui.TableSetupColumn(Loc.T("Name"));
         ImGui.TableSetupColumn(Loc.T("Target"));
         ImGui.TableSetupColumn(Loc.T("Cast"));

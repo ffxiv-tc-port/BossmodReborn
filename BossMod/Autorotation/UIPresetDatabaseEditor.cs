@@ -95,7 +95,7 @@ public sealed class UIPresetDatabaseEditor(RotationDatabase rotationDB)
             """));
         ImGui.SameLine();
 
-        ImGui.SetNextItemWidth(200);
+        ImGui.SetNextItemWidth(UiScale.Px(200));
         using (var combo = ImRaii.Combo(Loc.T("PRESETDB_Preset", "Preset"), _selectedPreset == null ? "" : _selectedPresetIndex < 0 ? "<new>" : (_selectedPresetDefault ? PresetDB.DefaultPresets : PresetDB.UserPresets)[_selectedPresetIndex].Name))
         {
             if (combo)

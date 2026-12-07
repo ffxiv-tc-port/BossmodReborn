@@ -750,7 +750,7 @@ public abstract partial class AutoClear : ZoneModule
 
         var maxPull = Config.MaxPull;
 
-        ImGui.SetNextItemWidth(200);
+        ImGui.SetNextItemWidth(UiScale.Px(200));
         if (ImGui.DragInt($"{Loc.T("Max mobs to pull")}###MaxPull", ref maxPull, 0.05f, 0, 15))
         {
             Config.MaxPull = maxPull;

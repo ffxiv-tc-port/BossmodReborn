@@ -170,7 +170,7 @@ public sealed class ConfigUI : IDisposable
 
     private void DrawSettings()
     {
-        ImGui.SetNextItemWidth(300f);
+        ImGui.SetNextItemWidth(UiScale.Px(300));
         if (ImGui.InputTextWithHint("###configsearch", Loc.T("CFG_SearchHint", "Search for a setting..."), ref _searchText, 128))
             FilterNodes();
 

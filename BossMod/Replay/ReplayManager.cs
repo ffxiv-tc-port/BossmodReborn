@@ -160,8 +160,8 @@ public sealed class ReplayManager : IDisposable
         if (!table)
             return;
         var dispose = false;
-        ImGui.TableSetupColumn("op", ImGuiTableColumnFlags.WidthFixed, 100);
-        ImGui.TableSetupColumn("unload", ImGuiTableColumnFlags.WidthFixed, 50);
+        ImGui.TableSetupColumn("op", ImGuiTableColumnFlags.WidthFixed, UiScale.Px(100));
+        ImGui.TableSetupColumn("unload", ImGuiTableColumnFlags.WidthFixed, UiScale.Px(50));
 
         foreach (var e in _replayEntries)
         {
@@ -173,7 +173,7 @@ public sealed class ReplayManager : IDisposable
             ImGui.TableNextColumn();
             if (!e.Replay.IsCompleted)
             {
-                ImGui.ProgressBar(e.Progress, new(100, 0));
+                ImGui.ProgressBar(e.Progress, UiScale.Px(100, 0));
             }
             else if (e.Replay.IsFaulted || e.Replay.Result.Ops.Count == 0)
             {
@@ -181,7 +181,7 @@ public sealed class ReplayManager : IDisposable
             }
             else
             {
-                if (ImGui.Button(Loc.T("Actions..."), new(100, 0)))
+                if (ImGui.Button(Loc.T("Actions..."), UiScale.Px(100, 0)))
                     ImGui.OpenPopup("ctx");
                 using var popup = ImRaii.Popup("ctx");
                 if (popup)
@@ -206,7 +206,7 @@ public sealed class ReplayManager : IDisposable
             // 📌 這個「Cancel」是「中止還在解析中的重播載入」，與預設庫對話框的 PRESETDB_Cancel
             //    （放棄切換預設）不是同一件事，不共用「英文原句當 key」的 "Cancel" 條目。
             //    它有自己的 REPLAY_ 命名空間，之後要把它改寫成「中止」不會動到預設庫那顆按鈕。
-            if (ImGui.Button(e.Replay.IsCompleted ? Loc.T("Unload") : Loc.T("REPLAY_Cancel", "Cancel"), new(50, 0)))
+            if (ImGui.Button(e.Replay.IsCompleted ? Loc.T("Unload") : Loc.T("REPLAY_Cancel", "Cancel"), UiScale.Px(50, 0)))
             {
                 e.Dispose();
                 foreach (var a in _analysisEntries.Where(a => !a.Disposed && a.Replays.Contains(e)))
@@ -229,7 +229,7 @@ public sealed class ReplayManager : IDisposable
         var dispose = false;
         var numSelected = _replayEntries.Count(e => e.Selected);
         var shouldSelectAll = _replayEntries.Count == 0 || numSelected < _replayEntries.Count;
-        if (ImGui.Button(shouldSelectAll ? Loc.T("Select all") : Loc.T("Unselect all"), new(80, 0)))
+        if (ImGui.Button(shouldSelectAll ? Loc.T("Select all") : Loc.T("Unselect all"), UiScale.Px(80, 0)))
         {
             foreach (var e in _replayEntries)
                 e.Selected = shouldSelectAll;

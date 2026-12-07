@@ -62,7 +62,7 @@ public static class UICombo
     private static bool Combo<TArg>(string label, int count, ref int v, Func<TArg, int, string> print, TArg arg)
     {
         var res = false;
-        var width = 300 * ImGuiHelpers.GlobalScale;
+        var width = UiScale.Px(300);
         ImGui.SetNextItemWidth(width);
 
         var labelCur = print(arg, v);
@@ -115,7 +115,7 @@ public static class UICombo
     public static bool Int(string label, string[] values, ref int v)
     {
         var res = false;
-        ImGui.SetNextItemWidth(200);
+        ImGui.SetNextItemWidth(UiScale.Px(200));
         if (ImGui.BeginCombo(label, v < values.Length ? values[v] : v.ToString()))
         {
             for (var i = 0; i < values.Length; ++i)

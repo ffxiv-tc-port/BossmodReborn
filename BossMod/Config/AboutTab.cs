@@ -69,16 +69,16 @@ public sealed class AboutTab(DirectoryInfo? replayDir)
         ImGui.Spacing();
 
         using (ImRaii.PushColor(ImGuiCol.Button, DiscordColor.ABGR))
-            if (ImGui.Button(Loc.T("ABOUT_BtnDiscord", "Combat Reborn Discord"), new(220, 0)))
+            if (ImGui.Button(Loc.T("ABOUT_BtnDiscord", "Combat Reborn Discord"), UiScale.Px(220, 0)))
                 _lastErrorMessage = OpenLink("https://discord.gg/p54TZMPnC9");
         ImGui.SameLine();
-        if (ImGui.Button(Loc.T("ABOUT_BtnGitHub", "BossModReborn GitHub"), new(220, 0)))
+        if (ImGui.Button(Loc.T("ABOUT_BtnGitHub", "BossModReborn GitHub"), UiScale.Px(220, 0)))
             _lastErrorMessage = OpenLink("https://github.com/FFXIV-CombatReborn/BossmodReborn");
         ImGui.SameLine();
-        if (ImGui.Button(Loc.T("ABOUT_BtnWiki", "BossMod Wiki"), new(130, 0)))
+        if (ImGui.Button(Loc.T("ABOUT_BtnWiki", "BossMod Wiki"), UiScale.Px(130, 0)))
             _lastErrorMessage = OpenLink("https://github.com/awgil/ffxiv_bossmod/wiki");
         ImGui.SameLine();
-        if (ImGui.Button(Loc.T("ABOUT_BtnOpenFolder", "Open replay folder"), new(180, 0)) && replayDir != null)
+        if (ImGui.Button(Loc.T("ABOUT_BtnOpenFolder", "Open replay folder"), UiScale.Px(180, 0)) && replayDir != null)
             _lastErrorMessage = OpenDirectory(replayDir);
 
         if (_lastErrorMessage.Length > 0)

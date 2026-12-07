@@ -108,7 +108,7 @@ public sealed class UIPresetEditor
         using var table = ImRaii.Table("preset_details", 2);
         if (!table)
             return;
-        ImGui.TableSetupColumn(Loc.T("PRESET_ColModules", "Modules"), ImGuiTableColumnFlags.WidthFixed, 200 * ImGuiHelpers.GlobalScale);
+        ImGui.TableSetupColumn(Loc.T("PRESET_ColModules", "Modules"), ImGuiTableColumnFlags.WidthFixed, UiScale.Px(200));
         ImGui.TableSetupColumn(Loc.T("PRESET_ColStrategies", "Strategies"));
         ImGui.TableNextColumn();
         DrawModulesList();
@@ -266,7 +266,7 @@ public sealed class UIPresetEditor
         using var table = ImRaii.Table("preset_options", 2, ImGuiTableFlags.BordersInnerH);
         if (!table)
             return;
-        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, 150 * ImGuiHelpers.GlobalScale);
+        ImGui.TableSetupColumn("", ImGuiTableColumnFlags.WidthFixed, UiScale.Px(150));
         ImGui.TableSetupColumn("");
 
         if (!_sourcePresetDefault && SuggestHealerAI(ms))
@@ -307,11 +307,11 @@ public sealed class UIPresetEditor
 
         ImGui.TableNextRow();
         ImGui.TableNextColumn();
-        ImGui.Dummy(new(1, 27));
+        ImGui.Dummy(UiScale.Px(1, 27));
         ImGui.Text(Loc.T("PRESET_HotkeyOverrides", "Hotkey overrides"));
         ImGui.TableNextColumn();
-        ImGui.Dummy(new(1, 24));
-        ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+        ImGui.Dummy(UiScale.Px(1, 24));
+        ImGui.SetNextItemWidth(UiScale.Px(200));
         using (var combo = ImRaii.Combo("###selectover", Loc.T("PRESET_AddNewOverride", "Add new...")))
         {
             if (combo)

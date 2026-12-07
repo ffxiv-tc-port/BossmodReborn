@@ -88,7 +88,7 @@ sealed class AIManagementWindow : UIWindow
         configModified |= ImGui.Checkbox(Loc.T("AI_DisableObstacleMaps", "Disable loading obstacle maps"), ref _config.DisableObstacleMaps);
         ImGui.Text(Loc.T("AI_ActivationTimeCushion", "Dodge timing safety cushion"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(UiScale.Px(100));
         var activationTimeCushionStr = _config.ActivationTimeCushion.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##ActivationTimeCushion", ref activationTimeCushionStr, 64))
         {
@@ -116,7 +116,7 @@ sealed class AIManagementWindow : UIWindow
         ImGui.SameLine();
         ImGui.Text(Loc.T("AI_ReturnToPreDodgePositionTimeout", "Timeout"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(80f);
+        ImGui.SetNextItemWidth(UiScale.Px(80));
         var preDodgeTimeoutStr = _config.ReturnToPreDodgePositionTimeout.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##ReturnToPreDodgePositionTimeout", ref preDodgeTimeoutStr, 64))
         {
@@ -135,7 +135,7 @@ sealed class AIManagementWindow : UIWindow
         }
         ImGui.Text(Loc.T("AI_MovementUrgencyThreshold", "Movement urgency threshold"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(80f);
+        ImGui.SetNextItemWidth(UiScale.Px(80));
         var movementUrgencyStr = _config.MovementUrgencyThreshold.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##MovementUrgencyThreshold", ref movementUrgencyStr, 64))
         {
@@ -155,7 +155,7 @@ sealed class AIManagementWindow : UIWindow
 
         ImGui.Text(Loc.T("AI_FollowSlot", "Follow party slot"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(250);
+        ImGui.SetNextItemWidth(UiScale.Px(250));
         ImGui.SetNextWindowSizeConstraints(default, new Vector2(float.MaxValue, ImGui.GetTextLineHeightWithSpacing() * 50f));
         if (ImRaii.Combo("##Leader", _manager.Beh == null ? Loc.T("AI_Idle", "<idle>") : _manager.WorldState.Party[_manager.MasterSlot]?.Name ?? Loc.T("AI_Unknown", "<unknown>")))
         {
@@ -181,7 +181,7 @@ sealed class AIManagementWindow : UIWindow
         ImGui.Separator();
         ImGui.Text(Loc.T("AI_DesiredPositional", "Desired positional"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(UiScale.Px(100));
         var positionalIndex = (int)_config.DesiredPositional;
         if (ImGui.Combo("##DesiredPositional", ref positionalIndex, positionals, 4))
         {
@@ -191,7 +191,7 @@ sealed class AIManagementWindow : UIWindow
         ImGui.SameLine();
         ImGui.Text(Loc.T("AI_MaxDistTarget", "Max distance - to targets"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100);
+        ImGui.SetNextItemWidth(UiScale.Px(100));
         var maxDistanceTargetStr = _config.MaxDistanceToTarget.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##MaxDistanceToTarget", ref maxDistanceTargetStr, 64))
         {
@@ -211,7 +211,7 @@ sealed class AIManagementWindow : UIWindow
         ImGui.SameLine();
         ImGui.Text(Loc.T("AI_ToSlots", "- to slots"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(UiScale.Px(100));
         var maxDistanceSlotStr = _config.MaxDistanceToSlot.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##MaxDistanceToSlot", ref maxDistanceSlotStr, 64))
         {
@@ -230,7 +230,7 @@ sealed class AIManagementWindow : UIWindow
         }
         ImGui.Text(Loc.T("AI_MinDistance", "Minimum distance"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(UiScale.Px(100));
         var minDistanceStr = _config.MinDistance.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##MinDistance", ref minDistanceStr, 64))
         {
@@ -250,7 +250,7 @@ sealed class AIManagementWindow : UIWindow
         ImGui.SameLine();
         ImGui.Text(Loc.T("AI_PrefDistForbidden", "Pref distance to forbidden zones"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(UiScale.Px(100));
         var prefDistanceStr = _config.PreferredDistance.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##PrefDistance", ref prefDistanceStr, 64))
         {
@@ -269,7 +269,7 @@ sealed class AIManagementWindow : UIWindow
         }
         ImGui.Text(Loc.T("AI_MoveDelay", "Movement decision delay"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(100f);
+        ImGui.SetNextItemWidth(UiScale.Px(100));
         var movementDelayStr = _config.MoveDelay.ToString(CultureInfo.InvariantCulture);
         if (ImGui.InputText("##MovementDelay", ref movementDelayStr, 64))
         {
@@ -289,7 +289,7 @@ sealed class AIManagementWindow : UIWindow
         ImGui.SameLine();
         ImGui.Text(Loc.T("AI_AIPreset", "Autorotation AI preset"));
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(250f);
+        ImGui.SetNextItemWidth(UiScale.Px(250));
         ImGui.SetNextWindowSizeConstraints(default, new Vector2(float.MaxValue, ImGui.GetTextLineHeightWithSpacing() * 50f));
         var aipreset = _config.AIAutorotPresetName;
         var presets = _manager.Autorot.Database.Presets.AllPresets;

@@ -37,7 +37,7 @@ public static class RadarContextMenu
 
         ImGui.Separator();
 
-        ImGui.SetNextItemWidth(175f);
+        ImGui.SetNextItemWidth(UiScale.Px(175));
         if (ImGui.DragFloat(Loc.T("Radar arena scale factor"), ref _config.ArenaScale, 0.1f, 0.1f, 10f, "%.2f", ImGuiSliderFlags.Logarithmic))
             modified = true;
 

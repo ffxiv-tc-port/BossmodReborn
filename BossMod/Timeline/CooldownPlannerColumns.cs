@@ -55,7 +55,7 @@ public sealed class CooldownPlannerColumns : Timeline.ColumnGroup
         if (ImGui.Button(Loc.T("TL_ImportFromClipboard", "Import from clipboard")))
             ImportFromClipboard();
         ImGui.SameLine();
-        ImGui.SetNextItemWidth(150);
+        ImGui.SetNextItemWidth(UiScale.Px(150));
         Modified |= ImGui.InputText(Loc.T("TL_Name", "Name"), ref Plan.Name, 255);
 
         using (var popup = ImRaii.Popup("modules"))

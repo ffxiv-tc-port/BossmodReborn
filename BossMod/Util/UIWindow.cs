@@ -16,11 +16,12 @@ namespace BossMod;
 public abstract class UIWindow : Window, IDisposable
 {
     public bool DisposeOnClose; // defaults to true for detached windows, false for normal windows
+    private readonly Vector2 _designSize; // 出廠字級下的初始大小；實際值在 PreDraw 依字級換算
 
     protected UIWindow(string name, bool detached, Vector2 initialSize, ImGuiWindowFlags flags = ImGuiWindowFlags.None, List<TitleBarButton>? titleBarButtons = null) : base(name, flags)
     {
         DisposeOnClose = detached;
-        Size = initialSize;
+        _designSize = initialSize;
         SizeCondition = ImGuiCond.FirstUseEver;
         AllowClickthrough = AllowPinning = false; // this breaks uidev
         if (titleBarButtons != null)
@@ -62,6 +63,12 @@ public abstract class UIWindow : Window, IDisposable
     // Dalamud 繪製每個視窗的第一步：把接下來的時間記在這個視窗名下（卡頓診斷，見 DrawStepTimer）。
     // 覆寫的子類別要先呼叫 base.PreOpenCheck()，否則它的時間會算到前一個視窗頭上。
     public override void PreOpenCheck() => DrawStepTimer.Next("視窗", WindowName);
+
+    public override void PreDraw()
+    {
+        base.PreDraw();
+        Size = UiScale.WindowSize(_designSize);
+    }
 
     public void OpenAndBringToFront()
     {

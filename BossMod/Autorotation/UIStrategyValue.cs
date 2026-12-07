@@ -118,7 +118,7 @@ public static class UIStrategyValue
             var priorityDelta = value.PriorityOverride - PriorityBaselines[baselineIndex].Value;
 
             using var indent = ImRaii.PushIndent();
-            ImGui.SetNextItemWidth(100);
+            ImGui.SetNextItemWidth(UiScale.Px(100));
             using (var combo = ImRaii.Combo("###baseline", Loc.T(PriorityBaselines[baselineIndex].Name)))
             {
                 if (combo)
@@ -323,7 +323,7 @@ public class FloatRenderer : IStrategyRenderer
     {
         var cfg = (StrategyConfigFloat)config;
         var f = ((StrategyValueFloat)value).Value;
-        ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+        ImGui.SetNextItemWidth(UiScale.Px(200));
         if (cfg.Drag)
         {
             if (ImGui.DragFloat("", ref f, cfg.Speed, cfg.MinValue, cfg.MaxValue))
@@ -352,7 +352,7 @@ public class IntRenderer : IStrategyRenderer
     {
         var cfg = (StrategyConfigInt)config;
         var f = ((StrategyValueInt)value).Value;
-        ImGui.SetNextItemWidth(200 * ImGuiHelpers.GlobalScale);
+        ImGui.SetNextItemWidth(UiScale.Px(200));
         if (cfg.Drag)
         {
             if (ImGui.DragLong("", ref f, cfg.Speed, cfg.MinValue, cfg.MaxValue))
