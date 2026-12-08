@@ -13,6 +13,9 @@ public sealed class ActorState : IEnumerable<Actor>
 
     public const uint StatusIDDirectionalDisregard = 3808u;
 
+    /// <summary>待生效效果（傷害、治療、狀態）沒等到確認時，從收到招式效果起保留的秒數。</summary>
+    public const double PendingEffectLifetime = 3d;
+
     public Actor? Find(ulong instanceID) => instanceID is not 0u and not 0xE0000000 ? Actors.GetValueOrDefault(instanceID) : null;
 
     // all actor-related operations have instance ID to which they are applied
@@ -88,7 +91,7 @@ public sealed class ActorState : IEnumerable<Actor>
 
     private void AddPendingEffects(Actor source, ActorCastEvent ev, DateTime timestamp)
     {
-        var expiration = timestamp.AddSeconds(3d);
+        var expiration = timestamp.AddSeconds(PendingEffectLifetime);
         var count = ev.Targets.Count;
         for (var i = 0; i < count; ++i)
         {

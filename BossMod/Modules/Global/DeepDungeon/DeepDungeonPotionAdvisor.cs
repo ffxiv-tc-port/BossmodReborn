@@ -22,6 +22,14 @@ public static class DeepDungeonPotionAdvisor
     public const double RegenPerSecOutOfCombat = 0.10 / 3.0;
     /// <summary>脫戰喝秘藥的上限：高於這個，不喝也只要等約 6 秒。</summary>
     public const double OutOfCombatRegenHP = 0.5;
+    /// <summary>
+    /// 待生效傷害最多等幾秒：收到招式效果後，HP 通常約 1.2 秒才真的掉。
+    /// 超過這個時間還沒打到的那筆就不再等，照舊算進 HP。
+    /// </summary>
+    public const double MaxDeferSeconds = 2.5;
+
+    /// <summary>待生效傷害的這一筆（收到效果後經過 <paramref name="ageSeconds"/> 秒）還值不值得等。</summary>
+    public static bool IsDeferrable(double ageSeconds) => ageSeconds < MaxDeferSeconds;
 
     /// <summary>每隻咬住的怪平均每秒傷害（最大 HP 比例）。dungeon：1＝死者宮殿、2＝天之御柱、3＝正統優雷卡。</summary>
     public static double PerMobDtps(int dungeon, int floor) => dungeon switch
@@ -43,7 +51,14 @@ public static class DeepDungeonPotionAdvisor
 
     public struct Snapshot
     {
+        /// <summary>扣掉／加上所有待生效傷害與治療之後的 HP。</summary>
         public double HP;
+        /// <summary>目前實際的 HP（不含待生效）。</summary>
+        public double CurrentHP;
+        /// <summary>全部待生效傷害（≥0）。</summary>
+        public double PendingDamage;
+        /// <summary>其中還在 <see cref="MaxDeferSeconds"/> 內、值得等它打到的部分（≥0，≤ <see cref="PendingDamage"/>）。</summary>
+        public double DeferrableDamage;
         public bool InCombat;
         public int Engaged;
         public double ObservedDtps;
@@ -72,6 +87,10 @@ public static class DeepDungeonPotionAdvisor
         public bool WantHeal;
         public bool Regen;
         public bool Heal;
+        /// <summary>照扣完的 HP 會想喝治療劑，但這一下打不死，所以先等它打到。</summary>
+        public bool HealDeferred;
+        /// <summary>治療劑判斷用的 HP（等待中＝還沒扣掉那一下的 HP）。</summary>
+        public double HealHP;
         public double Dtps;
         public double Projected10;
         public double Projected4;
@@ -86,18 +105,25 @@ public static class DeepDungeonPotionAdvisor
         var regen = s.InCombat ? RegenPerSecInCombat : RegenPerSecOutOfCombat;
         var hotLeft = s.HotTicksLeft * HotTickFraction;
         var p10 = Project(s.HP, regen, d, hotLeft, RegenHorizon);
-        var p4 = Project(s.HP, regen, d, hotLeft, HealHorizon);
 
-        bool wantRegen, wantHeal;
+        // 治療劑是瞬回：先喝再挨打＝補到滿血溢出。這一下打不死就用還沒扣掉它的 HP 判，等它打到再喝；打得死就照扣完的 HP、現在喝。
+        // 秘藥刻意照扣完的 HP 判：回復分 30 秒跳，先喝只可能浪費第一跳，其餘都補在傷害之後。
+        var survives = s.CurrentHP - s.PendingDamage > 0;
+        var healHP = survives && s.DeferrableDamage > 0 ? Math.Min(s.HP + s.DeferrableDamage, 1.0) : s.HP;
+        var p4 = Project(healHP, regen, d, hotLeft, HealHorizon);
+
+        bool wantRegen, wantHeal, wantHealUndeferred;
         if (s.InCombat)
         {
             wantRegen = s.RegenConsent && !s.HotActive && ((s.HP < s.RegenCombatHP && p10 < s.RegenCombatHP) || p10 < s.RegenProjectedHP);
-            wantHeal = s.HP < s.EmergencyHP || p4 < HealProjectedHP;
+            wantHeal = healHP < s.EmergencyHP || p4 < HealProjectedHP;
+            wantHealUndeferred = s.HP < s.EmergencyHP || Project(s.HP, regen, d, hotLeft, HealHorizon) < HealProjectedHP;
         }
         else
         {
             wantRegen = s.RegenConsent && !s.HotActive && s.RegenWhenGateBlocks && s.HPGateBlocking && s.HP < OutOfCombatRegenHP;
-            wantHeal = s.EmergencyOutOfCombat && s.HP < s.EmergencyHP;
+            wantHeal = s.EmergencyOutOfCombat && healHP < s.EmergencyHP;
+            wantHealUndeferred = s.EmergencyOutOfCombat && s.HP < s.EmergencyHP;
         }
 
         return new()
@@ -106,6 +132,8 @@ public static class DeepDungeonPotionAdvisor
             WantHeal = wantHeal,
             Regen = s.Usable && wantRegen && s.RegenReady && s.RegenInStock,
             Heal = s.Usable && wantHeal && s.HealReady && s.HealInStock,
+            HealDeferred = wantHealUndeferred && !wantHeal,
+            HealHP = healHP,
             Dtps = d,
             Projected10 = p10,
             Projected4 = p4,

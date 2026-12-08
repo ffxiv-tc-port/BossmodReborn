@@ -149,8 +149,33 @@ public abstract partial class AutoClear
 
     #endregion
 
-    private bool _regenPushing, _healPushing, _oocHealSkipLogged;
+    private bool _regenPushing, _healPushing, _oocHealSkipLogged, _healDeferredLogged;
     private DateTime _potionBlockedLogAfter;
+
+    /// <summary>藥水冷卻開始後這幾秒內不寫「還在冷卻中」：剛喝下去的那瓶還沒補到 HP，判斷模組照舊想喝是預期的。</summary>
+    private const float PotionJustUsedSeconds = 5f;
+
+    /// <summary>
+    /// 待生效傷害：全部，以及收到效果還沒超過 <see cref="DeepDungeonPotionAdvisor.MaxDeferSeconds"/> 秒的部分（單位 HP）。
+    /// </summary>
+    private (long Total, long Deferrable) PendingDamage(Actor player)
+    {
+        long total = 0, deferrable = 0;
+        foreach (ref var p in CollectionsMarshal.AsSpan(player.PendingHPDifferences))
+        {
+            if (p.Value >= 0)
+                continue;
+            total -= p.Value;
+            var age = ActorState.PendingEffectLifetime - (p.Effect.Expiration - World.CurrentTime).TotalSeconds;
+            if (DeepDungeonPotionAdvisor.IsDeferrable(age))
+                deferrable -= p.Value;
+        }
+        return (total, deferrable);
+    }
+
+    // 藥水的定義沒設最大次數（＝0），ReadyIn 在冷卻中恆回無限大，只能拿來判「好了沒」；剩幾秒要直接讀冷卻群組。
+    private Cooldown PotionCooldown(ActionDefinition? def)
+        => def is { MainCooldownGroup: >= 0 } ? World.Client.Cooldowns[def.MainCooldownGroup] : default;
 
     /// <summary>
     /// 每幀的喝藥入口。判斷模組關著時完全走舊的保命藥水（xan 那邊的秘藥路徑也照舊）。
@@ -173,7 +198,7 @@ public abstract partial class AutoClear
         var maxHP = player.HPMP.MaxHP;
         if (maxHP == 0 || player.IsDead)
         {
-            _regenPushing = _healPushing = false;
+            _regenPushing = _healPushing = _healDeferredLogged = false;
             return;
         }
 
@@ -197,9 +222,13 @@ public abstract partial class AutoClear
         var regenCombatHP = boss ? Math.Max(Config.RegenPotionCombatHP, Config.BossRegenPotionCombatHP) : Config.RegenPotionCombatHP;
         var regenProjectedHP = boss ? Math.Max(Config.RegenPotionProjectedHP, Config.BossRegenPotionProjectedHP) : Config.RegenPotionProjectedHP;
         var emergencyHP = boss ? Math.Max(Config.EmergencyPotionHP, Config.BossEmergencyPotionHP) : Config.EmergencyPotionHP;
+        var (pendingDamage, deferrableDamage) = PendingDamage(player);
         var s = new DeepDungeonPotionAdvisor.Snapshot
         {
             HP = player.PendingHPRatio,
+            CurrentHP = (double)player.HPMP.CurHP / maxHP,
+            PendingDamage = (double)pendingDamage / maxHP,
+            DeferrableDamage = (double)deferrableDamage / maxHP,
             InCombat = player.InCombat,
             Engaged = engaged,
             ObservedDtps = ObservedDtps(),
@@ -223,6 +252,7 @@ public abstract partial class AutoClear
         // 第一輪先假設有貨、冷卻好了：不想喝就不必碰背包
         var d = DeepDungeonPotionAdvisor.Decide(s);
         LogOutOfCombatHealSkip(player, s);
+        LogHealDeferred(s, d);
         if (!d.WantRegen && !d.WantHeal)
         {
             _regenPushing = _healPushing = false;
@@ -299,10 +329,14 @@ public abstract partial class AutoClear
 
         string? why = null;
         if (d.WantHeal && !d.Heal)
+        {
+            var cd = best >= 0 ? PotionCooldown(defs[HealPotionCandidates[best]]) : default;
             why = blocked != null ? $"想喝治療劑但{blocked}"
                 : !s.HealInStock ? "想喝治療劑但背包裡沒有任何治療劑"
-                : $"想喝治療劑但還在冷卻中，剩 {healReadyIn:f0} 秒";
-        else if (d.WantRegen && !d.Regen && s.RegenReady)
+                : cd.Total > 0 && cd.Elapsed < PotionJustUsedSeconds ? null
+                : $"想喝治療劑但還在冷卻中，剩 {(cd.Total > 0 ? cd.Remaining.ToString("f0") : "?")} 秒";
+        }
+        if (why == null && d.WantRegen && !d.Regen && s.RegenReady)
             why = blocked != null ? $"想喝{regenAid.Name()}但{blocked}"
                 : regenCount <= 0 ? $"想喝{regenAid.Name()}但背包裡沒有"
                 : $"想喝{regenAid.Name()}但只剩 {regenCount} 瓶（保留 {Config.RegenPotionReserve} 瓶給手動）";
@@ -327,6 +361,14 @@ public abstract partial class AutoClear
         Service.Logger.Information($"[DD] 脫戰 HP {player.HPRatio * 100f:f0}%：不喝治療劑（留給戰鬥；脫戰每 3 秒回 10%）");
     }
 
+    private void LogHealDeferred(in DeepDungeonPotionAdvisor.Snapshot s, in DeepDungeonPotionAdvisor.Decision d)
+    {
+        var deferred = d.HealDeferred && s.Usable;
+        if (deferred && !_healDeferredLogged)
+            Service.Logger.Information($"[DD] 喝藥：等這一下打到再喝治療劑｜待生效傷害 {s.DeferrableDamage * 100:f0}%，目前 HP {s.CurrentHP * 100:f0}%（扣完 {s.HP * 100:f0}%，打不死）");
+        _healDeferredLogged = deferred;
+    }
+
     private void LogHealPush(Actor player, in DeepDungeonPotionAdvisor.Snapshot s, in DeepDungeonPotionAdvisor.Decision d, ActionID aid, float amount, int second, uint maxHP)
     {
         var cmp = "";
@@ -335,9 +377,11 @@ public abstract partial class AutoClear
             var other = HealAmount(HealPotionParams()[second], maxHP);
             cmp = $"，{HealPotionCandidates[second].Name()} 只回 {other:N0}＝{other * 100f / maxHP:f0}%";
         }
-        var reason = s.HP < s.EmergencyHP
-            ? $"HP {s.HP * 100:f0}% < {s.EmergencyHP * 100:f0}%"
-            : $"HP {s.HP * 100:f0}%，預估 4 秒後 {d.Projected4 * 100:f0}% < {DeepDungeonPotionAdvisor.HealProjectedHP * 100:f0}%";
+        var reason = d.HealHP < s.EmergencyHP
+            ? $"HP {d.HealHP * 100:f0}% < {s.EmergencyHP * 100:f0}%"
+            : $"HP {d.HealHP * 100:f0}%，預估 4 秒後 {d.Projected4 * 100:f0}% < {DeepDungeonPotionAdvisor.HealProjectedHP * 100:f0}%";
+        if (s.PendingDamage > 0)
+            reason += $"（目前 HP {s.CurrentHP * 100:f0}%，待生效傷害 {s.PendingDamage * 100:f0}%{(s.CurrentHP - s.PendingDamage > 0 ? "" : "，這一下會打死")}）";
         Service.Logger.Information($"[DD] 喝藥：{aid.Name()}（回 {amount:N0}＝{amount * 100f / maxHP:f0}%{cmp}）｜{(s.InCombat ? "交戰中" : "脫戰")} {reason}");
     }
 
