@@ -43,7 +43,8 @@ public sealed class AutoDDConfig : ConfigNode
                 ? Loc.T("DD_PrereqAIOn", "2. BMR's AI is running.")
                 : Loc.T("DD_PrereqAIOff", "2. BMR's AI is off - options that move your character will not do anything until you turn it on."));
 
-        ImGui.TextColored(PrereqNoteColor, Loc.T("DD_PrereqNote", "Automatic mob targeting works without the AI. Trap avoidance, walking to coffers and walking to the Cairn of Passage all need it."));
+        ImGui.SameLine();
+        UIMisc.HelpMarker(Loc.T("DD_PrereqNote", "Automatic mob targeting works without the AI. Trap avoidance, walking to coffers and walking to the Cairn of Passage all need it."));
 
         // 🔑 第三個閘門，而且是最容易讓人以為「設定壞了」的那一個：五個設定其實是被
         //    autorotation 模組讀走的，模組沒進 preset 就完全不會執行，而設定頁上看不出來。
@@ -354,6 +355,8 @@ public sealed class AutoDDConfig : ConfigNode
                 }
             }
         }
+        ImGui.SameLine();
+        UIMisc.HelpMarker(Loc.T("DD_PresetHint", "Switching happens in memory only - your saved AI preset setting is never rewritten, so a crash cannot leave you stuck on the deep dungeon preset."));
 
         // 設定裡有名字、但清單裡找不到（改名或刪除）—— 要看得見，不然表現只是「沒有切換」
         if (!string.IsNullOrEmpty(current) && presets != null && !presets.Any(p => string.Equals(p.Name, current, BossMod.Autorotation.PresetDatabase.NameComparison)))
@@ -361,8 +364,6 @@ public sealed class AutoDDConfig : ConfigNode
                 Loc.T("DD_PresetMissing", "Preset \"{0}\" no longer exists - nothing will be switched. Pick another one."), current));
         else if (presets == null)
             ImGui.TextColored(PrereqNoteColor, Loc.T("DD_PresetListUnavailable", "The preset list is only available once the AI has been initialised; the stored setting is kept as-is."));
-
-        ImGui.TextColored(PrereqNoteColor, Loc.T("DD_PresetHint", "Switching happens in memory only - your saved AI preset setting is never rewritten, so a crash cannot leave you stuck on the deep dungeon preset."));
 
         ImGui.Separator();
         DrawKiteReset(ws);
