@@ -11,11 +11,12 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
+          persist-credentials: false
           submodules: true
 
       - name: Get Environment Variables
         run: |
-          $tag = "${{ github.ref }}" -replace 'refs/tags/', '' -replace '^v', ''
+          $tag = $env:GITHUB_REF -replace 'refs/tags/', '' -replace '^v', ''
 
           "tag=$tag" | Out-File -Append -FilePath $Env:GITHUB_ENV
           
@@ -40,7 +41,7 @@ jobs:
         run: dotnet restore BossMod\BossModReborn.csproj
 
       - name: Build Plugin
-        run: dotnet build --no-restore -c Release BossMod\BossModReborn.csproj -p:Version=${{ env.tag }} -p:AssemblyVersion=${{ env.tag }} -p:FileVersion=${{ env.tag }} -p:InformationalVersion=${{ env.tag }} --output .\build -p:DalamudLibPath="$env:RUNNER_TEMP\dalamud-pinned\"
+        run: dotnet build --no-restore -c Release BossMod\BossModReborn.csproj -p:Version=$env:tag -p:AssemblyVersion=$env:tag -p:FileVersion=$env:tag -p:InformationalVersion=$env:tag --output .\build -p:DalamudLibPath="$env:RUNNER_TEMP\dalamud-pinned\"
 
       - name: 移除發佈檔裡的重複安裝包與其他平台原生檔
         shell: pwsh
