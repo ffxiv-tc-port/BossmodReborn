@@ -9473,6 +9473,12 @@
   "Boss floors: Steel": {
     "message": "首領層：強化防禦"
   },
+  "Boss floors: only on the boss floors of the last this-many floors (0 = every boss floor)": {
+    "message": "首領層魔陶器：只在最後幾層的首領層用（0＝每個首領層）"
+  },
+  "Counted back from the last floor of the deep dungeon you are in (200 for the Palace of the Dead, 100 for Heaven-on-High and Eureka Orthos, 99 for Pilgrim's Traverse); the deep progression end floor setting is not used here. The boss-floor pomanders above (Raising, Strength, Steel) are only used on boss floors past that point, including the retry after Raising brings you back.\n\nWith 50:\n- Palace of the Dead: floors 151-200 (bosses on 160-200)\n- Heaven-on-High and Eureka Orthos: floors 51-100 (bosses on 60-100)\n- Pilgrim's Traverse: floors 50-99 (bosses on 50-90 and 99)\n\nLower boss floors are left to you. \"Use a Pomander of Raising as soon as you have one and it is not active\" is a separate setting and is not affected.\n\nThe boss fight summary line in the log says when a floor was below this.": {
+    "message": "從所在深層迷宮的最後一層往回數（死者宮殿 200、天之御柱與正統優雷卡 100、朝聖者之路 99），不看深層推進的終點樓層設定。上面的首領層魔陶器（復生、強化自身、強化防禦）只在這個範圍內的首領層使用，被復生救起後重打也一樣。\n\n設 50 時：\n- 死者宮殿：151～200 層（首領層 160～200）\n- 天之御柱與正統優雷卡：51～100 層（首領層 60～100）\n- 朝聖者之路：50～99 層（首領層 50～90 與 99）\n\n更低的首領層交給你自己決定。「有復生就先用（身上沒有生效中的復生時）」是另一個設定，不受這裡影響。\n\n本層低於這個範圍時，紀錄裡的首領戰摘要會寫明。"
+  },
   "Boss floors: during the fight, only while the boss has at least this much HP (%)": {
     "message": "首領層：戰鬥中只在首領 HP 不低於此值時使用（%）"
   },

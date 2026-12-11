@@ -74,6 +74,9 @@ public abstract partial class AutoClear
 
     private static float SecondsSince(DateTime at, DateTime now) => at == default ? float.MaxValue : (float)(now - at).TotalSeconds;
 
+    private bool BossFloorPomanderFloorOk(DeepDungeonState.DungeonType dungeon, int floor)
+        => BossFloorPomanderRules.FloorQualifies(floor, DungeonLastFloor(dungeon), Config.BossFloorPomanderLastFloors);
+
     /// <param name="alreadyPushed">同一幀已經有別條送出魔陶器（金寶箱騰位置、依時機、戰況）。</param>
     private void UpdateBossFloorPomanders(Actor player, AIHints hints, bool alreadyPushed)
     {
@@ -97,6 +100,8 @@ public abstract partial class AutoClear
         }
 
         if (!Config.BossFloorPomanders || !Config.AllowPomander || !Palace.IsBossFloor || Palace.Floor == 0 || BetweenFloors || alreadyPushed || _chestPomanderPending)
+            return;
+        if (!BossFloorPomanderFloorOk(Palace.DungeonId, Palace.Floor))
             return;
         if (player.IsDead || InParty())
             return;
@@ -272,6 +277,11 @@ public abstract partial class AutoClear
             var (id, at) = _fightPoms[i];
             var t = (at - _fightStart).TotalSeconds;
             sb.Append(i > 0 ? "、" : "").Append($"{PomanderLogName(id)}（{(t < 0 ? $"開打前 {-t:f0}" : $"{t:f0}")} 秒）");
+        }
+        if (Config.BossFloorPomanders && !BossFloorPomanderFloorOk(_fightFloor.Item1, _fightFloor.Item2))
+        {
+            var first = BossFloorPomanderRules.FirstQualifyingFloor(DungeonLastFloor(_fightFloor.Item1), Config.BossFloorPomanderLastFloors);
+            sb.Append($"（本層低於門檻，首領層魔陶器未使用：設定為最後 {Config.BossFloorPomanderLastFloors} 層＝{first} 層起）");
         }
         sb.Append($"｜固定比例大招 {_fightHitCount} 次");
         for (var i = 0; i < _fightHitCount; ++i)

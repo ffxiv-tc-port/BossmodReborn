@@ -40,6 +40,14 @@ public static class BossFloorPomanderRules
     /// <summary>狀態確認得到時，送出後這麼久還沒看到效果才再送一次（效果晚約 1 秒才到）。</summary>
     public const float StatusRetrySeconds = 30f;
 
+    /// <summary>只在「最後一層 − <paramref name="lastFloors"/>」之後的首領層用；<paramref name="lastFloors"/> ≤0 或不知道最後一層（≤0）＝每個首領層。</summary>
+    public static bool FloorQualifies(int floor, int dungeonLastFloor, int lastFloors)
+        => lastFloors <= 0 || dungeonLastFloor <= 0 || floor > dungeonLastFloor - lastFloors;
+
+    /// <summary><see cref="FloorQualifies"/> 成立的第一層；每層都成立回 1。</summary>
+    public static int FirstQualifyingFloor(int dungeonLastFloor, int lastFloors)
+        => lastFloors <= 0 || dungeonLastFloor <= 0 ? 1 : Math.Max(1, dungeonLastFloor - lastFloors + 1);
+
     /// <summary>戰鬥外一律可以；戰鬥中要找得到首領、首領 HP 不低於門檻（爆發段不按）、近期沒有大招。</summary>
     public static bool WindowOk(in BossFloorPomanderSituation s)
         => s.BossFloor && (!s.InCombat || s.BossHPRatio >= 0 && s.BossHPRatio * 100f >= s.MinBossHPPercent && s.NextHitIn > QuietBeforeHitSeconds);

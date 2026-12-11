@@ -461,6 +461,11 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertyDisplay("Boss floors: Steel")]
     public bool BossFloorSteel = true;
 
+    [PropertyDisplay("Boss floors: only on the boss floors of the last this-many floors (0 = every boss floor)",
+        tooltip: "Counted back from the last floor of the deep dungeon you are in (200 for the Palace of the Dead, 100 for Heaven-on-High and Eureka Orthos, 99 for Pilgrim's Traverse); the deep progression end floor setting is not used here. The boss-floor pomanders above (Raising, Strength, Steel) are only used on boss floors past that point, including the retry after Raising brings you back.\n\nWith 50:\n- Palace of the Dead: floors 151-200 (bosses on 160-200)\n- Heaven-on-High and Eureka Orthos: floors 51-100 (bosses on 60-100)\n- Pilgrim's Traverse: floors 50-99 (bosses on 50-90 and 99)\n\nLower boss floors are left to you. \"Use a Pomander of Raising as soon as you have one and it is not active\" is a separate setting and is not affected.\n\nThe boss fight summary line in the log says when a floor was below this.")]
+    [PropertySlider(0, 200)]
+    public int BossFloorPomanderLastFloors = 50;
+
     [PropertyDisplay("Boss floors: during the fight, only while the boss has at least this much HP (%)",
         tooltip: "Before the pull the HP is not checked. 20 keeps pomanders out of floor 180's last stretch (Ecliptic Meteor starts at 15%), where every second of attacking counts.")]
     [PropertySlider(0, 100)]
