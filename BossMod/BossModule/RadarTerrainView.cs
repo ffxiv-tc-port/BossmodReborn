@@ -54,33 +54,94 @@ public readonly struct RadarTerrainView
     /// <remarks>UV 一律落在 0～1 內，畫的時候不依賴貼圖取樣器的邊界模式。</remarks>
     public int ClipScreenRect(Vector2 screenMin, Vector2 screenMax, Span<Vector2> screen, Span<Vector2> uv)
     {
-        if (!IsValid || screen.Length < 8 || uv.Length < 8 || !(screenMax.X > screenMin.X) || !(screenMax.Y > screenMin.Y))
+        if (!(screenMax.X > screenMin.X) || !(screenMax.Y > screenMin.Y))
             return 0;
-        Span<Vector2> a = stackalloc Vector2[8];
-        Span<Vector2> b = stackalloc Vector2[8];
-        a[0] = WorldToUV(ScreenToWorld(screenMin));
-        a[1] = WorldToUV(ScreenToWorld(new(screenMax.X, screenMin.Y)));
-        a[2] = WorldToUV(ScreenToWorld(screenMax));
-        a[3] = WorldToUV(ScreenToWorld(new(screenMin.X, screenMax.Y)));
-        var n = 4;
-        n = ClipHalfPlane(a, n, b, 0, 0f, true);
-        n = ClipHalfPlane(b, n, a, 0, 1f, false);
-        n = ClipHalfPlane(a, n, b, 1, 0f, true);
-        n = ClipHalfPlane(b, n, a, 1, 1f, false);
+        Span<Vector2> rect = [screenMin, new(screenMax.X, screenMin.Y), screenMax, new(screenMin.X, screenMax.Y)];
+        return ClipScreenPolygon(rect, screen, uv);
+    }
+
+    /// <summary>
+    /// 螢幕上的凸多邊形（例：雷達外形）與貼圖範圍的交集，頂點依序寫進兩個輸出（長度至少多邊形頂點數＋4），回頂點數（0＝沒有交集）。
+    /// </summary>
+    /// <remarks>UV 一律落在 0～1 內。多邊形頂點超過 <see cref="MaxPolygon"/> 或輸出不夠長時回 0。</remarks>
+    public int ClipScreenPolygon(ReadOnlySpan<Vector2> polygon, Span<Vector2> screen, Span<Vector2> uv)
+        => ClipToUV(polygon, Vector2.Zero, Vector2.One, screen, uv);
+
+    /// <summary>
+    /// 雷達外形落在貼圖範圍外的部分拆成 4 塊互不重疊的凸多邊形（0 左 u&lt;0、1 右 u&gt;1、2 上 0≤u≤1 且 v&lt;0、3 下 0≤u≤1 且 v&gt;1），
+    /// 回第 <paramref name="piece"/> 塊的螢幕頂點數。這 4 塊加上 <see cref="ClipScreenPolygon"/> 那塊剛好鋪滿雷達外形、彼此不重疊。
+    /// </summary>
+    public int ClipOutsideTexture(ReadOnlySpan<Vector2> polygon, int piece, Span<Vector2> screen)
+    {
+        const float inf = float.PositiveInfinity;
+        var (min, max) = piece switch
+        {
+            0 => (new Vector2(-inf, -inf), new Vector2(0f, inf)),
+            1 => (new Vector2(1f, -inf), new Vector2(inf, inf)),
+            2 => (new Vector2(0f, -inf), new Vector2(1f, 0f)),
+            _ => (new Vector2(0f, 1f), new Vector2(1f, inf)),
+        };
+        return ClipToUV(polygon, min, max, screen, default);
+    }
+
+    // 螢幕凸多邊形 ∩ UV 矩形 [min,max]（無限大＝那一側不裁）；uv 為空時只輸出螢幕頂點
+    private int ClipToUV(ReadOnlySpan<Vector2> polygon, Vector2 min, Vector2 max, Span<Vector2> screen, Span<Vector2> uv)
+    {
+        var cap = polygon.Length + 4;
+        if (!IsValid || polygon.Length < 3 || polygon.Length > MaxPolygon || screen.Length < cap || !uv.IsEmpty && uv.Length < cap)
+            return 0;
+        Span<Vector2> a = stackalloc Vector2[cap];
+        Span<Vector2> b = stackalloc Vector2[cap];
+        for (var i = 0; i < polygon.Length; ++i)
+            a[i] = WorldToUV(ScreenToWorld(polygon[i]));
+        var n = polygon.Length;
+        n = ClipHalfPlane(a, n, b, 0, min.X, true);
+        n = ClipHalfPlane(b, n, a, 0, max.X, false);
+        n = ClipHalfPlane(a, n, b, 1, min.Y, true);
+        n = ClipHalfPlane(b, n, a, 1, max.Y, false);
         if (n < 3)
             return 0;
         for (var i = 0; i < n; ++i)
         {
-            var p = Vector2.Clamp(a[i], Vector2.Zero, Vector2.One);
-            uv[i] = p;
+            var p = Vector2.Clamp(a[i], min, max);
+            if (!uv.IsEmpty)
+                uv[i] = p;
             screen[i] = WorldToScreen(UVToWorld(p));
         }
         return n;
     }
 
+    public const int MaxPolygon = 124;
+
+    /// <summary>圓形雷達的邊數：背景的 AddCircleFilled 與地形裁切用同一組頂點。</summary>
+    public const int CircleSegments = 64;
+
+    /// <summary>圓的內接正多邊形，頂點與 ImGui <c>AddCircleFilled(center, radius, col, segments)</c> 相同（第 i 點在 2πi/段數）。</summary>
+    public static void CirclePolygon(Vector2 center, float radius, Span<Vector2> dst)
+    {
+        var n = dst.Length;
+        for (var i = 0; i < n; ++i)
+        {
+            var (sin, cos) = MathF.SinCos(MathF.Tau * i / n);
+            dst[i] = center + radius * new Vector2(cos, sin);
+        }
+    }
+
+    /// <summary>
+    /// 世界座標（相對雷達中心的偏移）在不在雷達外形內：圓＝半徑內；方＝世界軸向的正方形（同 ArenaBoundsSquare，跟著相機旋轉）。
+    /// 雷達外的標記不畫、不夾到邊上。
+    /// </summary>
+    public static bool InsideShape(Vector2 offset, float radius, bool circle)
+        => circle ? offset.LengthSquared() <= radius * radius : MathF.Abs(offset.X) <= radius && MathF.Abs(offset.Y) <= radius;
+
     // Sutherland–Hodgman：保留 axis 座標 ≥ limit（keepAbove）或 ≤ limit 的那一側
     private static int ClipHalfPlane(ReadOnlySpan<Vector2> src, int n, Span<Vector2> dst, int axis, float limit, bool keepAbove)
     {
+        if (float.IsInfinity(limit))
+        {
+            src[..n].CopyTo(dst);
+            return n;
+        }
         var m = 0;
         for (var i = 0; i < n; ++i)
         {
@@ -112,6 +173,40 @@ public readonly struct RadarTerrainView
     /// <param name="scrollX">顯示視窗中心（障礙圖格座標），只在捲動模式用。</param>
     public static Vector2 DisplayCenter(Vector2 pathfindCenter, Vector2 centerOffset, bool scroll, int scrollX, int scrollY, int viewX, int viewY, float resolution)
         => pathfindCenter + centerOffset + (scroll ? new Vector2(scrollX - viewX, scrollY - viewY) * resolution : default);
+}
+
+/// <summary>
+/// 通用雷達三類像素各自的不透明度（0～100%）：背景＝擋住與圖外、地面＝可走灰、牆線。
+/// </summary>
+/// <remarks>
+/// 每一類都直接疊在遊戲畫面上：地面與牆線底下不墊背景，背景只出現在擋住像素與貼圖範圍外。
+/// 只改通用雷達自己那份像素；<c>TerrainTexels.Fill</c> 的輸出與深層迷宮雷達的貼圖不受影響。
+/// </remarks>
+public readonly record struct RadarOpacity(int Background, int Floor, int Wall)
+{
+    public static uint Alpha(int percent) => (uint)MathF.Round(Math.Clamp(percent, 0, 100) * 2.55f);
+
+    /// <summary>貼圖範圍外那部分背景的顏色（ABGR）。</summary>
+    public uint BackgroundColor => Alpha(Background) << 24 | Global.DeepDungeon.TerrainTexels.Blocked & 0x00FFFFFFu;
+
+    /// <summary><c>TerrainTexels.Fill</c> 的三色各自換上設定的 alpha，RGB 不變；其他像素不動。</summary>
+    public void Apply(Span<uint> texels)
+    {
+        const uint rgb = 0x00FFFFFFu;
+        var blocked = Alpha(Background) << 24 | Global.DeepDungeon.TerrainTexels.Blocked & rgb;
+        var floor = Alpha(Floor) << 24 | Global.DeepDungeon.TerrainTexels.Walkable & rgb;
+        var wall = Alpha(Wall) << 24 | Global.DeepDungeon.TerrainTexels.Wall & rgb;
+        for (var i = 0; i < texels.Length; ++i)
+        {
+            var t = texels[i];
+            if (t == Global.DeepDungeon.TerrainTexels.Blocked)
+                texels[i] = blocked;
+            else if (t == Global.DeepDungeon.TerrainTexels.Walkable)
+                texels[i] = floor;
+            else if (t == Global.DeepDungeon.TerrainTexels.Wall)
+                texels[i] = wall;
+        }
+    }
 }
 
 /// <summary>

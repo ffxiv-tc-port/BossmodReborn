@@ -9215,8 +9215,32 @@
   "Dungeon radar without a module: draw dark-gray terrain (same as the deep dungeon radar)": {
     "message": "迷宮挑戰通用雷達：用黑灰地形（同深層迷宮雷達）"
   },
-  "In dungeons, the radar between bosses draws the terrain under everything else the way the deep dungeon radar does: grey = floor you can walk on, light lines = walls, dark = blocked or outside the map. The area AI pathfinds in is still outlined on top. Dungeons without a built-in obstacle map use the vnavmesh navmesh around you instead (needs vnavmesh; until it is ready the radar shows the outline only).\nTurn off to go back to the outline only. Display only: how AI moves is not changed": {
-    "message": "迷宮挑戰中，首領之間的雷達底下改畫成和深層迷宮雷達一樣的地形：灰色＝可以走的地面、淺色線＝牆、深色＝擋住或圖外；AI 尋路範圍的外框照樣畫在上面。沒有內建障礙物圖的副本改用 vnavmesh 導航網格畫你附近的地形（需要 vnavmesh；建好之前只畫外框）。\n關掉就回到只畫外框的舊畫法。只影響顯示，不會改變 AI 怎麼移動。"
+  "In dungeons, the radar between bosses draws the terrain the way the deep dungeon radar does: grey = floor you can walk on, light lines = walls, dark = blocked or outside the map. There are no border lines: enemies and party members outside the radar are not drawn, and the radar edge turns red while you stand in a guessed danger zone or face a gaze. Dungeons without a built-in obstacle map use the vnavmesh navmesh around you instead (needs vnavmesh).\nTurn off to go back to the old look (outline of the area AI pathfinds in). Display only: how AI moves is not changed": {
+    "message": "迷宮挑戰中，首領之間的雷達改畫成和深層迷宮雷達一樣的地形：灰色＝可以走的地面、淺色線＝牆、深色＝擋住或圖外。沒有邊線：雷達外的敵人與隊友不畫，站在猜出來的危險區或面向凝視時雷達外緣變紅。沒有內建障礙物圖的副本改用 vnavmesh 導航網格畫你附近的地形（需要 vnavmesh）。\n關掉就回到舊畫法（畫 AI 尋路範圍外框）。只影響顯示，不會改變 AI 怎麼移動。"
+  },
+  "Dungeon radar: round": {
+    "message": "圓形雷達"
+  },
+  "Clips the whole radar to a circle: background, terrain, danger zones, markers and cardinal letters.\nOff: the same radar as a square, still without border lines": {
+    "message": "把整個雷達裁成圓形：背景、地形、危險區、標記與方位文字。\n關掉則是同樣沒有邊線的方形。"
+  },
+  "Dungeon radar: background opacity (%)": {
+    "message": "雷達背景不透明度（%）"
+  },
+  "Opacity of the outermost background: the blocked and off-map parts of the radar.\n100 = solid (as before), 0 = the game shows through there": {
+    "message": "最外層背景的不透明度：雷達裡擋住與圖外的部分。\n100＝實心（原本的樣子），0＝那些地方直接看到遊戲畫面。"
+  },
+  "Dungeon radar: floor opacity (%)": {
+    "message": "雷達地面不透明度（%）"
+  },
+  "Opacity of the grey floor you can walk on. The floor is drawn straight over the game, with no background underneath.\n100 = solid (as before)": {
+    "message": "可以走的灰色地面的不透明度。地面直接疊在遊戲畫面上，底下不墊背景。\n100＝實心（原本的樣子）。"
+  },
+  "Dungeon radar: wall line opacity (%)": {
+    "message": "雷達牆線不透明度（%）"
+  },
+  "Opacity of the light wall lines. The wall lines are drawn straight over the game, with no background underneath.\n100 = solid (as before)": {
+    "message": "淺色牆線的不透明度。牆線直接疊在遊戲畫面上，底下不墊背景。\n100＝實心（原本的樣子）。"
   },
   "Show radar in dungeons when no boss module is loaded": {
     "message": "迷宮挑戰沒有載入首領模組時也顯示雷達"

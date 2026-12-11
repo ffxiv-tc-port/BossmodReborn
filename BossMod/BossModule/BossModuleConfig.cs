@@ -25,8 +25,27 @@ public sealed class BossModuleConfig : ConfigNode
     [PropertyDisplay("Show radar in dungeons when no boss module is loaded", tooltip: "In dungeons, between bosses (and at bosses that have no dedicated module) the radar still opens and shows the area AI pathfinds in, the walls from the obstacle map when this dungeon has one, enemies, and the danger zones guessed from enemy casts.\nDisplay only: how AI moves is not changed")]
     public bool ShowRadarInDungeonsWithoutModule = true;
 
-    [PropertyDisplay("Dungeon radar without a module: draw dark-gray terrain (same as the deep dungeon radar)", tooltip: "In dungeons, the radar between bosses draws the terrain under everything else the way the deep dungeon radar does: grey = floor you can walk on, light lines = walls, dark = blocked or outside the map. The area AI pathfinds in is still outlined on top. Dungeons without a built-in obstacle map use the vnavmesh navmesh around you instead (needs vnavmesh; until it is ready the radar shows the outline only).\nTurn off to go back to the outline only. Display only: how AI moves is not changed")]
+    [PropertyDisplay("Dungeon radar without a module: draw dark-gray terrain (same as the deep dungeon radar)", tooltip: "In dungeons, the radar between bosses draws the terrain the way the deep dungeon radar does: grey = floor you can walk on, light lines = walls, dark = blocked or outside the map. There are no border lines: enemies and party members outside the radar are not drawn, and the radar edge turns red while you stand in a guessed danger zone or face a gaze. Dungeons without a built-in obstacle map use the vnavmesh navmesh around you instead (needs vnavmesh).\nTurn off to go back to the old look (outline of the area AI pathfinds in). Display only: how AI moves is not changed")]
     public bool GenericDungeonRadarTerrain = true;
+
+    [PropertyDisplay("Dungeon radar: round", tooltip: "Clips the whole radar to a circle: background, terrain, danger zones, markers and cardinal letters.\nOff: the same radar as a square, still without border lines")]
+    [PropertyDependsOn(nameof(GenericDungeonRadarTerrain))]
+    public bool GenericDungeonRadarCircle = true;
+
+    [PropertyDisplay("Dungeon radar: background opacity (%)", tooltip: "Opacity of the outermost background: the blocked and off-map parts of the radar.\n100 = solid (as before), 0 = the game shows through there")]
+    [PropertyDependsOn(nameof(GenericDungeonRadarTerrain))]
+    [PropertySlider(0, 100)]
+    public int GenericDungeonRadarBackgroundOpacity = 100;
+
+    [PropertyDisplay("Dungeon radar: floor opacity (%)", tooltip: "Opacity of the grey floor you can walk on. The floor is drawn straight over the game, with no background underneath.\n100 = solid (as before)")]
+    [PropertyDependsOn(nameof(GenericDungeonRadarTerrain))]
+    [PropertySlider(0, 100)]
+    public int GenericDungeonRadarFloorOpacity = 100;
+
+    [PropertyDisplay("Dungeon radar: wall line opacity (%)", tooltip: "Opacity of the light wall lines. The wall lines are drawn straight over the game, with no background underneath.\n100 = solid (as before)")]
+    [PropertyDependsOn(nameof(GenericDungeonRadarTerrain))]
+    [PropertySlider(0, 100)]
+    public int GenericDungeonRadarWallOpacity = 100;
 
     [PropertyDisplay("Clear stuck guessed danger zones", tooltip: "Danger zones guessed from enemy casts (no boss module, or a cast the boss module does not handle) are removed when the cast should already be over but never ended: the cast bar has been full for more than 3 seconds, the caster has been dead for more than 3 seconds, or the caster is gone.\nAffects both the radar and AI dodging/pathfinding. Turn off to keep such zones until the game ends the cast")]
     public bool GenericZoneTimeout = true;

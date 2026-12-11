@@ -281,7 +281,7 @@ public sealed class ConfigUI : IDisposable
     }
 
     // 一個設定欄位畫起來要用的反射結果；型別的欄位與屬性在執行期不變，所以每個型別只反射一次。
-    private sealed record class FieldDisplay(FieldInfo Field, PropertyDisplayAttribute Props, PropertyComboAttribute? Combo, PropertySliderAttribute? Slider, GroupDetailsAttribute? Group);
+    private sealed record class FieldDisplay(FieldInfo Field, PropertyDisplayAttribute Props, PropertyComboAttribute? Combo, PropertySliderAttribute? Slider, GroupDetailsAttribute? Group, FieldInfo? DependsOn);
 
     // 契約：只在繪製執行緒上讀寫。順序＝GetFields() 的順序、只留有 PropertyDisplay 的欄位。
     private static readonly Dictionary<Type, FieldDisplay[]> _fieldDisplays = [];
@@ -295,7 +295,10 @@ public sealed class ConfigUI : IDisposable
             {
                 var props = field.GetCustomAttribute<PropertyDisplayAttribute>();
                 if (props != null)
-                    list.Add(new(field, props, field.GetCustomAttribute<PropertyComboAttribute>(), field.GetCustomAttribute<PropertySliderAttribute>(), field.GetCustomAttribute<GroupDetailsAttribute>()));
+                {
+                    var dep = field.GetCustomAttribute<PropertyDependsOnAttribute>() is { } d ? type.GetField(d.Field) : null;
+                    list.Add(new(field, props, field.GetCustomAttribute<PropertyComboAttribute>(), field.GetCustomAttribute<PropertySliderAttribute>(), field.GetCustomAttribute<GroupDetailsAttribute>(), dep));
+                }
             }
             _fieldDisplays[type] = res = [.. list];
         }
@@ -315,7 +318,18 @@ public sealed class ConfigUI : IDisposable
                 continue;
 
             var value = fd.Field.GetValue(node);
-            if (DrawProperty(Loc.T(props.Label, props.Label), Loc.T(props.Tooltip, props.Tooltip), node, fd, value, root, tree, ws))
+            bool changed;
+            if (fd.DependsOn != null)
+            {
+                using var indent = ImRaii.PushIndent();
+                using var disabled = ImRaii.Disabled(fd.DependsOn.GetValue(node) is not true);
+                changed = DrawProperty(Loc.T(props.Label, props.Label), Loc.T(props.Tooltip, props.Tooltip), node, fd, value, root, tree, ws);
+            }
+            else
+            {
+                changed = DrawProperty(Loc.T(props.Label, props.Label), Loc.T(props.Tooltip, props.Tooltip), node, fd, value, root, tree, ws);
+            }
+            if (changed)
             {
                 node.Modified.Fire();
             }

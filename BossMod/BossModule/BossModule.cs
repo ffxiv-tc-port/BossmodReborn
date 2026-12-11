@@ -462,30 +462,32 @@ public abstract class BossModule : IDisposable
     }
 
     // 跟著目前目標畫：半徑＝目標判定圈＋自己判定圈＋3（近戰技能打得到的最遠處），只給坦克、近戰、赤魔。
-    internal static void DrawMeleeRangeOnTarget(MiniArena arena, WorldState ws, Actor pc)
+    // onlyInBounds：目標在場地外就不畫（通用雷達的圓形外形）
+    internal static void DrawMeleeRangeOnTarget(MiniArena arena, WorldState ws, Actor pc, bool onlyInBounds = false)
     {
         if (pc is not { Role: Role.Melee or Role.Tank } and not { Class: Class.RDM })
             return;
-        if (ws.Actors.Find(pc.TargetID) is { IsAlly: false } target)
+        if (ws.Actors.Find(pc.TargetID) is { IsAlly: false } target && (!onlyInBounds || arena.InBounds(target.Position)))
             arena.AddCircle(target.Position, target.HitboxRadius + pc.HitboxRadius + 3f, Colors.MeleeRangeIndicator);
     }
 
     // 靜態：沒有模組時的通用雷達（GenericTrialRadar）也用同一套畫法
-    internal static void DrawWaymarks(MiniArena arena, WorldState ws)
+    // onlyInBounds：場地外的標記不畫（通用雷達的圓形外形）
+    internal static void DrawWaymarks(MiniArena arena, WorldState ws, bool onlyInBounds = false)
     {
-        DrawWaymark(arena, ws.Waymarks[Waymark.A], "A", Colors.WaymarkA);
-        DrawWaymark(arena, ws.Waymarks[Waymark.B], "B", Colors.WaymarkB);
-        DrawWaymark(arena, ws.Waymarks[Waymark.C], "C", Colors.WaymarkC);
-        DrawWaymark(arena, ws.Waymarks[Waymark.D], "D", Colors.WaymarkD);
-        DrawWaymark(arena, ws.Waymarks[Waymark.N1], "1", Colors.Waymark1);
-        DrawWaymark(arena, ws.Waymarks[Waymark.N2], "2", Colors.Waymark2);
-        DrawWaymark(arena, ws.Waymarks[Waymark.N3], "3", Colors.Waymark3);
-        DrawWaymark(arena, ws.Waymarks[Waymark.N4], "4", Colors.Waymark4);
+        DrawWaymark(arena, ws.Waymarks[Waymark.A], "A", Colors.WaymarkA, onlyInBounds);
+        DrawWaymark(arena, ws.Waymarks[Waymark.B], "B", Colors.WaymarkB, onlyInBounds);
+        DrawWaymark(arena, ws.Waymarks[Waymark.C], "C", Colors.WaymarkC, onlyInBounds);
+        DrawWaymark(arena, ws.Waymarks[Waymark.D], "D", Colors.WaymarkD, onlyInBounds);
+        DrawWaymark(arena, ws.Waymarks[Waymark.N1], "1", Colors.Waymark1, onlyInBounds);
+        DrawWaymark(arena, ws.Waymarks[Waymark.N2], "2", Colors.Waymark2, onlyInBounds);
+        DrawWaymark(arena, ws.Waymarks[Waymark.N3], "3", Colors.Waymark3, onlyInBounds);
+        DrawWaymark(arena, ws.Waymarks[Waymark.N4], "4", Colors.Waymark4, onlyInBounds);
     }
 
-    private static void DrawWaymark(MiniArena arena, Vector3? pos, string text, uint color)
+    private static void DrawWaymark(MiniArena arena, Vector3? pos, string text, uint color, bool onlyInBounds = false)
     {
-        if (pos != null)
+        if (pos != null && (!onlyInBounds || arena.InBounds(new(pos.Value.XZ()))))
         {
             if (WindowConfig.ShowOutlinesAndShadows)
                 arena.TextWorld(new(pos.Value.XZ()), text, Colors.Shadows, WindowConfig.WaymarkFontSize + 3f);

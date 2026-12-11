@@ -10,6 +10,7 @@ namespace BossMod;
 // 契約：只讀 AIHints／AIHintsBuilder，不寫回，也不改它們持有的邊界實例（顯示用的邊界自己建）。
 // 只在主執行緒、AIHintsBuilder.Update 之後呼叫；Draw 只在 ShouldShow 為 true 的那一幀呼叫。
 // 迷宮挑戰底下另畫黑灰地形貼圖（同深層迷宮雷達的 TerrainTexels；副本沒有內建障礙物圖時改用 DungeonNavTerrain），只是顯示、不影響上面任何內容的判定。
+// 黑灰地形模式：場地＝雷達外形（圓或方，半徑固定），不畫外框線，雷達外的角色不畫也不夾到邊上；設定關掉＝完全照舊。
 public sealed class GenericTrialRadar : IDisposable
 {
     private const uint ContentTypeTrial = 4; // ContentFinderCondition.ContentType：討伐殲滅戰
@@ -69,6 +70,15 @@ public sealed class GenericTrialRadar : IDisposable
     private Vector2 _terrainSize;
     private readonly DungeonNavTerrain _nav = new(); // 這個副本沒有內建障礙物圖時改用 vnavmesh 導航網格
     private bool _zoneHasObstacleMap;
+    private bool _terrainMode; // 迷宮挑戰＋黑灰地形設定開著（與 _circle 一起屬於「顯示邊界的來源快照」）
+    private bool _circle;
+    private RadarTerrainView _view; // 這一幀的換算（DrawTerrain 算、DrawContents 沿用）
+    // 不透明度：滑桿拖動中不重建貼圖，值停住 OpacitySettleMs 後才照新值重建；畫的時候一律用貼圖建立時那組（背景與擋住像素才一致）
+    private const long OpacitySettleMs = 300;
+    private RadarOpacity _opacityWanted = new(100, 100, 100);
+    private long _opacityChangedAt;
+    private RadarOpacity _terrainOpacity;
+    private RadarOpacity _drawOpacity;
 
     public GenericTrialRadar(WorldState ws, AIHints hints, AIHintsBuilder builder)
     {
@@ -164,7 +174,7 @@ public sealed class GenericTrialRadar : IDisposable
             Fault(ex);
             return;
         }
-        _arena.Begin(cameraAzimuth);
+        _arena.Begin(cameraAzimuth, !_terrainMode);
         try
         {
             DrawTerrain(cameraAzimuth);
@@ -209,8 +219,13 @@ public sealed class GenericTrialRadar : IDisposable
         var halfHeight = rect?.HalfHeight ?? src.Radius;
         var rotation = rect?.Rotation ?? default;
         var moved = scroll && (!_scroll || Math.Abs(viewX - _scrollX) > _scrollStep || Math.Abs(viewY - _scrollY) > _scrollStep);
-        if (moved || scroll != _scroll || !ReferenceEquals(bitmap, _srcBitmap) || halfWidth != _srcHalfWidth || halfHeight != _srcHalfHeight || rotation != _srcRotation)
+        var terrainMode = _dungeon && _config.GenericDungeonRadarTerrain;
+        var circle = terrainMode && _config.GenericDungeonRadarCircle;
+        if (moved || scroll != _scroll || !ReferenceEquals(bitmap, _srcBitmap) || halfWidth != _srcHalfWidth || halfHeight != _srcHalfHeight || rotation != _srcRotation
+            || terrainMode != _terrainMode || circle != _circle)
         {
+            _terrainMode = terrainMode;
+            _circle = circle;
             _srcBitmap = bitmap;
             _srcHalfWidth = halfWidth;
             _srcHalfHeight = halfHeight;
@@ -249,12 +264,22 @@ public sealed class GenericTrialRadar : IDisposable
             _nav.Reset();
             return;
         }
+        var want = new RadarOpacity(_config.GenericDungeonRadarBackgroundOpacity, _config.GenericDungeonRadarFloorOpacity, _config.GenericDungeonRadarWallOpacity);
+        var now = Environment.TickCount64;
+        if (want != _opacityWanted)
+        {
+            _opacityWanted = want;
+            _opacityChangedAt = now;
+        }
+        var settled = now - _opacityChangedAt >= OpacitySettleMs;
+        _drawOpacity = want;
         // 暫時沒有圖（站在多層副本各層的範圍之間）時貼圖留著，換區才丟；整個副本都沒有內建圖才問 vnavmesh
         if (bitmap == null)
         {
-            if (!_zoneHasObstacleMap && _ws.Party.Player() is { } player && _nav.Update(player.PosRot.XYZ(), _cfc))
+            if (!_zoneHasObstacleMap && _ws.Party.Player() is { } player && _nav.Update(player.PosRot.XYZ(), _cfc, want, settled))
             {
                 _drawTexture = _nav.Texture;
+                _drawOpacity = _nav.Opacity;
                 _terrainOrigin = _nav.Origin;
                 _terrainSize = _nav.Size;
             }
@@ -264,25 +289,33 @@ public sealed class GenericTrialRadar : IDisposable
         {
             ReleaseTerrain();
             _terrainBitmap = bitmap;
-            _terrainTexture = BuildTerrainTexture(bitmap);
+            _terrainTexture = BuildTerrainTexture(bitmap, want);
+        }
+        else if (_terrainTexture != null && _terrainOpacity != want && settled)
+        {
+            _terrainTexture.Dispose();
+            _terrainTexture = BuildTerrainTexture(bitmap, want);
         }
         if (_terrainTexture == null)
             return;
+        _drawOpacity = _terrainOpacity;
         var pfc = _hints.PathfindMapCenter;
         _terrainOrigin = RadarTerrainView.BitmapOrigin(new(pfc.X, pfc.Z), view.Left, view.Top, view.Right, view.Bottom, bitmap.PixelSize);
         _terrainSize = new Vector2(bitmap.Width, bitmap.Height) * bitmap.PixelSize;
         _drawTexture = _terrainTexture;
     }
 
-    private IDalamudTextureWrap? BuildTerrainTexture(Bitmap data)
+    private IDalamudTextureWrap? BuildTerrainTexture(Bitmap data, RadarOpacity opacity)
     {
+        _terrainOpacity = opacity;
         var n = data.Width * data.Height;
         var buf = ArrayPool<uint>.Shared.Rent(n);
         try
         {
             TerrainTexels.Fill(data.Pixels, data.Width, data.Height, data.BytesPerRow, buf.AsSpan(0, n));
+            opacity.Apply(buf.AsSpan(0, n));
             var tex = Service.Texture.CreateFromRaw(RawImageSpecification.Rgba32(data.Width, data.Height), MemoryMarshal.AsBytes(buf.AsSpan(0, n)), $"BMR dungeon radar {_cfc}");
-            Service.Logger.Information($"[GenericTrialRadar] 副本 {_cfc} 雷達地形圖：{data.Width}×{data.Height} 像素、每像素 {data.PixelSize} 碼");
+            Service.Logger.Information($"[GenericTrialRadar] 副本 {_cfc} 雷達地形圖：{data.Width}×{data.Height} 像素、每像素 {data.PixelSize} 碼、不透明度 背景 {opacity.Background}%／地面 {opacity.Floor}%／牆線 {opacity.Wall}%");
             return tex;
         }
         catch (Exception ex)
@@ -304,26 +337,100 @@ public sealed class GenericTrialRadar : IDisposable
         _drawTexture = null;
     }
 
-    // 整個雷達畫布先鋪「擋住」色，貼圖只畫與畫布相交的那一塊（圖外留深色）；換算與 MiniArena 相同，見 RadarTerrainView
+    // 黑灰地形模式：先鋪雷達外形的背景（透明度可調），貼圖只畫與外形相交的那一塊；換算與 MiniArena 相同，見 RadarTerrainView
     private void DrawTerrain(Angle cameraAzimuth)
     {
-        if (_drawTexture is not { } tex)
+        if (!_terrainMode)
             return;
         var dl = ImGui.GetWindowDrawList();
-        var min = dl.GetClipRectMin();
-        var max = dl.GetClipRectMax();
         var c = _arena.Center;
-        var view = new RadarTerrainView(_arena.ScreenCenter, new(c.X, c.Z), _arena.ScreenHalfSize / _arena.Bounds.Radius, cameraAzimuth.Rad, _terrainOrigin, _terrainSize);
-        dl.AddRectFilled(min, max, TerrainTexels.Blocked);
-        Span<Vector2> screen = stackalloc Vector2[8];
-        Span<Vector2> uv = stackalloc Vector2[8];
-        var n = view.ClipScreenRect(min, max, screen, uv);
-        // 凸多邊形扇形切成四邊形（ImGui 照 0-1-2、0-2-3 拆兩個三角形）；奇數個頂點時最後一塊重複末點
-        for (var i = 1; i + 1 < n; i += 2)
+        _view = new RadarTerrainView(_arena.ScreenCenter, new(c.X, c.Z), _arena.ScreenHalfSize / _arena.Bounds.Radius, cameraAzimuth.Rad, _terrainOrigin, _terrainSize);
+        Span<Vector2> shape = stackalloc Vector2[RadarTerrainView.CircleSegments];
+        var n = RadarShape(shape);
+        var bg = _drawOpacity.BackgroundColor;
+        if (_drawTexture is not { } tex)
         {
-            var j = Math.Min(i + 2, n - 1);
+            if (_circle)
+                dl.AddCircleFilled(_arena.ScreenCenter, _arena.ScreenHalfSize, bg, RadarTerrainView.CircleSegments);
+            else
+                dl.AddQuadFilled(shape[0], shape[1], shape[2], shape[3], bg);
+            return;
+        }
+        // 地面與牆線底下不墊背景：貼圖那塊只畫貼圖（擋住像素自帶背景色與透明度），背景只鋪在外形落在貼圖範圍外的 4 塊
+        Span<Vector2> screen = stackalloc Vector2[RadarTerrainView.CircleSegments + 4];
+        Span<Vector2> uv = stackalloc Vector2[RadarTerrainView.CircleSegments + 4];
+        var m = _view.ClipScreenPolygon(shape[..n], screen, uv);
+        // 凸多邊形扇形切成四邊形（ImGui 照 0-1-2、0-2-3 拆兩個三角形）；奇數個頂點時最後一塊重複末點
+        for (var i = 1; i + 1 < m; i += 2)
+        {
+            var j = Math.Min(i + 2, m - 1);
             dl.AddImageQuad(tex.Handle, screen[0], screen[i], screen[i + 1], screen[j], uv[0], uv[i], uv[i + 1], uv[j]);
         }
+        if ((bg >> 24) == 0)
+            return;
+        // 關掉填色反鋸齒：否則各塊與貼圖相接處會多一條半透明細線
+        ref var flags = ref dl.Flags;
+        var saved = flags;
+        flags &= ~ImDrawListFlags.AntiAliasedFill;
+        try
+        {
+            for (var piece = 0; piece < 4; ++piece)
+            {
+                var k = _view.ClipOutsideTexture(shape[..n], piece, screen);
+                if (k >= 3)
+                    dl.AddConvexPolyFilled(ref screen[0], k, bg);
+            }
+        }
+        finally
+        {
+            flags = saved;
+        }
+    }
+
+    // 雷達外形的螢幕頂點：圓＝與 AddCircleFilled 同一組頂點；方＝場地正方形四角（世界軸向，跟著相機旋轉）。回頂點數。
+    private int RadarShape(Span<Vector2> dst)
+    {
+        if (_circle)
+        {
+            RadarTerrainView.CirclePolygon(_arena.ScreenCenter, _arena.ScreenHalfSize, dst);
+            return dst.Length;
+        }
+        var r = _arena.Bounds.Radius;
+        var c = _view.Center;
+        dst[0] = _view.WorldToScreen(c + new Vector2(-r, -r));
+        dst[1] = _view.WorldToScreen(c + new Vector2(r, -r));
+        dst[2] = _view.WorldToScreen(c + new Vector2(r, r));
+        dst[3] = _view.WorldToScreen(c + new Vector2(-r, r));
+        return 4;
+    }
+
+    // 平常沒有任何邊線；站在猜出來的危險區或面向凝視時沿雷達外緣畫一圈（取代舊畫法外框的危險色）
+    private void DrawRadarEdge(uint color)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        var thickness = 2f * _config.ThicknessScale;
+        if (_circle)
+        {
+            dl.AddCircle(_arena.ScreenCenter, _arena.ScreenHalfSize, color, RadarTerrainView.CircleSegments, thickness);
+            return;
+        }
+        Span<Vector2> shape = stackalloc Vector2[4];
+        RadarShape(shape);
+        dl.AddQuad(shape[0], shape[1], shape[2], shape[3], color, thickness);
+    }
+
+    // 與 MiniArena.CardinalNames 相同，但字落在雷達外緣內側（黑灰地形模式沒有外圈邊距可放字）
+    private void CardinalNamesInside()
+    {
+        var font = _config.CardinalsFontSize;
+        var off = _arena.ScreenHalfSize - _arena.ScreenMarginSize * 0.5f - Math.Max(0f, font - 17f);
+        var center = _arena.ScreenCenter;
+        var offS = _arena.RotatedCoords(new(default, off));
+        var offE = _arena.RotatedCoords(new(off, default));
+        _arena.TextScreen(center - offS, "N", Colors.CardinalN, font);
+        _arena.TextScreen(center + offS, "S", Colors.CardinalS, font);
+        _arena.TextScreen(center + offE, "E", Colors.CardinalE, font);
+        _arena.TextScreen(center - offE, "W", Colors.CardinalW, font);
     }
 
     private void RebuildBounds(Bitmap? bitmap, Bitmap.Rect view, float resolution)
@@ -337,6 +444,15 @@ public sealed class GenericTrialRadar : IDisposable
             var halfW = (view.Right - view.Left) >> 1;
             var halfH = (view.Bottom - view.Top) >> 1;
             view = new(_scrollX - halfW, _scrollY - halfH, _scrollX + halfW, _scrollY + halfH);
+        }
+        if (_terrainMode)
+        {
+            // 半徑固定＝顯示範圍的一半：不跟著可走範圍變，比例不會在重建時忽大忽小
+            _walls = false;
+            _centerOffset = default;
+            var r = Math.Max(_srcHalfWidth, _srcHalfHeight);
+            _arena.Bounds = _circle ? new ArenaBoundsCircle(r) : new ArenaBoundsSquare(r);
+            return;
         }
         if (bitmap != null && _srcRotation == default && BuildWalkableArea(bitmap, view, resolution) is (var poly, var radius, var offset))
         {
@@ -434,12 +550,16 @@ public sealed class GenericTrialRadar : IDisposable
         foreach (var gaze in _builder.GuessedGazes)
             risk |= GazeState(pc, gaze.Caster, gaze.Target, gaze.Shape, out _) == GazeFacing;
 
-        if (_config.ShowBorder)
+        if (_config.ShowBorder && !_terrainMode)
             DrawBorder(risk && _config.ShowBorderRisk ? Colors.Enemy : Colors.Border);
-        if (_config.ShowCardinals)
+        else if (_config.ShowBorder && risk && _config.ShowBorderRisk)
+            DrawRadarEdge(Colors.Enemy);
+        if (_config.ShowCardinals && _terrainMode)
+            CardinalNamesInside();
+        else if (_config.ShowCardinals)
             _arena.CardinalNames();
         if (_config.ShowWaymarks)
-            BossModule.DrawWaymarks(_arena, _ws);
+            BossModule.DrawWaymarks(_arena, _ws, _terrainMode);
 
         DrawPartyMembers();
 
@@ -459,7 +579,7 @@ public sealed class GenericTrialRadar : IDisposable
         var targets = _hints.PotentialTargets;
         var count = targets.Count;
         if (_config.ShowMeleeRangeIndicator && _config.MeleeRangeIndicatorOnTarget)
-            BossModule.DrawMeleeRangeOnTarget(_arena, _ws, pc);
+            BossModule.DrawMeleeRangeOnTarget(_arena, _ws, pc, _terrainMode);
         else if (_config.ShowMeleeRangeIndicator)
         {
             for (var i = 0; i < count; ++i)
@@ -565,7 +685,9 @@ public sealed class GenericTrialRadar : IDisposable
         if (_arena.InBounds(eye))
             return _arena.WorldPositionToScreenPosition(eye);
         var dir = (eye - _arena.Center).Normalized();
-        return _arena.ScreenCenter + _arena.RotatedCoords(dir.ToVec2()) * (_arena.ScreenHalfSize + _arena.ScreenMarginSize * 0.5f);
+        // 黑灰地形模式沒有外圈邊距：眼睛貼在外緣內側
+        var radius = _terrainMode ? _arena.ScreenHalfSize - _arena.ScreenMarginSize * 0.5f : _arena.ScreenHalfSize + _arena.ScreenMarginSize * 0.5f;
+        return _arena.ScreenCenter + _arena.RotatedCoords(dir.ToVec2()) * radius;
     }
 
     private void DrawBorder(uint color)
@@ -622,9 +744,11 @@ public sealed class GenericTrialRadar : IDisposable
         if (actor.IsDestroyed || !allowDeadAndUntargetable && (!actor.IsTargetable || actor.IsDead))
             return;
         var position = actor.Position;
-        if (_arena.InBounds(position))
+        var c = _arena.Center;
+        var inside = _terrainMode ? RadarTerrainView.InsideShape(new(position.X - c.X, position.Z - c.Z), _arena.Bounds.Radius, _circle) : _arena.InBounds(position);
+        if (inside)
             _arena.ActorInsideBounds(position, actor.Rotation, color);
-        else
+        else if (!_terrainMode) // 黑灰地形模式：雷達外的不畫、不夾到邊上
             _arena.ActorOutsideBounds(_walls ? ClampToBorder(position) : _arena.ClampToBounds(position), actor.Rotation, color);
     }
 

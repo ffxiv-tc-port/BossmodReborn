@@ -22,10 +22,10 @@ public sealed class DungeonNavTerrain : IDisposable
     private const int MaxSeeds = 32;
     private const double CheckSeconds = 1, ZoneSettleSeconds = 2, RetrySeconds = 30;
 
-    private sealed record class Request(long Generation, Vector3 Position, string TempPath);
+    private sealed record class Request(long Generation, Vector3 Position, string TempPath, RadarOpacity Opacity);
 
     // Data／Pixels 為 null＝這一輪沒有新地形，Status／Detail 說明原因；Retry＝暫時性失敗，隔一段時間在原地再試
-    private sealed record class Result(long Generation, Vector3 Seed, Bitmap? Data, Vector2 Origin, uint[]? Pixels, string Status, string Detail, double Milliseconds, bool Retry);
+    private sealed record class Result(long Generation, Vector3 Seed, Bitmap? Data, Vector2 Origin, uint[]? Pixels, string Status, string Detail, double Milliseconds, bool Retry, RadarOpacity Opacity = default);
 
     private ICallGateSubscriber<bool>? _isReady;
     private ICallGateSubscriber<float>? _buildProgress;
@@ -48,6 +48,7 @@ public sealed class DungeonNavTerrain : IDisposable
     private readonly HashSet<string> _logged = [];
 
     public IDalamudTextureWrap? Texture => _texture;
+    public RadarOpacity Opacity { get; private set; } // 目前貼圖建立時用的不透明度
     public Vector2 Origin { get; private set; }
     public Vector2 Size { get; private set; }
 
@@ -75,10 +76,16 @@ public sealed class DungeonNavTerrain : IDisposable
         _lastStatus = "";
     }
 
-    /// <summary>每幀呼叫（只在雷達要畫地形時）：交棒、玩家走出已建範圍時每秒檢查一次要不要重建。回傳現在有沒有地形可畫。</summary>
-    public bool Update(Vector3 player, uint cfc)
+    /// <summary>
+    /// 每幀呼叫（只在雷達要畫地形時）：交棒、玩家走出已建範圍時每秒檢查一次要不要重建；
+    /// 不透明度與貼圖不同而且已經停住（<paramref name="settled"/>）時就地重新上色。回傳現在有沒有地形可畫。
+    /// </summary>
+    public bool Update(Vector3 player, uint cfc, RadarOpacity opacity, bool settled)
     {
+        _opacity = opacity;
         Adopt(cfc);
+        if (_texture != null && Opacity != opacity && settled)
+            Recolor(cfc);
         if (_texture != null && Covers(player))
             return true;
         var now = Stopwatch.GetTimestamp();
@@ -88,6 +95,28 @@ public sealed class DungeonNavTerrain : IDisposable
             Check(player, now, cfc);
         }
         return _texture != null;
+    }
+
+    private RadarOpacity _opacity = new(100, 100, 100);
+
+    // 主執行緒：只換顏色，點陣與範圍不變；失敗時留著舊貼圖
+    private void Recolor(uint cfc)
+    {
+        var data = _data!;
+        var pixels = new uint[data.Width * data.Height];
+        TerrainTexels.Fill(data.Pixels, data.Width, data.Height, data.BytesPerRow, pixels);
+        _opacity.Apply(pixels);
+        try
+        {
+            var tex = Service.Texture.CreateFromRaw(RawImageSpecification.Rgba32(data.Width, data.Height), MemoryMarshal.AsBytes(pixels.AsSpan()), $"BMR dungeon radar navmesh {cfc}");
+            _texture?.Dispose();
+            _texture = tex;
+        }
+        catch (Exception ex)
+        {
+            SetStatus(cfc, "建貼圖失敗", ex.Message);
+        }
+        Opacity = _opacity; // 失敗也記下，避免每幀重試
     }
 
     private bool Covers(Vector3 p)
@@ -154,7 +183,7 @@ public sealed class DungeonNavTerrain : IDisposable
         }
         if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0)
             return;
-        Queue(new(Volatile.Read(ref _generation), player, temp));
+        Queue(new(Volatile.Read(ref _generation), player, temp, _opacity));
     }
 
     // 閉包放在這裡而不是呼叫端：捕獲呼叫端區域變數的閉包會在方法一進來就配置
@@ -219,7 +248,8 @@ public sealed class DungeonNavTerrain : IDisposable
             return Fail("結果不合格", $"點陣 {data.Width}×{data.Height} 與檔頭 {width}×{height} 不符");
         var pixels = new uint[width * height];
         TerrainTexels.Fill(data.Pixels, width, height, data.BytesPerRow, pixels);
-        return new(request.Generation, pos, data, origin, pixels, "", "", ms, false);
+        request.Opacity.Apply(pixels);
+        return new(request.Generation, pos, data, origin, pixels, "", "", ms, false, request.Opacity);
     }
 
     private void Adopt(uint cfc)
@@ -254,6 +284,7 @@ public sealed class DungeonNavTerrain : IDisposable
         _texture?.Dispose();
         _texture = tex;
         _data = data;
+        Opacity = done.Opacity;
         _seed = done.Seed;
         Origin = done.Origin;
         Size = new Vector2(data.Width, data.Height) * PixelSize;

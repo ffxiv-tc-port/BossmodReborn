@@ -55,7 +55,8 @@ public sealed class MiniArena(WPos center, ArenaBounds bounds)
     public float IntersectRayBounds(WPos rayOrigin, WDir rayDir) => _bounds.IntersectRay(rayOrigin - _center, rayDir);
 
     // prepare for drawing - set up internal state, clip rect etc.
-    public void Begin(Angle cameraAzimuth)
+    // background＝false：呼叫端自己畫背景（通用雷達的黑灰地形），不鋪 OpaqueArenaBackground
+    public void Begin(Angle cameraAzimuth, bool background = true)
     {
         var centerOffset = new Vector2(ScreenMarginSize + Config.SlackForRotations * ScreenHalfSize);
         var fullSize = 2f * centerOffset;
@@ -83,7 +84,7 @@ public sealed class MiniArena(WPos center, ArenaBounds bounds)
         var wmax = wmin + ImGui.GetWindowSize();
         ImGui.GetWindowDrawList().PushClipRect(Vector2.Max(cursor, wmin), Vector2.Min(cursor + fullSize, wmax));
 
-        if (Config.OpaqueArenaBackground)
+        if (background && Config.OpaqueArenaBackground)
         {
             Zone(_bounds.ShapeTriangulation, Colors.Background);
         }

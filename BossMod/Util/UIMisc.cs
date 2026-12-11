@@ -102,11 +102,13 @@ public static class UIMisc
         }
     }
     // 與 HelpMarker(() => helpText, icon) 畫出相同的東西，但每次呼叫不配閉包與委派（設定頁每個選項每幀都呼叫）
+    // 停用中的選項也要能看說明：hover 允許停用狀態，說明框不跟著變暗
     public static void HelpMarker(string helpText, FontAwesomeIcon icon = FontAwesomeIcon.InfoCircle)
     {
         IconText(icon, "(?)");
-        if (ImGui.IsItemHovered())
+        if (ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
         {
+            using var alpha = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 1f);
             using var tooltip = ImRaii.Tooltip();
             using var wrap = ImRaii.TextWrapPos(ImGui.GetFontSize() * 35f);
             ImGui.TextUnformatted(helpText);

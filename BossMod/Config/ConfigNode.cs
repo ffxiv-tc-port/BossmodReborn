@@ -23,6 +23,13 @@ public sealed class PropertyDisplayAttribute(string label, uint color = 0, strin
     public bool Separator { get; } = separator;
 }
 
+// 子設定：依附的 bool 欄位（同一個設定類別）關著時，這一項縮排並停用；說明圖示照樣可以 hover
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class PropertyDependsOnAttribute(string field) : Attribute
+{
+    public string Field { get; } = field;
+}
+
 // attribute that specifies combobox should be used for displaying int/bool property
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class PropertyComboAttribute(string[] values) : Attribute
