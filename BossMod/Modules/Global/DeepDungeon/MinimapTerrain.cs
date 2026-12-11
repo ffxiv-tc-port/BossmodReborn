@@ -68,7 +68,7 @@ public static class TerrainTexels
 /// </summary>
 /// <remarks>
 /// 障礙圖是這組樓層所有可能的通道；這一層實際開了哪些由房間旗標決定。
-/// 封口規則與 <c>AutoClear.ApplyFace</c> 的動態牆相同：房間存在（旗標非 0）、那一側有門口資料、沒有連通旗標＝封。
+/// 封口規則 <see cref="CollectSeals(ReadOnlySpan{ushort}, ReadOnlySpan{Door}, ReadOnlySpan{Vector2}, Span{Seal}, bool, out int, out int)"/> 與 AutoClear 的動態牆共用：房間存在（旗標非 0）、沒有連通旗標＝封。
 /// 旗標位元沿用遊戲的 RoomFlags（北 1、南 2、西 4、東 8）；本檔不引用 CS，探針可以直接編譯。
 /// </remarks>
 public static class TerrainConnectivity
@@ -106,7 +106,17 @@ public static class TerrainConnectivity
     /// 那一側自己沒有門口資料時，依序改用隔壁房對面的門口、兩間房中心連線的中點（LoadedFloors 有些實際存在的走廊沒記門口）。
     /// </summary>
     public static int CollectSeals(ReadOnlySpan<ushort> rooms, ReadOnlySpan<Door> doors, ReadOnlySpan<Vector2> centers, Span<Seal> dst)
+        => CollectSeals(rooms, doors, centers, dst, true, out _, out _);
+
+    /// <summary>同上；雷達與 AutoClear 動態牆共用這一份規則。</summary>
+    /// <param name="fallback">false＝只封自己有門口資料的那一側（不補隔壁門口與中點）。</param>
+    /// <param name="neighborDoors">改用隔壁房對面門口封的口數。</param>
+    /// <param name="midpoints">改用兩房中心中點封的口數。</param>
+    /// <remarks>只封「房間存在、那一側沒有連通旗標」的口；有連通旗標的那一側永遠不封。</remarks>
+    public static int CollectSeals(ReadOnlySpan<ushort> rooms, ReadOnlySpan<Door> doors, ReadOnlySpan<Vector2> centers, Span<Seal> dst,
+        bool fallback, out int neighborDoors, out int midpoints)
     {
+        neighborDoors = midpoints = 0;
         var n = 0;
         for (var r = 0; r < rooms.Length && r < 25 && r * 4 + 3 < doors.Length; ++r)
         {
@@ -120,13 +130,26 @@ public static class TerrainConnectivity
                     continue;
                 var alongX = side >= 2;
                 var d = doors[r * 4 + side];
+                if (d.Depth > 0f)
+                {
+                    dst[n++] = new(d.Position, d.Depth, alongX, SealHalfWidth);
+                    continue;
+                }
+                if (!fallback)
+                    continue;
                 var nb = Neighbor(r, side);
-                if (d.Depth <= 0f && nb >= 0 && nb * 4 + 3 < doors.Length)
+                if (nb >= 0 && nb * 4 + 3 < doors.Length)
                     d = doors[nb * 4 + (side ^ 1)];
                 if (d.Depth > 0f)
+                {
                     dst[n++] = new(d.Position, d.Depth, alongX, SealHalfWidth);
+                    ++neighborDoors;
+                }
                 else if (nb >= 0 && nb < centers.Length && r < centers.Length && float.IsFinite(centers[r].X + centers[r].Y + centers[nb].X + centers[nb].Y))
+                {
                     dst[n++] = new((centers[r] + centers[nb]) * 0.5f, MidSealDepth, alongX, MidSealHalfWidth);
+                    ++midpoints;
+                }
             }
         }
         return n;

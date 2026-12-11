@@ -134,8 +134,11 @@ public abstract partial class AutoClear : ZoneModule
     // Shape＝這面牆的禁區形狀，載入牆壁時建一次、之後每幀交同一個（只捕獲常數，背景尋路並行讀也安全）
     private readonly List<(Wall Wall, bool Rotated, Func<WPos, float> Shape)> Walls = [];
 
-    private void AddWall(Wall wall, bool rotated)
-        => Walls.Add((wall, rotated, ShapeDistance.Rect(wall.Position, (rotated ? 90f : default).Degrees(), wall.Depth, wall.Depth, 20f)));
+    private void AddWall(Wall wall, bool rotated, float halfWidth)
+        => Walls.Add((wall, rotated, ShapeDistance.Rect(wall.Position, (rotated ? 90f : default).Degrees(), wall.Depth, wall.Depth, halfWidth)));
+
+    /// <summary><see cref="Walls"/> 目前是用哪個「補封沒記門口的關閉通道」設定建的；設定改了就重建。</summary>
+    private bool _wallsSealFallback;
 
     /// <summary>
     /// 每個房間格子的中心世界座標；null＝這一格在本層的版面裡沒有房間，或還沒載入。
@@ -3246,6 +3249,8 @@ public abstract partial class AutoClear : ZoneModule
         if (forceTravel)
             canNavigate = true;
 
+        if (_wallsSealFallback != Config.SealDoorlessCorridors && (_activeFace == 0 ? _faceA : _activeFace == 1 ? _faceB : null) is { } wallFace)
+            BuildWalls(wallFace);
         var countWalls = Walls.Count;
         for (var i = 0; i < countWalls; ++i)
             hints.AddForbiddenZone(Walls[i].Shape);
@@ -6637,27 +6642,61 @@ public abstract partial class AutoClear : ZoneModule
         var len = Palace.Rooms.Length;
         for (var i = 0; i < len; ++i)
         {
-            ref var room = ref Palace.Rooms[i];
             var roomdata = tileset[i];
-            // 中心座標不管房間探索了沒都先存下來（索引＝房號）；牆壁仍然只對已知的房間算
+            // 中心座標不管房間探索了沒都先存下來（索引＝房號）
             if (roomdata.Center != default)
                 RoomCenters[i] = roomdata.Center.Position;
-
-            if (room > 0)
-            {
-                if (roomdata.North != default && !room.HasFlag(RoomFlags.ConnectionN))
-                    AddWall(roomdata.North, false);
-                if (roomdata.South != default && !room.HasFlag(RoomFlags.ConnectionS))
-                    AddWall(roomdata.South, false);
-                if (roomdata.East != default && !room.HasFlag(RoomFlags.ConnectionE))
-                    AddWall(roomdata.East, true);
-                if (roomdata.West != default && !room.HasFlag(RoomFlags.ConnectionW))
-                    AddWall(roomdata.West, true);
-            }
         }
+        BuildWalls(tileset);
 
         FillMissingRoomCenters();
         RoomTolerance = ComputeRoomTolerance();
+    }
+
+    /// <summary>
+    /// 依房間旗標把關著的通道口加進 <see cref="Walls"/>；規則與雷達共用 <see cref="TerrainConnectivity.CollectSeals(ReadOnlySpan{ushort}, ReadOnlySpan{TerrainConnectivity.Door}, ReadOnlySpan{Vector2}, Span{TerrainConnectivity.Seal}, bool, out int, out int)"/>。
+    /// </summary>
+    /// <remarks>
+    /// 有門口資料的那一側照舊封在門口；沒記門口的只在設定開著時補封（隔壁房對面門口，否則兩房中心中點）。
+    /// 大廳層不補封：大廳表只有格心、沒有門，補封只會把互通的格子切開。首領層不補封：那裡載的不是本層的版面表，牆也不會用到。
+    /// </remarks>
+    private void BuildWalls(Tileset<Wall> tileset)
+    {
+        Walls.Clear();
+        _wallsSealFallback = Config.SealDoorlessCorridors;
+        Span<ushort> rooms = stackalloc ushort[DeepDungeonState.NumRooms];
+        Span<Vector2> centers = stackalloc Vector2[DeepDungeonState.NumRooms];
+        Span<TerrainConnectivity.Door> doors = stackalloc TerrainConnectivity.Door[DeepDungeonState.NumRooms * 4];
+        Span<TerrainConnectivity.Seal> seals = stackalloc TerrainConnectivity.Seal[DeepDungeonState.NumRooms * 4];
+        FillSealInputs(tileset, rooms, centers, doors);
+        var fallback = _wallsSealFallback && !_hallMode && !Palace.IsBossFloor;
+        var n = TerrainConnectivity.CollectSeals(rooms, doors, centers, seals, fallback, out var byNeighbor, out var byMidpoint);
+        for (var i = 0; i < n; ++i)
+        {
+            var s = seals[i];
+            AddWall(new(new(s.Position.X, s.Position.Y), s.Depth), s.AlongX, s.HalfWidth);
+        }
+        Service.Logger.Information(
+            $"[DD] 動態牆：樓層 {Palace.Floor}、版面 {FaceName()}、封口 {n}（門口 {n - byNeighbor - byMidpoint}、補封：隔壁門口 {byNeighbor}、中點 {byMidpoint}）" +
+            (fallback ? "" : _hallMode ? "、大廳層不補封" : Palace.IsBossFloor ? "、首領層不補封" : "、補封關閉"));
+    }
+
+    /// <summary>把版面表與本層房間旗標換成 <see cref="TerrainConnectivity.CollectSeals(ReadOnlySpan{ushort}, ReadOnlySpan{TerrainConnectivity.Door}, ReadOnlySpan{Vector2}, Span{TerrainConnectivity.Seal})"/> 的輸入。</summary>
+    /// <remarks>中心只用版面表真的有的，不用網格擬合補出來的（補值可差二十幾碼）；沒有的填 NaN。</remarks>
+    private void FillSealInputs(Tileset<Wall> face, Span<ushort> rooms, Span<Vector2> centers, Span<TerrainConnectivity.Door> doors)
+    {
+        for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
+        {
+            rooms[i] = (ushort)Palace.Rooms[i];
+            var d = face[i];
+            centers[i] = d.Center != default ? new(d.Center.Position.X, d.Center.Position.Z) : new(float.NaN);
+            doors[i * 4] = Door(d.North);
+            doors[i * 4 + 1] = Door(d.South);
+            doors[i * 4 + 2] = Door(d.West);
+            doors[i * 4 + 3] = Door(d.East);
+        }
+
+        static TerrainConnectivity.Door Door(Wall w) => w == default ? default : new(new(w.Position.X, w.Position.Z), w.Depth);
     }
 
     #region 房間中心的補值與容許誤差

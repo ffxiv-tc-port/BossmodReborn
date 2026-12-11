@@ -9131,6 +9131,12 @@
   "Out of combat, on the way to a room: if you have not moved 1.5 yalms in 6 seconds, BMR's own pathfinding has found no way forward for at least the last 3 of them (its terrain map shows the way as blocked), and no mob range being avoided is right next to you, vnavmesh walks you towards that room along the real terrain instead of giving the room up (once per room per floor; the route is checked against known traps and the rooms in between first). As soon as BMR's own pathfinding has a way again for 1 second, vnavmesh is stopped and BMR carries on; it also stops when combat starts. The vnavmesh route does not avoid mobs.\n\nWithout vnavmesh, or if vnavmesh cannot get there either, the room is given up as before. Untick for the old behaviour.": {
     "message": "脫戰趕路去某個房間時：如果 6 秒內前進不到 1.5 碼、其中至少最後 3 秒 BMR 自己的尋路都找不到路（它的地形圖認為路被擋住），而且身邊沒有正在繞開的怪的範圍，就改由 vnavmesh 照實際地形帶你走向那個房間，而不是放棄那個房間（每層每間房試一次；出發前會比對已知陷阱與途經的房間）。BMR 自己的尋路連續 1 秒又找得到路時就停下 vnavmesh、交回 BMR；一進入戰鬥也會停。vnavmesh 的路線不避怪。\n\n沒有 vnavmesh、或 vnavmesh 也走不到時，照舊放棄那個房間。取消勾選＝舊行為。"
   },
+  "Deep dungeon pathfinding: also seal closed corridors that have no recorded door": {
+    "message": "深層迷宮尋路：補封沒記門口的關閉通道"
+  },
+  "BMR's terrain map has every corridor this set of floors can have; on each floor it blocks the ones that are closed, at the door position stored for that room. Some corridors have no door stored on either side, so BMR could try to walk into a corridor that does not exist on this floor and get stuck. With this on, such a closed corridor is blocked at the neighbouring room's door, or halfway between the two room centres when neither side has one. Corridors that are open on this floor are never blocked. The minimap radar already draws the terrain with the same rule; this setting only affects pathfinding.\n\nUntick for the old behaviour (only corridors with a stored door are blocked).": {
+    "message": "BMR 的地形圖包含這組樓層可能出現的每一條通道；每一層會在房間記錄的門口位置擋住這一層關閉的通道。有些通道兩側都沒有記錄門口，BMR 可能會走進這一層其實不存在的通道而卡住。打開這個之後，這種關閉的通道改擋在隔壁房間的門口；兩側都沒有門口時，擋在兩個房間中心連線的中點。這一層相通的通道永遠不會被擋。小地圖雷達本來就用同一套規則畫地形；這個設定只影響尋路。\n\n取消勾選＝舊行為（只擋有記錄門口的通道）。"
+  },
   "DD_StuckNoRouteVnav": {
     "message": "BMR 的尋路找不到路去房間 {0}：改由 vnavmesh 照實際地形帶路，BMR 又找得到路就交回（進入戰鬥就停）。"
   },

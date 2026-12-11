@@ -286,17 +286,7 @@ public abstract partial class AutoClear
         Span<Vector2> centers = stackalloc Vector2[DeepDungeonState.NumRooms];
         Span<TerrainConnectivity.Door> doors = stackalloc TerrainConnectivity.Door[DeepDungeonState.NumRooms * 4];
         Span<TerrainConnectivity.Seal> seals = stackalloc TerrainConnectivity.Seal[DeepDungeonState.NumRooms * 4];
-        for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
-        {
-            rooms[i] = (ushort)Palace.Rooms[i];
-            // 只用版面表真的有的中心，不用網格擬合補出來的（補值可差二十幾碼）
-            var d = face[i];
-            centers[i] = d.Center != default ? new(d.Center.Position.X, d.Center.Position.Z) : new(float.NaN);
-            doors[i * 4] = Door(d.North);
-            doors[i * 4 + 1] = Door(d.South);
-            doors[i * 4 + 2] = Door(d.West);
-            doors[i * 4 + 3] = Door(d.East);
-        }
+        FillSealInputs(face, rooms, centers, doors);
         sealCount = TerrainConnectivity.CollectSeals(rooms, doors, centers, seals);
         result = TerrainConnectivity.Compute(data.Pixels, data.Width, data.Height, data.BytesPerRow, new(entry.Origin.X, entry.Origin.Z), data.PixelSize,
             seals[..sealCount], rooms, centers, walk, queue, out room);
@@ -306,8 +296,6 @@ public abstract partial class AutoClear
             TerrainConnectivity.Result.NoRooms => RadarConnectivity.NoRoomFlags,
             _ => RadarConnectivity.Mismatch,
         };
-
-        static TerrainConnectivity.Door Door(Wall w) => w == default ? default : new(new(w.Position.X, w.Position.Z), w.Depth);
     }
 
     #endregion
