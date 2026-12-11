@@ -9215,8 +9215,8 @@
   "Dungeon radar without a module: draw dark-gray terrain (same as the deep dungeon radar)": {
     "message": "迷宮挑戰通用雷達：用黑灰地形（同深層迷宮雷達）"
   },
-  "In dungeons that have an obstacle map, the radar between bosses draws the terrain under everything else the way the deep dungeon radar does: grey = floor you can walk on, light lines = walls, dark = blocked or outside the map. The area AI pathfinds in is still outlined on top.\nTurn off to go back to the outline only. Display only: how AI moves is not changed": {
-    "message": "有障礙物圖的迷宮挑戰，首領之間的雷達底下改畫成和深層迷宮雷達一樣的地形：灰色＝可以走的地面、淺色線＝牆、深色＝擋住或圖外；AI 尋路範圍的外框照樣畫在上面。\n關掉就回到只畫外框的舊畫法。只影響顯示，不會改變 AI 怎麼移動。"
+  "In dungeons, the radar between bosses draws the terrain under everything else the way the deep dungeon radar does: grey = floor you can walk on, light lines = walls, dark = blocked or outside the map. The area AI pathfinds in is still outlined on top. Dungeons without a built-in obstacle map use the vnavmesh navmesh around you instead (needs vnavmesh; until it is ready the radar shows the outline only).\nTurn off to go back to the outline only. Display only: how AI moves is not changed": {
+    "message": "迷宮挑戰中，首領之間的雷達底下改畫成和深層迷宮雷達一樣的地形：灰色＝可以走的地面、淺色線＝牆、深色＝擋住或圖外；AI 尋路範圍的外框照樣畫在上面。沒有內建障礙物圖的副本改用 vnavmesh 導航網格畫你附近的地形（需要 vnavmesh；建好之前只畫外框）。\n關掉就回到只畫外框的舊畫法。只影響顯示，不會改變 AI 怎麼移動。"
   },
   "Show radar in dungeons when no boss module is loaded": {
     "message": "迷宮挑戰沒有載入首領模組時也顯示雷達"

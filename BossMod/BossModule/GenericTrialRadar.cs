@@ -9,7 +9,7 @@ namespace BossMod;
 // 沒有專屬模組的討伐戰與大型任務、以及迷宮挑戰裡沒有模組載入時（首領之間的路上、沒有模組的首領）用的雷達：畫 AI 這一幀用的尋路範圍、敵我位置、AIHintsBuilder 從讀條猜出來的危險區。
 // 契約：只讀 AIHints／AIHintsBuilder，不寫回，也不改它們持有的邊界實例（顯示用的邊界自己建）。
 // 只在主執行緒、AIHintsBuilder.Update 之後呼叫；Draw 只在 ShouldShow 為 true 的那一幀呼叫。
-// 迷宮挑戰有障礙物圖時底下另畫黑灰地形貼圖（同深層迷宮雷達的 TerrainTexels），只是顯示、不影響上面任何內容的判定。
+// 迷宮挑戰底下另畫黑灰地形貼圖（同深層迷宮雷達的 TerrainTexels；副本沒有內建障礙物圖時改用 DungeonNavTerrain），只是顯示、不影響上面任何內容的判定。
 public sealed class GenericTrialRadar : IDisposable
 {
     private const uint ContentTypeTrial = 4; // ContentFinderCondition.ContentType：討伐殲滅戰
@@ -64,9 +64,11 @@ public sealed class GenericTrialRadar : IDisposable
     private readonly EventSubscription _zoneChanged;
     private Bitmap? _terrainBitmap;
     private IDalamudTextureWrap? _terrainTexture;
-    private bool _terrainOn; // 這一幀畫不畫地形（UpdateArena 決定、同一幀的 DrawTerrain 沿用）
+    private IDalamudTextureWrap? _drawTexture; // 這一幀要畫的地形（UpdateArena 決定、同一幀的 DrawTerrain 沿用），null＝不畫
     private Vector2 _terrainOrigin;
     private Vector2 _terrainSize;
+    private readonly DungeonNavTerrain _nav = new(); // 這個副本沒有內建障礙物圖時改用 vnavmesh 導航網格
+    private bool _zoneHasObstacleMap;
 
     public GenericTrialRadar(WorldState ws, AIHints hints, AIHintsBuilder builder)
     {
@@ -74,13 +76,18 @@ public sealed class GenericTrialRadar : IDisposable
         _hints = hints;
         _builder = builder;
         _arena = new(default, new ArenaBoundsSquare(1f));
-        _zoneChanged = ws.CurrentZoneChanged.Subscribe(_ => ReleaseTerrain());
+        _zoneChanged = ws.CurrentZoneChanged.Subscribe(_ =>
+        {
+            ReleaseTerrain();
+            _nav.ZoneChanged();
+        });
     }
 
     public void Dispose()
     {
         _zoneChanged.Dispose();
         ReleaseTerrain();
+        _nav.Dispose();
     }
 
     // 在討伐戰或大型任務裡、這個副本沒有會載入的模組，或在迷宮挑戰裡（有沒有模組由呼叫端看「現在有沒有模組載入」），
@@ -96,6 +103,8 @@ public sealed class GenericTrialRadar : IDisposable
             _faulted = false;
             _dungeon = cfc != 0 && IsDungeon(cfc);
             _eligible = _dungeon || cfc != 0 && IsTrialWithoutModule(cfc, minMaturity);
+            var obstacles = _builder.Obstacles;
+            _zoneHasObstacleMap = obstacles.Database.Entries.ContainsKey(obstacles.CurrentKey());
             if (_dungeon)
                 Service.Logger.Information($"[GenericTrialRadar] 副本 {cfc} 是迷宮挑戰：沒有首領模組載入、場上有敵人或戰鬥中時顯示通用雷達（設定「迷宮挑戰沒有模組載入時也顯示雷達」）。");
             else if (_eligible)
@@ -233,15 +242,24 @@ public sealed class GenericTrialRadar : IDisposable
 
     private void UpdateTerrain(Bitmap? bitmap, Bitmap.Rect view)
     {
-        _terrainOn = false;
+        _drawTexture = null;
         if (!_dungeon || !_config.GenericDungeonRadarTerrain)
         {
             ReleaseTerrain();
+            _nav.Reset();
             return;
         }
-        // 暫時沒有圖（站在多層副本各層的範圍之間）時貼圖留著，換區才丟
+        // 暫時沒有圖（站在多層副本各層的範圍之間）時貼圖留著，換區才丟；整個副本都沒有內建圖才問 vnavmesh
         if (bitmap == null)
+        {
+            if (!_zoneHasObstacleMap && _ws.Party.Player() is { } player && _nav.Update(player.PosRot.XYZ(), _cfc))
+            {
+                _drawTexture = _nav.Texture;
+                _terrainOrigin = _nav.Origin;
+                _terrainSize = _nav.Size;
+            }
             return;
+        }
         if (!ReferenceEquals(bitmap, _terrainBitmap))
         {
             ReleaseTerrain();
@@ -253,7 +271,7 @@ public sealed class GenericTrialRadar : IDisposable
         var pfc = _hints.PathfindMapCenter;
         _terrainOrigin = RadarTerrainView.BitmapOrigin(new(pfc.X, pfc.Z), view.Left, view.Top, view.Right, view.Bottom, bitmap.PixelSize);
         _terrainSize = new Vector2(bitmap.Width, bitmap.Height) * bitmap.PixelSize;
-        _terrainOn = true;
+        _drawTexture = _terrainTexture;
     }
 
     private IDalamudTextureWrap? BuildTerrainTexture(Bitmap data)
@@ -283,13 +301,13 @@ public sealed class GenericTrialRadar : IDisposable
         _terrainTexture?.Dispose();
         _terrainTexture = null;
         _terrainBitmap = null;
-        _terrainOn = false;
+        _drawTexture = null;
     }
 
     // 整個雷達畫布先鋪「擋住」色，貼圖只畫與畫布相交的那一塊（圖外留深色）；換算與 MiniArena 相同，見 RadarTerrainView
     private void DrawTerrain(Angle cameraAzimuth)
     {
-        if (!_terrainOn || _terrainTexture is not { } tex)
+        if (_drawTexture is not { } tex)
             return;
         var dl = ImGui.GetWindowDrawList();
         var min = dl.GetClipRectMin();

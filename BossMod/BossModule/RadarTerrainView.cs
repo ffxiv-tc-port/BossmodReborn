@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+
 namespace BossMod;
 
 /// <summary>
@@ -110,4 +112,73 @@ public readonly struct RadarTerrainView
     /// <param name="scrollX">顯示視窗中心（障礙圖格座標），只在捲動模式用。</param>
     public static Vector2 DisplayCenter(Vector2 pathfindCenter, Vector2 centerOffset, bool scroll, int scrollX, int scrollY, int viewX, int viewY, float resolution)
         => pathfindCenter + centerOffset + (scroll ? new Vector2(scrollX - viewX, scrollY - viewY) * resolution : default);
+}
+
+/// <summary>
+/// vnavmesh <c>Nav.BuildBitmapBounded</c> 寫出的 BMP 與回傳界線的驗收（純計算，探針直接編譯）。
+/// </summary>
+/// <remarks>
+/// 格式照 vnavmesh <c>NavmeshBitmap.Save</c>：62 位元組檔頭、1bpp、由上往下、調色盤 0＝可走／1＝擋住、每列補齊到 4 位元組，
+/// 與內建障礙物圖同一種格式（位元 1＝擋住）。起點不在網格上時 vnavmesh 不擲例外而是寫出界線顛倒的退化檔（寬約 −4096）。
+/// </remarks>
+public static class RadarNavBitmap
+{
+    public const int HeaderBytes = 62;
+    public const int MaxSide = 4096;
+    private const uint WalkablePalette = 0x00000000u;
+    private const uint BlockedPalette = 0xFFFF7F00u;
+
+    public static int StrideOf(int width) => (width + 31) >> 5 << 2;
+
+    /// <summary>全部合格回空字串並給寬高；任何一項不符回原因（不擲）。界線與玩家位置都是世界 (X,Z)。</summary>
+    public static string Validate(ReadOnlySpan<byte> file, float pixelSize, Vector2 min, Vector2 max, Vector2 player, out int width, out int height)
+    {
+        width = height = 0;
+        if (!(pixelSize > 0f) || !float.IsFinite(pixelSize))
+            return $"像素大小 {pixelSize} 不合法";
+        if (!float.IsFinite(min.X) || !float.IsFinite(min.Y) || !float.IsFinite(max.X) || !float.IsFinite(max.Y))
+            return "界線不是有限數";
+        if (!(min.X < max.X && min.Y < max.Y))
+            return $"界線 ({min.X},{min.Y})～({max.X},{max.Y}) 不是由小到大（退化輸出）";
+        if (!(min.X <= player.X && player.X <= max.X && min.Y <= player.Y && player.Y <= max.Y))
+            return $"界線 ({min.X},{min.Y})～({max.X},{max.Y}) 沒包住玩家 ({player.X:f1},{player.Y:f1})";
+        if (file.Length < HeaderBytes)
+            return $"檔案只有 {file.Length} 位元組";
+        if (file[0] != (byte)'B' || file[1] != (byte)'M')
+            return "不是 BMP";
+        var fileSize = BinaryPrimitives.ReadInt32LittleEndian(file[2..]);
+        var offBits = BinaryPrimitives.ReadInt32LittleEndian(file[10..]);
+        var infoSize = BinaryPrimitives.ReadInt32LittleEndian(file[14..]);
+        var w = BinaryPrimitives.ReadInt32LittleEndian(file[18..]);
+        var rawHeight = BinaryPrimitives.ReadInt32LittleEndian(file[22..]);
+        var planes = BinaryPrimitives.ReadUInt16LittleEndian(file[26..]);
+        var bitCount = BinaryPrimitives.ReadUInt16LittleEndian(file[28..]);
+        var compression = BinaryPrimitives.ReadInt32LittleEndian(file[30..]);
+        var resX = BinaryPrimitives.ReadInt32LittleEndian(file[38..]);
+        var resY = BinaryPrimitives.ReadInt32LittleEndian(file[42..]);
+        var palette0 = BinaryPrimitives.ReadUInt32LittleEndian(file[54..]);
+        var palette1 = BinaryPrimitives.ReadUInt32LittleEndian(file[58..]);
+        if (offBits != HeaderBytes || infoSize != 40)
+            return $"檔頭長度不符（OffBits={offBits}、biSize={infoSize}）";
+        if (w <= 0 || rawHeight >= 0)
+            return $"寬 {w}、高 {rawHeight}：不是由上往下的點陣（退化輸出）";
+        var h = -rawHeight;
+        if (w > MaxSide || h > MaxSide)
+            return $"{w}×{h} 超過上限 {MaxSide}";
+        if (planes != 1 || bitCount != 1 || compression != 0)
+            return $"格式不符（planes={planes}、bpp={bitCount}、壓縮={compression}）";
+        var expectedRes = (int)(1024 * (1f / pixelSize));
+        if (resX != expectedRes || resY != expectedRes)
+            return $"解析度 {resX}／{resY} 不是 {expectedRes}";
+        if (palette0 != WalkablePalette || palette1 != BlockedPalette)
+            return $"調色盤 {palette0:X8}／{palette1:X8} 不符";
+        var expectedSize = HeaderBytes + (long)StrideOf(w) * h;
+        if (fileSize != expectedSize || file.Length != expectedSize)
+            return $"檔長 {file.Length}（檔頭寫 {fileSize}）不是 {expectedSize}";
+        if (MathF.Abs(w - (max.X - min.X) / pixelSize) > 1.01f || MathF.Abs(h - (max.Y - min.Y) / pixelSize) > 1.01f)
+            return $"寬高 {w}×{h} 和界線換算對不上";
+        width = w;
+        height = h;
+        return "";
+    }
 }
