@@ -44,14 +44,16 @@ public static class PomanderTimingRules
             or PomanderID.ProtoSafety or PomanderID.ProtoSight or PomanderID.ProtoIntuition or PomanderID.ProtoSerenity => PomanderTiming.FloorStart,
         PomanderID.Affluence or PomanderID.Flight or PomanderID.ProtoAffluence or PomanderID.ProtoFlight => PomanderTiming.ApproachPassage,
         PomanderID.Strength or PomanderID.Steel or PomanderID.Fortune
-            or PomanderID.ProtoStrength or PomanderID.ProtoSteel or PomanderID.ProtoFortune => PomanderTiming.BeforeFirstPull,
+            or PomanderID.ProtoStrength or PomanderID.ProtoSteel or PomanderID.ProtoFortune
+            or PomanderID.Frailty or PomanderID.Petrification or PomanderID.ProtoLethargy or PomanderID.ProtoStorms => PomanderTiming.BeforeFirstPull,
         _ => PomanderTiming.None,
     };
 
     public static bool IsSerenity(PomanderID p) => p is PomanderID.Serenity or PomanderID.ProtoSerenity;
 
-    // 運氣上升只影響擊敗一般敵人掉的寶箱，BOSS 層用了沒意義。
-    private static bool IsFortune(PomanderID p) => p is PomanderID.Fortune or PomanderID.ProtoFortune;
+    // 運氣上升只影響擊敗一般敵人掉的寶箱；清層類（弱化、石化、緩速、大漩渦）是為一般層的小怪用的：BOSS 層都不用。
+    private static bool NotForBossFloor(PomanderID p) => p is PomanderID.Fortune or PomanderID.ProtoFortune
+        || PomanderProgressionRules.IsFloorClear(p);
 
     /// <summary>樓層「魔法效果」在玩家身上的狀態（Status 1088～1097、1549），與 DeepDungeonFloorEffectUI 的順序一一對應。</summary>
     public static bool IsHarmfulEnchantment(uint statusId) => statusId is 1088 or 1089 or 1090 or 1092 or 1094 or 1095 or 1097 or 1549;
@@ -65,7 +67,7 @@ public static class PomanderTimingRules
         PomanderTiming.FloorStart => !s.BossFloor && s.InEntryWindow
             && (!IsSerenity(p) || s.HarmfulEnchantment && !s.BeneficialEnchantment),
         PomanderTiming.ApproachPassage => !s.BossFloor && s.WalkingToPassage,
-        PomanderTiming.BeforeFirstPull => !s.InCombat && !s.EngagedThisFloor && !(s.BossFloor && IsFortune(p)),
+        PomanderTiming.BeforeFirstPull => !s.InCombat && !s.EngagedThisFloor && !(s.BossFloor && NotForBossFloor(p)),
         _ => false,
     };
 

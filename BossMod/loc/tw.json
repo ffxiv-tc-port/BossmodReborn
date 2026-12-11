@@ -9412,5 +9412,53 @@
   },
   "DD_MobApproximate": {
     "message": "在所屬房間的格子外，地圖上的位置只是大概。"
+  },
+  "Deep progression strategy: spend pomanders earlier as the end gets closer": {
+    "message": "深層推進策略：越接近終點越早用魔陶器"
+  },
+  "Needs \"Allow automatic pomander use\". Uses only the pomanders ticked under \"Use one at the right moment when you hold three\", at the same moments, and follows its \"only when you are not in a party\" box. Works alongside the hold-three rule: it can only make a pomander get used earlier, never hold one back.\n\nIt looks at three things: how many floors are left to the end (the late and final stages below), how hard this floor's enchantments are (weakening ones such as Blind, Damage Down, Max HP Down, Amnesia or No Auto-heal, the gloom weather, and Item Penalty), and whether what you hold would last one per floor to the end.\n\n- Serenity: on a floor with Item Penalty, or with both a weakening enchantment and gloom. With only one of those, when you hold the late-stage minimum below or enough to last to the end.\n- Frailty, Petrification, Lethargy, Storms (normal floors): in the final stage when the floor has any enchantment pressure; in the late stage with Item Penalty / both pressures or the late-stage minimum; at any stage when what you hold lasts to the end.\n- Flight (when walking to the Cairn of Passage, only if the next floor is a normal floor): always in the final stage; in the late stage with the late-stage minimum; at any stage when what you hold lasts to the end.\n- Strength and Steel: in the late and final stages whenever they are not active.\n\nWrites one line to the log per floor with the stage, pressure and what you hold.": {
+    "message": "需要開啟「允許自動使用魔陶器／魔科學器」。只用「拿滿 3 個時，在適合的時機自動用掉一個」裡勾選的種類、在同樣的時機使用，也照它的「只在沒有組隊時生效」。與「拿滿 3 個」並存：只會讓魔陶器更早用，不會把它留著不用。\n\n看三件事：離終點還幾層（下面的後段與最後階段）、本層魔法效果的壓力（削弱類：失明、傷害降低、最大HP減少、能力封印、HP自然恢復無效；妖霧天候；禁止使用道具），以及手上的數量夠不夠每層用一個撐到終點。\n\n- 魔法效果解除：本層有禁止使用道具，或削弱類與妖霧同時有時用。只有其中一種時，手上達到下面的後段最低持有數，或夠撐到終點才用。\n- 弱化敵人、石化敵人、緩速、大漩渦（一般層）：最後階段本層有任何壓力就用；後段要有禁止使用道具或兩種壓力同時有，或達到後段最低持有數；任何階段只要手上的數量夠撐到終點就用。\n- 減少敵人（走向傳送裝置時，只在下一層是一般層時）：最後階段一定用；後段要達到後段最低持有數；任何階段只要夠撐到終點就用。\n- 強化自身、強化防禦：後段與最後階段只要沒在生效就用。\n\n每層在 log 記一行階段、壓力與持有數。"
+  },
+  "Deep progression: end floor (0 = the deep dungeon's last floor)": {
+    "message": "深層推進：終點樓層（0＝該深層迷宮的最後一層）"
+  },
+  "0 uses the last floor of the deep dungeon you are in: 200 for the Palace of the Dead, 100 for Heaven-on-High and Eureka Orthos, 99 for Pilgrim's Traverse. Set it to the floor you plan to stop at if you are only going part of the way. On floors past this one the strategy does nothing.": {
+    "message": "0＝用所在深層迷宮的最後一層：死者宮殿 200、天之御柱與正統優雷卡 100、朝聖者之路 99。只打到某一層就停的話，設成你打算停的那一層。超過這一層的樓層本策略不做任何事。"
+  },
+  "Deep progression: final stage starts this many floors before the end": {
+    "message": "深層推進：最後階段＝終點前幾層"
+  },
+  "Counted including the end floor: 10 means floors 191-200 of the Palace of the Dead.": {
+    "message": "含終點那一層：10＝死者宮殿 191～200 層。"
+  },
+  "Deep progression: late stage starts this many floors before the end": {
+    "message": "深層推進：後段＝終點前幾層"
+  },
+  "Counted including the end floor: 20 means floors 181-190 are the late stage when the final stage is 10.": {
+    "message": "含終點那一層：最後階段設 10 時，20＝181～190 層是後段。"
+  },
+  "Deep progression: late-stage minimum you must hold": {
+    "message": "深層推進：後段最低持有數"
+  },
+  "In the late stage, Frailty / Petrification / Lethargy / Storms and Flight are only used early when you hold at least this many. Serenity on a floor with a single pressure uses the same number.": {
+    "message": "後段時，弱化敵人／石化敵人／緩速／大漩渦與減少敵人要手上至少有這麼多個才提早用。只有一種壓力的樓層用魔法效果解除也看這個數。"
+  },
+  "Deep progression: do not start fights with high-risk enemies (needs MonsterDex)": {
+    "message": "深層推進：不主動開打高風險怪（需要 MonsterDex）"
+  },
+  "Needs the deep progression strategy above. The threat level comes from the MonsterDex plugin. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If MonsterDex is not loaded, is an older version, or has no threat level for an enemy, that enemy is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.": {
+    "message": "需要開啟上面的深層推進策略。威脅程度來自 MonsterDex 插件。達到下面門檻的敵人：自動選怪不會選、不打開怪第一擊，也會向 WrathCombo 的深層迷宮拉怪安全檢查回報不安全。\n\n已經在打你的敵人照常應戰。MonsterDex 沒有載入、版本較舊，或某隻敵人沒有威脅程度資料時，當成「不知道」、照常開打。\n\n每層第一次略過某種敵人時在 log 記一行。"
+  },
+  "Deep progression: high-risk means this threat level or above": {
+    "message": "深層推進：高風險＝威脅程度達到"
+  },
+  "Caution or above": {
+    "message": "注意以上"
+  },
+  "Dangerous or above": {
+    "message": "危險以上"
+  },
+  "Vicious only": {
+    "message": "只有極度危險"
   }
 }

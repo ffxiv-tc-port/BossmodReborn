@@ -335,6 +335,7 @@ public abstract partial class AutoClear : ZoneModule
         //    「WrathCombo 先卸載了」的情況包起來（IpcError 與非 IpcError 都接）。
         _wrathCombo.Dispose();
         DeepDungeonPullSafety.Clear();
+        MonsterDexThreatIpc.Reset();
         DeepDungeonSelectiveInterruptState.Clear();
         FlushPotionSummary();
 
@@ -2707,7 +2708,9 @@ public abstract partial class AutoClear : ZoneModule
         if (player.InCombat)
             _timedEngaged = true;
 
-        if (!Config.PomanderTimedUse || !Config.AllowPomander || Palace.Floor == 0 || BetweenFloors || _chestPomanderPending)
+        var timedOn = Config.PomanderTimedUse;
+        var progressionOn = Config.DeepProgression;
+        if (!(timedOn || progressionOn) || !Config.AllowPomander || Palace.Floor == 0 || BetweenFloors || _chestPomanderPending)
             return;
         if (Config.PomanderTimedUseSoloOnly && InParty())
             return;
@@ -2729,12 +2732,13 @@ public abstract partial class AutoClear : ZoneModule
         if (IsPlayerTransformed(player) || player.FindStatus((uint)SID.Silence) != null || player.FindStatus((uint)SID.Pacification) != null)
             return;
 
-        bool harmful = false, beneficial = false, itemPenalty = false;
+        bool harmful = false, beneficial = false, itemPenalty = false, weakening = false;
         foreach (ref readonly var st in player.Statuses.AsSpan())
         {
             harmful |= PomanderTimingRules.IsHarmfulEnchantment(st.ID);
             beneficial |= PomanderTimingRules.IsBeneficialEnchantment(st.ID);
             itemPenalty |= st.ID == (uint)SID.ItemPenalty;
+            weakening |= PomanderProgressionRules.IsWeakeningEnchantment(st.ID);
         }
         var situation = new PomanderTimingSituation(
             BossFloor: Palace.IsBossFloor,
@@ -2746,11 +2750,12 @@ public abstract partial class AutoClear : ZoneModule
             BeneficialEnchantment: beneficial,
             ItemPenalty: itemPenalty);
 
+        // 數量不足 3 的槽位也放進來：PomanderTimingRules.Pick 自己會跳過，深層推進要看得到。
         Span<PomanderSlotView> slots = stackalloc PomanderSlotView[DeepDungeonState.NumPomanderSlots];
         for (var i = 0; i < DeepDungeonState.NumPomanderSlots; ++i)
         {
             var st = Palace.Pomanders[i];
-            if (st.Count >= PomanderTimingRules.FullStack)
+            if (st.Count > 0)
                 slots[i] = new(Palace.GetPomanderID(i), st.Count, st.Usable, st.Active);
         }
         var kinds = Config.PomanderTimedUseKinds;
@@ -2758,7 +2763,19 @@ public abstract partial class AutoClear : ZoneModule
         for (var i = 0; i < kinds.Length; ++i)
             enabled[i] = kinds[i] && !_pomanderGiveUp.Contains((PomanderID)i);
 
-        var pick = PomanderTimingRules.Pick(situation, slots, enabled);
+        var pick = timedOn ? PomanderTimingRules.Pick(situation, slots, enabled) : PomanderID.None;
+        var progression = default(ProgressionSituation);
+        var byProgression = false;
+        if (progressionOn)
+        {
+            progression = BuildProgressionSituation(weakening, itemPenalty, out var endFloor);
+            LogProgressionFloor(progression, endFloor, weakening, itemPenalty, slots);
+            if (pick == PomanderID.None)
+            {
+                pick = PomanderProgressionRules.Pick(situation, progression, ProgressionThresholdsFromConfig(), slots, enabled);
+                byProgression = pick != PomanderID.None;
+            }
+        }
         if (pick == PomanderID.None)
         {
             _timedAttemptKind = PomanderID.None;
@@ -2770,9 +2787,111 @@ public abstract partial class AutoClear : ZoneModule
 
         Service.Logger.Information(
             $"[DD] 魔陶器時機：送出「{PomanderLogName(pick)}」（{PomanderTimingRules.TimingOf(pick)}）第 {_timedAttempts}/{SpecialItemMaxAttempts} 次；" +
-            $"樓層 {Palace.Floor}、進層 {(now - _timedFloorSince).TotalSeconds:f1} 秒、戰鬥中={player.InCombat}、本層接戰過={_timedEngaged}、走向傳送裝置={_autoPassageWalking}；{PenaltyStatusText(player)}");
+            $"樓層 {Palace.Floor}、進層 {(now - _timedFloorSince).TotalSeconds:f1} 秒、戰鬥中={player.InCombat}、本層接戰過={_timedEngaged}、走向傳送裝置={_autoPassageWalking}；{PenaltyStatusText(player)}" +
+            (byProgression ? $"；深層推進：階段 {progression.Stage}、壓力 {progression.Pressure}、存量 {Palace.GetPomanderState(pick).Count}、含本層剩有怪層數 {progression.NormalFloorsLeft}" : ""));
         hints.ActionsToExecute.Push(new ActionID(ActionType.Pomander, (uint)pick), null, ActionQueue.Priority.VeryHigh);
         _timedPushedThisFrame = true;
+    }
+
+    #endregion
+
+    #region 深層推進策略（Config.DeepProgression）
+
+    private static readonly TimeSpan ProgressionWeatherInterval = TimeSpan.FromSeconds(1);
+    private (DeepDungeonState.DungeonType, byte) _progressionLoggedFloor = (default, 255);
+    private DateTime _progressionWeatherReadAt;
+    private int _progressionWeather = -1;
+
+    private ProgressionThresholds ProgressionThresholdsFromConfig()
+        => new(Config.DeepProgressionFinalFloors, Config.DeepProgressionLateFloors, Config.DeepProgressionLateMinStock);
+
+    private static int DungeonLastFloor(DeepDungeonState.DungeonType d) => d switch
+    {
+        DeepDungeonState.DungeonType.POTD => PomanderProgressionRules.PotdLastFloor,
+        DeepDungeonState.DungeonType.HOH => PomanderProgressionRules.HohLastFloor,
+        DeepDungeonState.DungeonType.EO => PomanderProgressionRules.EoLastFloor,
+        DeepDungeonState.DungeonType.PT => PomanderProgressionRules.PtLastFloor,
+        _ => 0,
+    };
+
+    private ProgressionSituation BuildProgressionSituation(bool weakening, bool itemPenalty, out int endFloor)
+    {
+        var pilgrims = Palace.DungeonId == DeepDungeonState.DungeonType.PT;
+        endFloor = PomanderProgressionRules.EndFloor(Config.DeepProgressionEndFloor, DungeonLastFloor(Palace.DungeonId));
+        int floor = Palace.Floor;
+        return new(
+            PomanderProgressionRules.StageOf(floor, endFloor, ProgressionThresholdsFromConfig()),
+            PomanderProgressionRules.PressureOf(weakening, IsGloomWeather(), itemPenalty),
+            PomanderProgressionRules.NormalFloorsBetween(floor, endFloor, pilgrims),
+            PomanderProgressionRules.NormalFloorsBetween(floor + 1, endFloor, pilgrims),
+            floor + 1 > endFloor || PomanderProgressionRules.IsBossFloor(floor + 1, pilgrims));
+    }
+
+    /// <summary>妖霧＝Weather 17／27（台服 Weather 表兩列同名）；讀不到當成沒有。</summary>
+    /// <remarks>CS 位址解不出時 <c>Instance()</c>／成員函式擲可攔的例外，不是 AVE；每秒最多讀一次。</remarks>
+    private unsafe bool IsGloomWeather()
+    {
+        var now = World.CurrentTime;
+        if (now >= _progressionWeatherReadAt + ProgressionWeatherInterval || now < _progressionWeatherReadAt)
+        {
+            _progressionWeatherReadAt = now;
+            try
+            {
+                var wm = FFXIVClientStructs.FFXIV.Client.Game.WeatherManager.Instance();
+                _progressionWeather = wm != null ? wm->GetCurrentWeather() : -1;
+            }
+            catch (Exception)
+            {
+                _progressionWeather = -1;
+            }
+        }
+        return _progressionWeather is 17 or 27;
+    }
+
+    private void LogProgressionFloor(in ProgressionSituation s, int endFloor, bool weakening, bool itemPenalty, ReadOnlySpan<PomanderSlotView> slots)
+    {
+        var key = (Palace.DungeonId, Palace.Floor);
+        if (_progressionLoggedFloor == key)
+            return;
+        _progressionLoggedFloor = key;
+        var held = new StringBuilder();
+        foreach (ref readonly var slot in slots)
+        {
+            if (slot.Id == PomanderID.None || slot.Count == 0)
+                continue;
+            if (held.Length > 0)
+                held.Append('、');
+            held.Append($"{PomanderLogName(slot.Id)}×{slot.Count}");
+        }
+        Service.Logger.Information(
+            $"[DD] 深層推進：樓層 {Palace.Floor}（終點 {endFloor}、含本層剩 {PomanderProgressionRules.FloorsLeft(Palace.Floor, endFloor)} 層、其中有怪 {s.NormalFloorsLeft} 層）階段 {s.Stage}；" +
+            $"壓力 {s.Pressure}（削弱類={weakening}、妖霧={(_progressionWeather < 0 ? "?" : (_progressionWeather is 17 or 27).ToString())}（天候 {(_progressionWeather < 0 ? "?" : _progressionWeather.ToString())}）、禁止使用道具={itemPenalty}）；" +
+            $"持有：{(held.Length > 0 ? held.ToString() : "無")}");
+    }
+
+    private readonly HashSet<uint> _threatSkipLogged = [];
+    private (DeepDungeonState.DungeonType, byte) _threatSkipLogFloor = (default, 255);
+
+    /// <summary>深層推進開著、這隻還沒在打你、MonsterDex 說牠的威脅程度達門檻 ⇒ 不主動開打。只在框架執行緒呼叫。</summary>
+    private bool SkipForThreat(Actor a, Actor player)
+    {
+        if (!Config.DeepProgression || !Config.DeepProgressionAvoidThreat)
+            return false;
+        var engaged = a.InCombat || a.AggroPlayer || a.TargetID == player.InstanceID;
+        if (engaged)
+            return false;
+        var threat = MonsterDexThreatIpc.GetThreat(a.NameID);
+        if (!ThreatAvoidRules.ShouldSkip(threat, (int)Config.DeepProgressionAvoidThreatLevel, false))
+            return false;
+        var key = (Palace.DungeonId, Palace.Floor);
+        if (_threatSkipLogFloor != key)
+        {
+            _threatSkipLogFloor = key;
+            _threatSkipLogged.Clear();
+        }
+        if (_threatSkipLogged.Add(a.NameID))
+            Service.Logger.Information($"[DD] 深層推進：樓層 {Palace.Floor} 不主動開打「{a.Name}」（NameID {a.NameID}，MonsterDex 威脅程度 {ThreatAvoidRules.Name(threat)}，門檻 {ThreatAvoidRules.Name((int)Config.DeepProgressionAvoidThreatLevel)} 以上）");
+        return true;
     }
 
     #endregion
@@ -3416,7 +3535,7 @@ public abstract partial class AutoClear : ZoneModule
                     }
                 }
 
-                if (!hasDangerousStatus)
+                if (!hasDangerousStatus && !SkipForThreat(pp.Actor, player))
                 {
                     pickBetterTarget(pp.Actor);
                 }
@@ -3801,6 +3920,8 @@ public abstract partial class AutoClear : ZoneModule
             if (IsDangerousOutOfCombatStatus(statuses[i].ID))
                 return;
         }
+        if (SkipForThreat(target, player))
+            return;
 
         // 依序挑第一個「這個等級真的會了、而且射程也到了」的候選。
         // 🔴 IsUnlocked 這一關不能省：不查的話 L1 龍騎會一直推還沒學會的貫穿尖，

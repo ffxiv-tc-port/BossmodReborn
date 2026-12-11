@@ -451,6 +451,49 @@ public sealed class AutoDDConfig : ConfigNode
         tooltip: "BMR tells your rotation (its own, or WrathCombo through IPC) which enemy casts should be interrupted. With this on, on normal floors only the casts that cannot be dodged or stall the fight are flagged (for example Infatuation, Horrisonous Blast, Mucin, Void Blizzard); casts you can walk out of or avoid with line of sight are left alone so the interrupt is ready for the ones that matter.\n\nBoss floors are unchanged. This only changes what BMR flags; whether your rotation plugin follows the flags is up to that plugin.\n\nWrathCombo's deep dungeon selective interrupt option only filters while this is on and this module is running; otherwise it interrupts as usual.")]
     public bool DeepDungeonSelectiveInterrupt = false;
 
+    // 深層推進策略：新功能＝預設全關；門檻是我方自訂的起始值，可調。
+    [PropertyDisplay("Deep progression strategy: spend pomanders earlier as the end gets closer",
+        tooltip: "Needs \"Allow automatic pomander use\". Uses only the pomanders ticked under \"Use one at the right moment when you hold three\", at the same moments, and follows its \"only when you are not in a party\" box. Works alongside the hold-three rule: it can only make a pomander get used earlier, never hold one back.\n\nIt looks at three things: how many floors are left to the end (the late and final stages below), how hard this floor's enchantments are (weakening ones such as Blind, Damage Down, Max HP Down, Amnesia or No Auto-heal, the gloom weather, and Item Penalty), and whether what you hold would last one per floor to the end.\n\n- Serenity: on a floor with Item Penalty, or with both a weakening enchantment and gloom. With only one of those, when you hold the late-stage minimum below or enough to last to the end.\n- Frailty, Petrification, Lethargy, Storms (normal floors): in the final stage when the floor has any enchantment pressure; in the late stage with Item Penalty / both pressures or the late-stage minimum; at any stage when what you hold lasts to the end.\n- Flight (when walking to the Cairn of Passage, only if the next floor is a normal floor): always in the final stage; in the late stage with the late-stage minimum; at any stage when what you hold lasts to the end.\n- Strength and Steel: in the late and final stages whenever they are not active.\n\nWrites one line to the log per floor with the stage, pressure and what you hold.")]
+    public bool DeepProgression = false;
+
+    [PropertyDisplay("Deep progression: end floor (0 = the deep dungeon's last floor)",
+        tooltip: "0 uses the last floor of the deep dungeon you are in: 200 for the Palace of the Dead, 100 for Heaven-on-High and Eureka Orthos, 99 for Pilgrim's Traverse. Set it to the floor you plan to stop at if you are only going part of the way. On floors past this one the strategy does nothing.")]
+    [PropertySlider(0, 200)]
+    public int DeepProgressionEndFloor = 0;
+
+    [PropertyDisplay("Deep progression: final stage starts this many floors before the end",
+        tooltip: "Counted including the end floor: 10 means floors 191-200 of the Palace of the Dead.")]
+    [PropertySlider(1, 50)]
+    public int DeepProgressionFinalFloors = 10;
+
+    [PropertyDisplay("Deep progression: late stage starts this many floors before the end",
+        tooltip: "Counted including the end floor: 20 means floors 181-190 are the late stage when the final stage is 10.")]
+    [PropertySlider(1, 100)]
+    public int DeepProgressionLateFloors = 20;
+
+    [PropertyDisplay("Deep progression: late-stage minimum you must hold",
+        tooltip: "In the late stage, Frailty / Petrification / Lethargy / Storms and Flight are only used early when you hold at least this many. Serenity on a floor with a single pressure uses the same number.")]
+    [PropertySlider(1, 3)]
+    public int DeepProgressionLateMinStock = 3;
+
+    [PropertyDisplay("Deep progression: do not start fights with high-risk enemies (needs MonsterDex)",
+        tooltip: "Needs the deep progression strategy above. The threat level comes from the MonsterDex plugin. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If MonsterDex is not loaded, is an older version, or has no threat level for an enemy, that enemy is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.")]
+    public bool DeepProgressionAvoidThreat = false;
+
+    [PropertyDisplay("Deep progression: high-risk means this threat level or above")]
+    public DeepProgressionThreat DeepProgressionAvoidThreatLevel = DeepProgressionThreat.Dangerous;
+
+    /// <summary>數值＝MonsterDex 威脅程度編號（沒有 0：預設值由欄位初始式給，消費端另把 &lt;2 當成不避開）。</summary>
+    public enum DeepProgressionThreat : byte
+    {
+        [PropertyDisplay("Caution or above")]
+        Caution = 2,
+        [PropertyDisplay("Dangerous or above")]
+        Dangerous = 3,
+        [PropertyDisplay("Vicious only")]
+        Vicious = 4,
+    }
+
     #region 逐魔陶器的自動使用開關
 
     /// <summary>

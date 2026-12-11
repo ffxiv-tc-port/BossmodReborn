@@ -11,7 +11,8 @@ public static class DeepDungeonPullSafety
     private const long StaleMs = 2000;
     private const long LogIntervalMs = 10000;
 
-    public sealed record class Entry(ulong Id, string Name, int Floor, int Companions, ulong CompanionKey, string Detail);
+    /// <param name="Threat">深層推進「不主動開高風險怪」判定的 MonsterDex 威脅程度；0＝不是因為這條而不安全。</param>
+    public sealed record class Entry(ulong Id, string Name, int Floor, int Companions, ulong CompanionKey, string Detail, int Threat = 0);
 
     private static volatile Entry[] _unsafe = [];
     private static long _publishedAtMs;
@@ -63,7 +64,10 @@ public static class DeepDungeonPullSafety
             if (_lastLogMs.Count > 256)
                 _lastLogMs.Clear();
         }
-        Service.Logger.Information($"[DD] 拉怪安全：樓層 {e.Floor}，拉「{e.Name}」（{e.Id:X}）會一起帶上 {e.Companions} 隻沒仇恨的怪（{e.Detail}），回報不安全");
+        if (e.Companions >= UnsafeCompanions)
+            Service.Logger.Information($"[DD] 拉怪安全：樓層 {e.Floor}，拉「{e.Name}」（{e.Id:X}）會一起帶上 {e.Companions} 隻沒仇恨的怪（{e.Detail}），回報不安全");
+        else
+            Service.Logger.Information($"[DD] 拉怪安全：樓層 {e.Floor}，「{e.Name}」（{e.Id:X}）是高風險怪（MonsterDex 威脅程度 {ThreatAvoidRules.Name(e.Threat)}），深層推進不主動開打，回報不安全");
     }
 }
 
@@ -73,7 +77,7 @@ public abstract partial class AutoClear
     private const float PullSafetyCandidateRange = 50f;
 
     private readonly List<Actor> _pullSleeping = [];
-    private readonly List<(Actor Target, int Count, ulong Key)> _pullUnsafe = [];
+    private readonly List<(Actor Target, int Count, ulong Key, int Threat)> _pullUnsafe = [];
     private readonly List<string> _pullNames = [];
 
     // 一隻沒仇恨的怪 M 會被一起帶上＝玩家位置或目標位置落在 M 的偵測圓內（hitbox＋仇恨迴避半徑，死者宮殿擬態怪另加）。
@@ -118,14 +122,15 @@ public abstract partial class AutoClear
                     key = key * 31 + m.InstanceID;
                 }
             }
-            if (count >= DeepDungeonPullSafety.UnsafeCompanions)
-                _pullUnsafe.Add((t, count, key));
+            var threat = SkipForThreat(t, player) ? MonsterDexThreatIpc.GetThreat(t.NameID) : 0;
+            if (count >= DeepDungeonPullSafety.UnsafeCompanions || threat > 0)
+                _pullUnsafe.Add((t, count, key, threat));
         }
 
         var cur = DeepDungeonPullSafety.Current;
         var same = cur.Length == _pullUnsafe.Count;
         for (var i = 0; same && i < cur.Length; ++i)
-            same = cur[i].Id == _pullUnsafe[i].Target.InstanceID && cur[i].Companions == _pullUnsafe[i].Count && cur[i].CompanionKey == _pullUnsafe[i].Key && cur[i].Floor == Palace.Floor;
+            same = cur[i].Id == _pullUnsafe[i].Target.InstanceID && cur[i].Companions == _pullUnsafe[i].Count && cur[i].CompanionKey == _pullUnsafe[i].Key && cur[i].Floor == Palace.Floor && cur[i].Threat == _pullUnsafe[i].Threat;
         if (same)
         {
             DeepDungeonPullSafety.Publish(cur);
@@ -135,7 +140,7 @@ public abstract partial class AutoClear
         var next = new DeepDungeonPullSafety.Entry[_pullUnsafe.Count];
         for (var i = 0; i < next.Length; ++i)
         {
-            var (t, count, key) = _pullUnsafe[i];
+            var (t, count, key, threat) = _pullUnsafe[i];
             _pullNames.Clear();
             for (var j = 0; j < n; ++j)
             {
@@ -146,7 +151,7 @@ public abstract partial class AutoClear
                 if ((m.Position - pp).LengthSq() <= r * r || (m.Position - t.Position).Length() <= r + t.HitboxRadius)
                     _pullNames.Add($"{m.Name} {m.InstanceID:X}");
             }
-            next[i] = new(t.InstanceID, t.Name, Palace.Floor, count, key, string.Join("、", _pullNames));
+            next[i] = new(t.InstanceID, t.Name, Palace.Floor, count, key, string.Join("、", _pullNames), threat);
         }
         DeepDungeonPullSafety.Publish(next);
     }
