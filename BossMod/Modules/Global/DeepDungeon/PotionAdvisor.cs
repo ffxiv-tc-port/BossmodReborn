@@ -253,7 +253,22 @@ public abstract partial class AutoClear
         var d = DeepDungeonPotionAdvisor.Decide(s);
         LogOutOfCombatHealSkip(player, s);
         LogHealDeferred(s, d);
-        if (!d.WantRegen && !d.WantHeal)
+        var bigHit = Config.BigHitTopUp ? NextKnownBigHit(hints) : default;
+        var topUp = new TopUpInput
+        {
+            Fraction = bigHit.Fraction,
+            SecondsToHit = bigHit.Fraction > 0 ? (bigHit.At - World.CurrentTime).TotalSeconds : 0,
+            Margin = Config.BigHitTopUpMargin / 100.0,
+            CurrentHP = s.CurrentHP,
+            PendingDamage = s.PendingDamage,
+            DeferrableDamage = s.DeferrableDamage,
+            InCombat = s.InCombat,
+            HotActive = s.HotActive,
+            HotTicksLeft = s.HotTicksLeft,
+        };
+        var topUpWanted = BigHitTopUp.BelowNeed(topUp);
+        TrackBigHit(bigHit, s.CurrentHP, false);
+        if (!d.WantRegen && !d.WantHeal && !topUpWanted)
         {
             _regenPushing = _healPushing = false;
             return;
@@ -268,7 +283,7 @@ public abstract partial class AutoClear
 
         var regenCount = 0;
         var regenReadyIn = 0f;
-        if (d.WantRegen)
+        if (d.WantRegen || topUpWanted)
         {
             regenReadyIn = defs[regenAid]?.ReadyIn(cds, duty) ?? float.MaxValue;
             regenCount = inv->GetInventoryItemCount(regenAid.ID, false, false, false);
@@ -280,7 +295,7 @@ public abstract partial class AutoClear
         var bestAmount = -1f;
         var second = -1;
         var healReadyIn = 0f;
-        if (d.WantHeal)
+        if (d.WantHeal || topUpWanted)
         {
             var pars = HealPotionParams();
             for (var i = 0; i < HealPotionCandidates.Length; ++i)
@@ -304,28 +319,58 @@ public abstract partial class AutoClear
 
         d = DeepDungeonPotionAdvisor.Decide(s);
 
-        if (d.Heal)
+        var plan = default(TopUpPlan);
+        if (topUpWanted)
+        {
+            topUp.RegenAllowed = s.Usable && s.RegenConsent && s.RegenReady && s.RegenInStock;
+            topUp.HealAllowed = s.Usable && s.HealReady && s.HealInStock;
+            topUp.HealAmount = best >= 0 ? bestAmount / maxHP : 0;
+            plan = BigHitTopUp.Plan(topUp);
+            _hitShort |= plan.Short;
+            LogTopUpShort(bigHit, topUp, plan, regenAid, best >= 0);
+        }
+        var topUpHeal = plan.DrinkHeal && !d.Heal;
+        var topUpRegen = plan.DrinkRegen && !d.Regen;
+
+        if (d.Heal || topUpHeal)
         {
             var aid = HealPotionCandidates[best];
             hints.ActionsToExecute.Push(aid, player, ActionQueue.Priority.VeryHigh);
             if (!_healPushing)
             {
                 ++_potHealCount;
-                LogHealPush(player, s, d, aid, bestAmount, second, maxHP);
+                if (topUpHeal)
+                {
+                    ++_fightTopUpCount;
+                    LogTopUpPush(aid, bigHit, topUp, plan);
+                }
+                else
+                {
+                    LogHealPush(player, s, d, aid, bestAmount, second, maxHP);
+                }
             }
         }
-        _healPushing = d.Heal;
+        _healPushing = d.Heal || topUpHeal;
 
-        if (d.Regen)
+        if (d.Regen || topUpRegen)
         {
-            hints.ActionsToExecute.Push(regenAid, player, ActionQueue.Priority.Medium);
+            // 大招前補的秘藥用高優先：判定前來得及多跳一次才有用
+            hints.ActionsToExecute.Push(regenAid, player, topUpRegen ? ActionQueue.Priority.VeryHigh : ActionQueue.Priority.Medium);
             if (!_regenPushing)
             {
                 ++_potRegenCount;
-                LogRegenPush(s, d, regenAid, engaged, gate, gatePct);
+                if (topUpRegen)
+                {
+                    ++_fightTopUpCount;
+                    LogTopUpPush(regenAid, bigHit, topUp, plan);
+                }
+                else
+                {
+                    LogRegenPush(s, d, regenAid, engaged, gate, gatePct);
+                }
             }
         }
-        _regenPushing = d.Regen;
+        _regenPushing = d.Regen || topUpRegen;
 
         string? why = null;
         if (d.WantHeal && !d.Heal)
@@ -345,6 +390,28 @@ public abstract partial class AutoClear
             _potionBlockedLogAfter = World.CurrentTime.AddSeconds(NoPotionLogIntervalSeconds);
             Service.Logger.Information($"[DD] {why}｜{(s.InCombat ? "交戰中" : "脫戰")} HP {s.HP * 100:f0}%");
         }
+    }
+
+    private DateTime _topUpShortLoggedFor;
+
+    private static string HitName(uint aid) => new ActionID(ActionType.Spell, aid).Name();
+
+    private void LogTopUpPush(ActionID potion, in BigHit hit, in TopUpInput i, in TopUpPlan plan)
+        => Service.Logger.Information(
+            $"[DD] 大招前補血：喝 {potion.Name()}｜{HitName(hit.Aid)} {i.SecondsToHit:f1} 秒後扣 {i.Fraction * 100:f0}%＋邊際 {i.Margin * 100:f0}%＝需要 {plan.Need * 100:f0}%" +
+            $"｜目前 HP {i.CurrentHP * 100:f0}%（待生效傷害 {i.PendingDamage * 100:f0}%），不喝預估 {plan.Projected * 100:f0}%、能喝的都喝預估 {plan.Best * 100:f0}%");
+
+    /// <summary>同一發大招只記一行（判定時刻差 2 秒內算同一發）。</summary>
+    private void LogTopUpShort(in BigHit hit, in TopUpInput i, in TopUpPlan plan, ActionID regenAid, bool healInStock)
+    {
+        if (!plan.Short || Math.Abs((hit.At - _topUpShortLoggedFor).TotalSeconds) <= 2)
+            return;
+        _topUpShortLoggedFor = hit.At;
+        var regen = regenAid == default ? "這裡沒有秘藥" : i.HotActive ? "已在回復中" : i.RegenAllowed ? "會喝" : "不能喝（沒勾自動喝、冷卻中、沒貨或變身／禁止道具）";
+        var heal = !healInStock ? "背包裡沒有" : i.HealAllowed ? "算進去了" : "冷卻中或不能用";
+        Service.Logger.Information(
+            $"[DD] 大招前補血：藥水補不到｜{HitName(hit.Aid)} {i.SecondsToHit:f1} 秒後扣 {i.Fraction * 100:f0}%，需要 {plan.Need * 100:f0}%；不喝預估 {plan.Projected * 100:f0}%、藥水全用 {plan.Best * 100:f0}%" +
+            $"（秘藥{regen}、治療劑{heal}）｜差的要靠其他治療（例：內丹）或在這一發前打倒首領");
     }
 
     private void LogOutOfCombatHealSkip(Actor player, in DeepDungeonPotionAdvisor.Snapshot s)

@@ -27,6 +27,36 @@ class Trounce(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Troun
 class EclipticMeteor(BossModule module) : Components.RaidwideCast(module, (uint)AID.EclipticMeteor, "Kill him before he kills you! 80% max HP damage incoming!");
 class Thunderbolt(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Thunderbolt, new AOEShapeCone(16.6f, 60f.Degrees()));
 
+// 15% 以下黃道隕石不停循環：判定間隔 10.1～10.2 秒、首發最早在過 15% 後 7.6 秒判定（錄影 3 次嘗試共 7 發，間隔不會越來越密）。
+// 讀條中由 EclipticMeteor 預告；這裡補讀條之間與首發讀條前的空檔，讓喝藥可以在上一發打到後就開始規劃下一發。
+class EclipticMeteorLoop : BossComponent
+{
+    private const float IntervalSeconds = 10.1f;
+    private const float FirstHitSeconds = 7.6f;
+    private readonly DateTime _enteredAt;
+    private DateTime _lastResolve;
+
+    public EclipticMeteorLoop(BossModule module) : base(module)
+    {
+        _enteredAt = WorldState.CurrentTime;
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.EclipticMeteor)
+            _lastResolve = WorldState.CurrentTime;
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (Module.PrimaryActor.CastInfo?.Action.ID == (uint)AID.EclipticMeteor)
+            return;
+        var next = _lastResolve != default ? _lastResolve.AddSeconds(IntervalSeconds) : _enteredAt.AddSeconds(FirstHitSeconds);
+        if (next >= WorldState.CurrentTime)
+            hints.AddPredictedDamage(Raid.WithSlot().Mask(), next, AIHints.PredictedDamageType.Raidwide, (uint)AID.EclipticMeteor);
+    }
+}
+
 class EncounterHints : BossComponent
 {
     private int NumCast;
@@ -136,6 +166,7 @@ class DD180DendainsonneStates : StateMachineBuilder
             .Raw.Update = () => Module.PrimaryActor.IsDestroyed || Module.PrimaryActor.HPMP.CurHP <= Breakpoint4;
         DeathPhase(4, StateCommon("Enrage", 60f))
             .ActivateOnEnter<EclipticMeteor>()
+            .ActivateOnEnter<EclipticMeteorLoop>()
             .DeactivateOnEnter<EncounterHints>();
     }
 

@@ -2756,7 +2756,11 @@ public abstract partial class AutoClear : ZoneModule
         {
             var st = Palace.Pomanders[i];
             if (st.Count > 0)
-                slots[i] = new(Palace.GetPomanderID(i), st.Count, st.Usable, st.Active);
+            {
+                var id = Palace.GetPomanderID(i);
+                // 強化自身／強化防禦的欄位不設「生效中」旗標：看得到狀態時用狀態補，免得效果還在時又用一個
+                slots[i] = new(id, st.Count, st.Usable, st.Active || SelfBuffOn(player, id));
+            }
         }
         var kinds = Config.PomanderTimedUseKinds;
         Span<bool> enabled = stackalloc bool[kinds.Length];
@@ -3101,7 +3105,9 @@ public abstract partial class AutoClear : ZoneModule
             _potionBossLoggedFloor = Palace.Floor;
             Service.Logger.Information($"[DD] BOSS 戰：樓層 {Palace.Floor} 由 BOSS 模組接手，喝藥照常判斷（{(Config.PotionAdvisor ? "喝藥判斷模組，用 BOSS 層門檻" : "舊的保命藥水")}）。");
         }
+        UpdateBossFightLog(player, true);
         UpdatePotions(player, hints);
+        UpdateBossFloorPomanders(player, hints, _healPushing || _regenPushing);
     }
 
     private byte _potionBossLoggedFloor = 255;
@@ -3120,10 +3126,12 @@ public abstract partial class AutoClear : ZoneModule
         //    它若掛在 DeepDungeonAI（自動循環模組）上，沒有目標時那整條管線是關的——
         //    踩到陷阱多半正是趕路、沒有目標的時候，也就是說它在最需要的那一刻保證不會觸發。
         //    Boss 層與換層途中一樣會被打，所以也不受下面兩個條件限制。
+        UpdateBossFightLog(player, false);
         UpdatePotions(player, hints);
         // 魅魔化要在 BOSS 層用，所以排在 BOSS 層的提早返回之前。
         UpdatePomanderTimedUse(player, hints);
         UpdateTacticalPomanders(player, hints);
+        UpdateBossFloorPomanders(player, hints, _timedPushedThisFrame || _healPushing || _regenPushing);
 
         if (Palace.IsBossFloor || BetweenFloors)
         {

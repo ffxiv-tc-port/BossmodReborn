@@ -9460,5 +9460,38 @@
   },
   "Vicious only": {
     "message": "只有極度危險"
+  },
+  "Boss floors: use Strength, Steel and Raising for the boss fight": {
+    "message": "首領層：首領戰使用魔陶器：強化自身、強化防禦、復生"
+  },
+  "Needs \"Allow automatic pomander use\". Only when you are not in a party.\n\nOn a boss floor, before the pull and during the fight (including the retry after Raising brings you back, when the boss starts over and your buffs are gone):\n- Raising: used whenever you hold one and none is active, so a death means a retry instead of starting the deep dungeon over.\n- Strength: used when its effect is not on you, so the fight ends sooner.\n- Steel: used when its effect is not on you; it lowers ordinary damage, so fewer potions are needed. It does not reduce damage that takes a fixed share of max HP, such as Ecliptic Meteor on floor 180 (80% every time, with or without Steel).\n\nDuring the fight nothing is used while the boss is below the HP threshold below (its burst phase) or within 12 seconds of a predicted hit: each pomander locks your actions for 2.1 seconds.\n\nIn the Palace of the Dead Strength and Steel are reused if their effect wears off; elsewhere at most one of each per attempt, because their effect has not been checked there.": {
+    "message": "需要開啟「允許自動使用魔陶器／魔科學器」。只在沒有隊友時。\n\n在首領層的開打前與戰鬥中（包含被復生救起後重打：首領重新開始、身上的增益已經消失）：\n- 復生：手上有、而且沒有生效中的復生就用，死了是重打這一層，不是從頭來過。\n- 強化自身：身上沒有效果就用，縮短戰鬥時間。\n- 強化防禦：身上沒有效果就用，減輕一般傷害、少喝藥。對扣最大 HP 固定比例的傷害無效，例如 180 層的黃道隕石（有沒有開都是 80%）。\n\n戰鬥中，首領 HP 低於下方門檻（爆發段）或 12 秒內有預告的傷害時不用：每用一個魔陶器會有 2.1 秒不能行動。\n\n死者宮殿裡強化自身與強化防禦的效果消失會再用；其他深層迷宮沒驗過效果，每次嘗試各最多一個。"
+  },
+  "Boss floors: Raising": {
+    "message": "首領層：復生"
+  },
+  "Boss floors: Strength": {
+    "message": "首領層：強化自身"
+  },
+  "Boss floors: Steel": {
+    "message": "首領層：強化防禦"
+  },
+  "Boss floors: during the fight, only while the boss has at least this much HP (%)": {
+    "message": "首領層：戰鬥中只在首領 HP 不低於此值時使用（%）"
+  },
+  "Before the pull the HP is not checked. 20 keeps pomanders out of floor 180's last stretch (Ecliptic Meteor starts at 15%), where every second of attacking counts.": {
+    "message": "開打前不看首領 HP。20 會避開 180 層最後一段（首領 15% 起開始放黃道隕石），那時每一秒都要拿來輸出。"
+  },
+  "Potion advisor: top up HP before a hit that takes a fixed share of max HP": {
+    "message": "喝藥判斷：扣最大 HP 固定比例的大招前先補血"
+  },
+  "Needs the potion advisor. For hits whose damage is a known share of your max HP that no mitigation changes (so far: Ecliptic Meteor on Palace of the Dead floor 180, 80% each time, repeating every 10 seconds below 15% boss HP), it works out your HP when the hit lands - natural regen and the deep dungeon potion already ticking included - and if that is below the damage plus the margin below:\n- drinks the deep dungeon potion if it is not already ticking (needs \"also drink the deep dungeon's own potions\");\n- drinks a healing potion if it still falls short, but not right before the previous hit lands (that would heal into the damage) and not when it would mostly overheal - unless skipping it means dying to the hit.\n\nIf potions alone cannot get you there, one line is written to the log for that hit, so you know other healing (for example Second Wind) has to cover the rest.\n\nOne summary line per boss fight lists the pomanders used and when, your HP before each such hit, and how many potions were drunk.": {
+    "message": "需要喝藥判斷模組。只處理已知扣最大 HP 固定比例、減傷無效的招式（目前：死者宮殿 180 層的黃道隕石，每發 80%，首領 15% 以下約每 10 秒一發）。它會估算這一下打到時你的 HP（含自然回復、身上正在回復的深層迷宮專屬藥水），低於「傷害＋下方邊際」時：\n- 深層迷宮專屬藥水沒有在回復中就喝（需要勾「同時自動使用深層迷宮專屬藥水」）；\n- 還不夠就喝治療劑，但上一下傷害還沒真的打到前不喝（會補進傷害裡），會大半溢補時也不喝，除非不喝就會被這一下打死。\n\n藥水全喝也補不到時，這一發會在紀錄寫一行，讓你知道剩下的要靠其他治療（例如內丹）。\n\n每場首領戰寫一行摘要：用了哪些魔陶器與時間、每發這類大招前的 HP、喝了幾瓶藥。"
+  },
+  "Potion advisor: top-up safety margin above the hit's damage (% of max HP)": {
+    "message": "喝藥判斷：補血要比大招傷害多留的邊際（最大 HP 的 %）"
+  },
+  "5 means HP must be at least 85% before an 80% hit. The estimate leaves out auto-attacks and other damage; the margin covers them.": {
+    "message": "5＝80% 的大招前 HP 至少要 85%。估算沒算普攻等其他傷害，邊際就是留給它們的。"
   }
 }

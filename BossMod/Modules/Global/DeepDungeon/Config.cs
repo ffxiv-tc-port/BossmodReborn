@@ -447,6 +447,25 @@ public sealed class AutoDDConfig : ConfigNode
         tooltip: "Needs \"Allow automatic pomander use\".\n\nOnce Raising is active it stays until it triggers, so using it early does not waste it. Works on any floor the module is running on (Protomander of Raising in Eureka Orthos), not while transformed or under item penalty.\n\nIn a party, Raising revives the first party member who falls, which may not be you. You also keep one fewer Raising in hand to make room when a gold coffer holds a fourth.")]
     public bool KeepRaisingActive = false;
 
+    // 首領層魔陶器：預設開是使用者明確要求的；仍要「Allow automatic pomander use」開著、而且只在沒有隊友時。
+    [PropertyDisplay("Boss floors: use Strength, Steel and Raising for the boss fight",
+        tooltip: "Needs \"Allow automatic pomander use\". Only when you are not in a party.\n\nOn a boss floor, before the pull and during the fight (including the retry after Raising brings you back, when the boss starts over and your buffs are gone):\n- Raising: used whenever you hold one and none is active, so a death means a retry instead of starting the deep dungeon over.\n- Strength: used when its effect is not on you, so the fight ends sooner.\n- Steel: used when its effect is not on you; it lowers ordinary damage, so fewer potions are needed. It does not reduce damage that takes a fixed share of max HP, such as Ecliptic Meteor on floor 180 (80% every time, with or without Steel).\n\nDuring the fight nothing is used while the boss is below the HP threshold below (its burst phase) or within 12 seconds of a predicted hit: each pomander locks your actions for 2.1 seconds.\n\nIn the Palace of the Dead Strength and Steel are reused if their effect wears off; elsewhere at most one of each per attempt, because their effect has not been checked there.")]
+    public bool BossFloorPomanders = true;
+
+    [PropertyDisplay("Boss floors: Raising")]
+    public bool BossFloorRaising = true;
+
+    [PropertyDisplay("Boss floors: Strength")]
+    public bool BossFloorStrength = true;
+
+    [PropertyDisplay("Boss floors: Steel")]
+    public bool BossFloorSteel = true;
+
+    [PropertyDisplay("Boss floors: during the fight, only while the boss has at least this much HP (%)",
+        tooltip: "Before the pull the HP is not checked. 20 keeps pomanders out of floor 180's last stretch (Ecliptic Meteor starts at 15%), where every second of attacking counts.")]
+    [PropertySlider(0, 100)]
+    public int BossFloorPomanderMinBossHP = 20;
+
     [PropertyDisplay("Only flag must-interrupt casts on normal floors",
         tooltip: "BMR tells your rotation (its own, or WrathCombo through IPC) which enemy casts should be interrupted. With this on, on normal floors only the casts that cannot be dodged or stall the fight are flagged (for example Infatuation, Horrisonous Blast, Mucin, Void Blizzard); casts you can walk out of or avoid with line of sight are left alone so the interrupt is ready for the ones that matter.\n\nBoss floors are unchanged. This only changes what BMR flags; whether your rotation plugin follows the flags is up to that plugin.\n\nWrathCombo's deep dungeon selective interrupt option only filters while this is on and this module is running; otherwise it interrupts as usual.")]
     public bool DeepDungeonSelectiveInterrupt = false;
@@ -801,4 +820,14 @@ public sealed class AutoDDConfig : ConfigNode
         tooltip: "Boss floors use the higher of this and the normal threshold above.")]
     [PropertySlider(0, 100)]
     public int BossEmergencyPotionHP = 50;
+
+    // 大招前補血：預設開是使用者明確要求的；只作用在已知「扣最大 HP 固定比例」的招式，其餘維持原判斷。
+    [PropertyDisplay("Potion advisor: top up HP before a hit that takes a fixed share of max HP",
+        tooltip: "Needs the potion advisor. For hits whose damage is a known share of your max HP that no mitigation changes (so far: Ecliptic Meteor on Palace of the Dead floor 180, 80% each time, repeating every 10 seconds below 15% boss HP), it works out your HP when the hit lands - natural regen and the deep dungeon potion already ticking included - and if that is below the damage plus the margin below:\n- drinks the deep dungeon potion if it is not already ticking (needs \"also drink the deep dungeon's own potions\");\n- drinks a healing potion if it still falls short, but not right before the previous hit lands (that would heal into the damage) and not when it would mostly overheal - unless skipping it means dying to the hit.\n\nIf potions alone cannot get you there, one line is written to the log for that hit, so you know other healing (for example Second Wind) has to cover the rest.\n\nOne summary line per boss fight lists the pomanders used and when, your HP before each such hit, and how many potions were drunk.")]
+    public bool BigHitTopUp = true;
+
+    [PropertyDisplay("Potion advisor: top-up safety margin above the hit's damage (% of max HP)",
+        tooltip: "5 means HP must be at least 85% before an 80% hit. The estimate leaves out auto-attacks and other damage; the margin covers them.")]
+    [PropertySlider(0, 20)]
+    public int BigHitTopUpMargin = 5;
 }
