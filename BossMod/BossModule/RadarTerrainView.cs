@@ -166,8 +166,15 @@ public readonly struct RadarTerrainView
     public static Vector2 BitmapOrigin(Vector2 pathfindCenter, int left, int top, int right, int bottom, float pixelSize)
         => pathfindCenter - new Vector2(left + right, top + bottom) * (0.5f * pixelSize);
 
+    /// <summary>黑灰地形模式的顯示中心量化步長（碼）：玩家離圓心不超過步長的 √2／2。</summary>
+    public const float PlayerCenterStep = 0.5f;
+
+    /// <summary>黑灰地形模式的顯示中心：玩家位置量化到 <paramref name="step"/> 的格點。玩家在同一格內移動時中心不變。</summary>
+    public static Vector2 PlayerCenter(Vector2 player, float step)
+        => new(MathF.Round(player.X / step) * step, MathF.Round(player.Y / step) * step);
+
     /// <summary>
-    /// 雷達顯示中心。捲動模式下尋路中心每移一格，顯示視窗相對它的位移就反向移一格，兩者相加使顯示中心在重建之間不動。
+    /// 雷達顯示中心（舊畫法）。捲動模式下尋路中心每移一格，顯示視窗相對它的位移就反向移一格，兩者相加使顯示中心在重建之間不動。
     /// </summary>
     /// <param name="viewX">尋路視窗中心（障礙圖格座標）。</param>
     /// <param name="scrollX">顯示視窗中心（障礙圖格座標），只在捲動模式用。</param>

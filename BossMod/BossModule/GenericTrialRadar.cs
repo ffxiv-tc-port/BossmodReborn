@@ -221,7 +221,7 @@ public sealed class GenericTrialRadar : IDisposable
         var moved = scroll && (!_scroll || Math.Abs(viewX - _scrollX) > _scrollStep || Math.Abs(viewY - _scrollY) > _scrollStep);
         var terrainMode = _dungeon && _config.GenericDungeonRadarTerrain;
         var circle = terrainMode && _config.GenericDungeonRadarCircle;
-        if (moved || scroll != _scroll || !ReferenceEquals(bitmap, _srcBitmap) || halfWidth != _srcHalfWidth || halfHeight != _srcHalfHeight || rotation != _srcRotation
+        if (moved && !terrainMode || scroll != _scroll || !ReferenceEquals(bitmap, _srcBitmap) || halfWidth != _srcHalfWidth || halfHeight != _srcHalfHeight || rotation != _srcRotation
             || terrainMode != _terrainMode || circle != _circle)
         {
             _terrainMode = terrainMode;
@@ -240,7 +240,10 @@ public sealed class GenericTrialRadar : IDisposable
             RebuildBounds(bitmap, view, src.MapResolution);
         }
         var pfc = _hints.PathfindMapCenter;
-        var dc = RadarTerrainView.DisplayCenter(new(pfc.X, pfc.Z), new(_centerOffset.X, _centerOffset.Z), _scroll, _scrollX, _scrollY, viewX, viewY, src.MapResolution);
+        // 黑灰地形模式：中心跟著玩家（量化步長內不動，危險區只在跨格那一幀重算），捲動不參與
+        var dc = _terrainMode && _ws.Party.Player() is { } player
+            ? RadarTerrainView.PlayerCenter(new(player.Position.X, player.Position.Z), RadarTerrainView.PlayerCenterStep)
+            : RadarTerrainView.DisplayCenter(new(pfc.X, pfc.Z), new(_centerOffset.X, _centerOffset.Z), _scroll, _scrollX, _scrollY, viewX, viewY, src.MapResolution);
         var center = new WPos(dc.X, dc.Y);
         if (_arena.Center != center)
         {
