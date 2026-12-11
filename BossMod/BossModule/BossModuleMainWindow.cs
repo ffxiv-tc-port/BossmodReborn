@@ -29,6 +29,12 @@ public sealed class BossModuleMainWindow : UIWindow
         TitleBarButtons.Add(new() { Icon = FontAwesomeIcon.Cog, IconOffset = new(1), Click = _ => OpenModuleConfig() });
     }
 
+    protected override void Dispose(bool disposing)
+    {
+        _genericRadar.Dispose();
+        base.Dispose(disposing);
+    }
+
     public override void PreOpenCheck()
     {
         base.PreOpenCheck();

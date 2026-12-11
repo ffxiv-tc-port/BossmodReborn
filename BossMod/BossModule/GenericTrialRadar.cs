@@ -1,11 +1,16 @@
+using BossMod.Global.DeepDungeon;
 using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Textures.TextureWraps;
+using System.Buffers;
 
 namespace BossMod;
 
 // 沒有專屬模組的討伐戰與大型任務、以及迷宮挑戰裡沒有模組載入時（首領之間的路上、沒有模組的首領）用的雷達：畫 AI 這一幀用的尋路範圍、敵我位置、AIHintsBuilder 從讀條猜出來的危險區。
 // 契約：只讀 AIHints／AIHintsBuilder，不寫回，也不改它們持有的邊界實例（顯示用的邊界自己建）。
 // 只在主執行緒、AIHintsBuilder.Update 之後呼叫；Draw 只在 ShouldShow 為 true 的那一幀呼叫。
-public sealed class GenericTrialRadar
+// 迷宮挑戰有障礙物圖時底下另畫黑灰地形貼圖（同深層迷宮雷達的 TerrainTexels），只是顯示、不影響上面任何內容的判定。
+public sealed class GenericTrialRadar : IDisposable
 {
     private const uint ContentTypeTrial = 4; // ContentFinderCondition.ContentType：討伐殲滅戰
     private const uint ContentTypeRaid = 5; // 大型任務：8 人與 24 人團隊任務都是這一類
@@ -55,12 +60,27 @@ public sealed class GenericTrialRadar
     private int _generation;
     private int _frame;
 
+    // 地形貼圖：來源障礙物圖換了才重建；建失敗時 _terrainBitmap 留著、貼圖為 null＝這張圖不重試。換區或卸載時釋放。
+    private readonly EventSubscription _zoneChanged;
+    private Bitmap? _terrainBitmap;
+    private IDalamudTextureWrap? _terrainTexture;
+    private bool _terrainOn; // 這一幀畫不畫地形（UpdateArena 決定、同一幀的 DrawTerrain 沿用）
+    private Vector2 _terrainOrigin;
+    private Vector2 _terrainSize;
+
     public GenericTrialRadar(WorldState ws, AIHints hints, AIHintsBuilder builder)
     {
         _ws = ws;
         _hints = hints;
         _builder = builder;
         _arena = new(default, new ArenaBoundsSquare(1f));
+        _zoneChanged = ws.CurrentZoneChanged.Subscribe(_ => ReleaseTerrain());
+    }
+
+    public void Dispose()
+    {
+        _zoneChanged.Dispose();
+        ReleaseTerrain();
     }
 
     // 在討伐戰或大型任務裡、這個副本沒有會載入的模組，或在迷宮挑戰裡（有沒有模組由呼叫端看「現在有沒有模組載入」），
@@ -138,6 +158,7 @@ public sealed class GenericTrialRadar
         _arena.Begin(cameraAzimuth);
         try
         {
+            DrawTerrain(cameraAzimuth);
             DrawContents(pc);
         }
         catch (Exception ex)
@@ -194,8 +215,9 @@ public sealed class GenericTrialRadar
             }
             RebuildBounds(bitmap, view, src.MapResolution);
         }
-        // 捲動模式：尋路中心每移一格，顯示視窗相對它的位移就反向移一格，兩者相加使顯示中心在重建之間不動
-        var center = _hints.PathfindMapCenter + _centerOffset + (_scroll ? new WDir(_scrollX - viewX, _scrollY - viewY) * src.MapResolution : default);
+        var pfc = _hints.PathfindMapCenter;
+        var dc = RadarTerrainView.DisplayCenter(new(pfc.X, pfc.Z), new(_centerOffset.X, _centerOffset.Z), _scroll, _scrollX, _scrollY, viewX, viewY, src.MapResolution);
+        var center = new WPos(dc.X, dc.Y);
         if (_arena.Center != center)
         {
             _arena.Center = center;
@@ -205,6 +227,84 @@ public sealed class GenericTrialRadar
         {
             _screenHalfSize = _arena.ScreenHalfSize;
             ++_generation;
+        }
+        UpdateTerrain(bitmap, view);
+    }
+
+    private void UpdateTerrain(Bitmap? bitmap, Bitmap.Rect view)
+    {
+        _terrainOn = false;
+        if (!_dungeon || !_config.GenericDungeonRadarTerrain)
+        {
+            ReleaseTerrain();
+            return;
+        }
+        // 暫時沒有圖（站在多層副本各層的範圍之間）時貼圖留著，換區才丟
+        if (bitmap == null)
+            return;
+        if (!ReferenceEquals(bitmap, _terrainBitmap))
+        {
+            ReleaseTerrain();
+            _terrainBitmap = bitmap;
+            _terrainTexture = BuildTerrainTexture(bitmap);
+        }
+        if (_terrainTexture == null)
+            return;
+        var pfc = _hints.PathfindMapCenter;
+        _terrainOrigin = RadarTerrainView.BitmapOrigin(new(pfc.X, pfc.Z), view.Left, view.Top, view.Right, view.Bottom, bitmap.PixelSize);
+        _terrainSize = new Vector2(bitmap.Width, bitmap.Height) * bitmap.PixelSize;
+        _terrainOn = true;
+    }
+
+    private IDalamudTextureWrap? BuildTerrainTexture(Bitmap data)
+    {
+        var n = data.Width * data.Height;
+        var buf = ArrayPool<uint>.Shared.Rent(n);
+        try
+        {
+            TerrainTexels.Fill(data.Pixels, data.Width, data.Height, data.BytesPerRow, buf.AsSpan(0, n));
+            var tex = Service.Texture.CreateFromRaw(RawImageSpecification.Rgba32(data.Width, data.Height), MemoryMarshal.AsBytes(buf.AsSpan(0, n)), $"BMR dungeon radar {_cfc}");
+            Service.Logger.Information($"[GenericTrialRadar] 副本 {_cfc} 雷達地形圖：{data.Width}×{data.Height} 像素、每像素 {data.PixelSize} 碼");
+            return tex;
+        }
+        catch (Exception ex)
+        {
+            Service.Logger.Warning($"[GenericTrialRadar] 副本 {_cfc} 雷達地形圖建貼圖失敗，這張圖改用只畫外框的舊畫法：{ex.Message}");
+            return null;
+        }
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(buf);
+        }
+    }
+
+    private void ReleaseTerrain()
+    {
+        _terrainTexture?.Dispose();
+        _terrainTexture = null;
+        _terrainBitmap = null;
+        _terrainOn = false;
+    }
+
+    // 整個雷達畫布先鋪「擋住」色，貼圖只畫與畫布相交的那一塊（圖外留深色）；換算與 MiniArena 相同，見 RadarTerrainView
+    private void DrawTerrain(Angle cameraAzimuth)
+    {
+        if (!_terrainOn || _terrainTexture is not { } tex)
+            return;
+        var dl = ImGui.GetWindowDrawList();
+        var min = dl.GetClipRectMin();
+        var max = dl.GetClipRectMax();
+        var c = _arena.Center;
+        var view = new RadarTerrainView(_arena.ScreenCenter, new(c.X, c.Z), _arena.ScreenHalfSize / _arena.Bounds.Radius, cameraAzimuth.Rad, _terrainOrigin, _terrainSize);
+        dl.AddRectFilled(min, max, TerrainTexels.Blocked);
+        Span<Vector2> screen = stackalloc Vector2[8];
+        Span<Vector2> uv = stackalloc Vector2[8];
+        var n = view.ClipScreenRect(min, max, screen, uv);
+        // 凸多邊形扇形切成四邊形（ImGui 照 0-1-2、0-2-3 拆兩個三角形）；奇數個頂點時最後一塊重複末點
+        for (var i = 1; i + 1 < n; i += 2)
+        {
+            var j = Math.Min(i + 2, n - 1);
+            dl.AddImageQuad(tex.Handle, screen[0], screen[i], screen[i + 1], screen[j], uv[0], uv[i], uv[i + 1], uv[j]);
         }
     }
 
