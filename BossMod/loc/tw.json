@@ -839,6 +839,12 @@
   "Avoid known trap locations sourced from PalacePal data. Does not need PalacePal installed since data is included in BMR. (Traps revealed by a Pomander of Sight will always be avoided regardless of this setting.)": {
     "message": "根據 PalacePal 資料迴避已知陷阱位置。無需安裝 PalacePal，資料已內建於 BMR 中。（用魔陶器：全景照出的陷阱無論此設定如何都會被迴避。）"
   },
+  "After a Pomander of Safety, stop avoiding traps for the rest of the floor": {
+    "message": "用過魔陶器：咒印解除後，本層不再閃任何陷阱"
+  },
+  "Trap locations from the databases are already ignored once a Pomander of Safety (or Protomander of Safety) has cleared the floor. With this on, BMR also stops avoiding traps revealed by a Pomander of Sight (they stay visible for a few seconds after Safety) and the trap spots remembered by \"Try the possible hoard spots\", until the next floor. The trap check on the \"walk to room\" route skips them too.\n\nUntick for the old behaviour (revealed traps and remembered spots are still avoided after Safety).": {
+    "message": "魔陶器：咒印解除（或魔科學器：咒印解除）清除這一層的陷阱之後，資料庫裡的陷阱位置本來就不再閃。打開這個之後，連用魔陶器：全景照出的陷阱（咒印解除後還會留在場上幾秒）和「嘗試踩可能的寶箱點」記住的陷阱位置也不再閃，直到下一層為止。小地圖「走到房間」的路線陷阱檢查也一併略過它們。\n\n取消勾選＝舊行為（咒印解除後照舊閃已現形的陷阱與記住的位置）。"
+  },
   "Automatically navigate to Cairn of Passage": {
     "message": "自動移動至下一層傳送點"
   },
@@ -9118,6 +9124,15 @@
   },
   "DD_StuckRerouteSkip": {
     "message": "撞牆：本層先跳過房間 {0}，改去探索別的房間。"
+  },
+  "When BMR's own pathfinding finds no way to the room, let vnavmesh carry you there": {
+    "message": "BMR 自己的尋路找不到路去房間時，改由 vnavmesh 帶過去"
+  },
+  "Out of combat, on the way to a room: if you have not moved 1.5 yalms in 6 seconds, BMR's own pathfinding has found no way forward for at least the last 3 of them (its terrain map shows the way as blocked), and no mob range being avoided is right next to you, vnavmesh walks you towards that room along the real terrain instead of giving the room up (once per room per floor; the route is checked against known traps and the rooms in between first). As soon as BMR's own pathfinding has a way again for 1 second, vnavmesh is stopped and BMR carries on; it also stops when combat starts. The vnavmesh route does not avoid mobs.\n\nWithout vnavmesh, or if vnavmesh cannot get there either, the room is given up as before. Untick for the old behaviour.": {
+    "message": "脫戰趕路去某個房間時：如果 6 秒內前進不到 1.5 碼、其中至少最後 3 秒 BMR 自己的尋路都找不到路（它的地形圖認為路被擋住），而且身邊沒有正在繞開的怪的範圍，就改由 vnavmesh 照實際地形帶你走向那個房間，而不是放棄那個房間（每層每間房試一次；出發前會比對已知陷阱與途經的房間）。BMR 自己的尋路連續 1 秒又找得到路時就停下 vnavmesh、交回 BMR；一進入戰鬥也會停。vnavmesh 的路線不避怪。\n\n沒有 vnavmesh、或 vnavmesh 也走不到時，照舊放棄那個房間。取消勾選＝舊行為。"
+  },
+  "DD_StuckNoRouteVnav": {
+    "message": "BMR 的尋路找不到路去房間 {0}：改由 vnavmesh 照實際地形帶路，BMR 又找得到路就交回（進入戰鬥就停）。"
   },
   "Give up on a coffer when routing around mobs gets stuck on the way to it": {
     "message": "去寶箱途中繞怪卡住時放棄那個寶箱"

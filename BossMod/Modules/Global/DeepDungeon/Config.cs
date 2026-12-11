@@ -144,6 +144,11 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertyDisplay("Try to avoid traps", tooltip: "Avoid known trap locations sourced from PalacePal data. Does not need PalacePal installed since data is included in BMR. (Traps revealed by a Pomander of Sight will always be avoided regardless of this setting.)")]
     public bool TrapHints = true;
 
+    // 新鍵、預設開：缺鍵的既有設定檔拿到 true。資料庫陷阱在咒印解除後本來就不閃，這個只多管已現形的陷阱與「試踩」記住的位置。
+    [PropertyDisplay("After a Pomander of Safety, stop avoiding traps for the rest of the floor",
+        tooltip: "Trap locations from the databases are already ignored once a Pomander of Safety (or Protomander of Safety) has cleared the floor. With this on, BMR also stops avoiding traps revealed by a Pomander of Sight (they stay visible for a few seconds after Safety) and the trap spots remembered by \"Try the possible hoard spots\", until the next floor. The trap check on the \"walk to room\" route skips them too.\n\nUntick for the old behaviour (revealed traps and remembered spots are still avoided after Safety).")]
+    public bool SafetyClearsAllTraps = true;
+
     // 🔴 預設 true。純資料增益：拿不到就退回 BMR 內建的那份表，也就是今天的行為，
     //    所以預設開不可能讓任何人變差。合約版本對不上一樣整條停用。
     // 🔴 「PalacePal 記載過的埋藏寶藏」顯示已經拿掉，這個開關只剩陷阱資料一個作用，文案必須準確描述（不能再提埋藏寶藏）。
@@ -273,6 +278,11 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertyDisplay("When travelling into a wall, hand the leg to vnavmesh or try another room",
         tooltip: "Out of combat, if you keep heading the same way but move less than 1.5 yalms in 6 seconds (BMR's obstacle map does not match this floor and you are pushing against a wall), act on the first time instead of giving up and picking the same room again: vnavmesh walks you to the room along the real terrain (once per room per floor; the route is checked against known traps and the rooms in between first, it does not avoid mobs, and it stops as soon as combat starts).\n\nWithout vnavmesh, or if vnavmesh cannot get there either: a room picked by \"Reveal all rooms\" is skipped on this floor and another room is explored instead; the Cairn of Passage or a room you picked yourself is given up as before. Standing still is not treated as a wall. Off by default.")]
     public bool StuckReroute = false;
+
+    // 新鍵、預設開：缺鍵的既有設定檔拿到 true。只在原本要「放棄這個房間」的那一刻作用，限站著不動、BMR 自己的尋路一直找不到路的情況。
+    [PropertyDisplay("When BMR's own pathfinding finds no way to the room, let vnavmesh carry you there",
+        tooltip: "Out of combat, on the way to a room: if you have not moved 1.5 yalms in 6 seconds, BMR's own pathfinding has found no way forward for at least the last 3 of them (its terrain map shows the way as blocked), and no mob range being avoided is right next to you, vnavmesh walks you towards that room along the real terrain instead of giving the room up (once per room per floor; the route is checked against known traps and the rooms in between first). As soon as BMR's own pathfinding has a way again for 1 second, vnavmesh is stopped and BMR carries on; it also stops when combat starts. The vnavmesh route does not avoid mobs.\n\nWithout vnavmesh, or if vnavmesh cannot get there either, the room is given up as before. Untick for the old behaviour.")]
+    public bool StuckNoRouteVnav = true;
 
     // 新鍵、預設開：缺鍵的既有設定檔拿到 true。只在「寶箱太遠＋沒有任何房間目標＋原地 3 秒」才作用，那個狀態的舊行為是永遠站著。
     [PropertyDisplay("Coffer too far away and nothing else to walk to: head for its room, or give it up",

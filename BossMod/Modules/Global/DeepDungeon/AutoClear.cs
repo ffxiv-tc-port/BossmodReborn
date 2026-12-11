@@ -114,6 +114,12 @@ public abstract partial class AutoClear : ZoneModule
     private bool _lastChestMagicite;
     private bool _trapsHidden = true;
 
+    /// <summary>收到「這一層的陷阱全部被清除了」（7255）時的樓層；0＝這輪沒收到過。</summary>
+    private byte _safetyFloor;
+
+    /// <summary>本層用過咒印解除且開關開著：任何陷阱來源都不再閃。</summary>
+    private bool TrapsDisarmed => Config.SafetyClearsAllTraps && SafetyActiveOn(_safetyFloor, Palace.Floor);
+
     /// <summary>
     /// 這一層的埋藏寶藏已經被挖出來了（系統訊息 7274「發現了埋藏的寶藏！」）。
     /// </summary>
@@ -403,6 +409,9 @@ public abstract partial class AutoClear : ZoneModule
                 ClearState();
                 break;
             case 7255: // safety used
+                _trapsHidden = false;
+                NoteSafetyUsed();
+                break;
             case 7256: // sight used
                 _trapsHidden = false;
                 break;
@@ -554,6 +563,7 @@ public abstract partial class AutoClear : ZoneModule
         _chestContentsGold.Clear();
         _chestContentsSilver.Clear();
         _trapsHidden = true;
+        _safetyFloor = 0;
         _hoardFound = false;
         _pullLoggedFloor = 255;
         _lastTargetCorrection = default;
@@ -1346,7 +1356,9 @@ public abstract partial class AutoClear : ZoneModule
         var abandoned = DesiredRoom;
         var abandonedSource = _destinationSource;
         _stuckSince = default;
-        if (Config.StuckReroute && IsWallPush() && TryRerouteViaVnav(player, abandoned))
+        var noDestSeconds = Autorotation.MiscAI.NormalMovement.NoDestinationSince is DateTime noDest ? (now - noDest).TotalSeconds : 0d;
+        var reroute = DecideStuckReroute(Config.StuckReroute, IsWallPush(), Config.StuckNoRouteVnav, noDestSeconds, _aggroInTheWay);
+        if (reroute != StuckRerouteKind.None && TryRerouteViaVnav(player, abandoned, reroute == StuckRerouteKind.NoRoute, noDestSeconds))
             return;
         if (_walkAuto)
             StopAutoWalk(); // 放棄這個目標＝撞牆改道叫起來的 vnavmesh 也一起收回
@@ -1362,9 +1374,10 @@ public abstract partial class AutoClear : ZoneModule
 
     #endregion
 
-    #region 撞牆改道（Config.StuckReroute，預設關）
+    #region 撞牆改道（Config.StuckReroute，預設關）／找不到路改道（Config.StuckNoRouteVnav，預設開）
 
-    // 「撞牆」＝同一段卡住偵測視窗裡一直朝同一個趕路方向在走（路程夠長），位移卻不到門檻；站著不動的卡住不算、照舊放棄。
+    // 「撞牆」＝同一段卡住偵測視窗裡一直朝同一個趕路方向在走（路程夠長），位移卻不到門檻；站著不動的卡住不算撞牆。
+    // 「找不到路」＝站著、BMR 尋路連續算不出目的地、又不是繞怪形狀擋路：同樣交給 vnavmesh，BMR 算得出路就收回（判定見 DecideStuckReroute）。
     // 第一次就處置：先交給 vnavmesh 照實際地形走（每層每個房間試一次）；不行時只有「探索所有房間」選的房間會本層跳過。
     // 視窗量測（路程、方向）不論開關都記，只寫這一區的欄位；開關只決定要不要用它。
     private const float WallPushMinPath = 3f;
@@ -1373,7 +1386,10 @@ public abstract partial class AutoClear : ZoneModule
     private WPos _wallPrevPos;
     private bool _wallDirStable;
     private Direction _wallDir;
-    private bool _walkAuto; // 目前這趟 vnavmesh 導航是撞牆改道叫起來的
+    private bool _walkAuto; // 目前這趟 vnavmesh 導航是撞牆改道（或找不到路改道）叫起來的
+    private bool _walkAutoNoRoute; // 是「找不到路」那條叫起來的：BMR 自己算得出路就收回
+    private DateTime _walkAutoDestSeenSince;
+    private bool _aggroInTheWay; // 上一次算繞怪形狀時，人貼著有畫的形狀或下一個門口被蓋住
     private readonly HashSet<int> _wallVnavTried = [];
     private readonly HashSet<int> _wallSkippedRooms = [];
     private readonly RoomFlags[] _wallRoomsScratch = new RoomFlags[DeepDungeonState.NumRooms];
@@ -1398,12 +1414,13 @@ public abstract partial class AutoClear : ZoneModule
 
     private bool IsWallPush() => _wallDirStable && _wallPath >= WallPushMinPath;
 
-    private bool TryRerouteViaVnav(Actor player, int room)
+    private bool TryRerouteViaVnav(Actor player, int room, bool noRoute = false, double noDestSeconds = 0d)
     {
+        var what = noRoute ? "找不到路改道" : "撞牆改道";
         if (_walkAuto && WalkActive)
         {
             // vnavmesh 自己也走不過去 ⇒ 交給呼叫端收回並「放棄／跳過」
-            Service.Logger.Information($"[DD] 撞牆改道：vnavmesh 也在 {StuckSeconds} 秒內前進不到 {StuckMoveThreshold}y，停止並放棄房間 {room}（樓層 {Palace.Floor}）");
+            Service.Logger.Information($"[DD] {(_walkAutoNoRoute ? "找不到路改道" : "撞牆改道")}：vnavmesh 也在 {StuckSeconds} 秒內前進不到 {StuckMoveThreshold}y，停止並放棄房間 {room}（樓層 {Palace.Floor}）");
             return false;
         }
         if (WalkActive || !_wallVnavTried.Add(room))
@@ -1413,7 +1430,7 @@ public abstract partial class AutoClear : ZoneModule
         var coords = CheckRoomCoords(player, out _, out _);
         if (!_vnavInstalled || !_vnavMeshReady || coords != RoomCoordState.Ok)
         {
-            Service.Logger.Information($"[DD] 撞牆改道：沒交給 vnavmesh（已安裝={_vnavInstalled}、網格就緒={_vnavMeshReady}、房間座標={coords}），房間 {room}（樓層 {Palace.Floor}）");
+            Service.Logger.Information($"[DD] {what}：沒交給 vnavmesh（已安裝={_vnavInstalled}、網格就緒={_vnavMeshReady}、房間座標={coords}），房間 {room}（樓層 {Palace.Floor}）");
             return false;
         }
 
@@ -1421,8 +1438,18 @@ public abstract partial class AutoClear : ZoneModule
         if (!WalkActive)
             return false;
         _walkAuto = true;
-        _stuckMessage = string.Format(Loc.T("DD_StuckRerouteVnav", "Walked into a wall on the way to room {0}; handing that leg to vnavmesh (it stops if combat starts)."), room);
-        Service.Logger.Information($"[DD] 撞牆改道：{StuckSeconds} 秒內朝同一方向走了 {_wallPath:f1}y、位移不到 {StuckMoveThreshold}y ⇒ 交給 vnavmesh 走到房間 {room}（樓層 {Palace.Floor}、版面 {Palace.Progress.Tileset}）");
+        _walkAutoNoRoute = noRoute;
+        _walkAutoDestSeenSince = default;
+        if (noRoute)
+        {
+            _stuckMessage = string.Format(Loc.T("DD_StuckNoRouteVnav", "BMR's pathfinding found no way to room {0}; vnavmesh is walking you there along the real terrain until BMR sees a way again (it stops if combat starts)."), room);
+            Service.Logger.Information($"[DD] 找不到路改道：{StuckSeconds} 秒內位移不到 {StuckMoveThreshold}y、尋路已連續 {noDestSeconds:f1} 秒算不出目的地、身邊沒有擋路的繞怪形狀 ⇒ 交給 vnavmesh 走向房間 {room}（樓層 {Palace.Floor}、版面 {Palace.Progress.Tileset}；BMR 連續 {StuckNoRouteHandBackSeconds:f0} 秒算得出路就收回）");
+        }
+        else
+        {
+            _stuckMessage = string.Format(Loc.T("DD_StuckRerouteVnav", "Walked into a wall on the way to room {0}; handing that leg to vnavmesh (it stops if combat starts)."), room);
+            Service.Logger.Information($"[DD] 撞牆改道：{StuckSeconds} 秒內朝同一方向走了 {_wallPath:f1}y、位移不到 {StuckMoveThreshold}y ⇒ 交給 vnavmesh 走到房間 {room}（樓層 {Palace.Floor}、版面 {Palace.Progress.Tileset}）");
+        }
         return true;
     }
 
@@ -1444,9 +1471,27 @@ public abstract partial class AutoClear : ZoneModule
             _walkAuto = false;
             return;
         }
-        if (player == null || player.InCombat || !Config.Enable || !Config.StuckReroute || AI.AIManager.Instance?.Beh == null)
+        var optionOn = _walkAutoNoRoute ? Config.StuckNoRouteVnav : Config.StuckReroute;
+        if (player == null || player.InCombat || !Config.Enable || !optionOn || AI.AIManager.Instance?.Beh == null)
         {
-            Service.Logger.Information($"[DD] 撞牆改道：停止 vnavmesh 導航（戰鬥中={player?.InCombat}、模組啟用={Config.Enable}、設定開={Config.StuckReroute}、AI 開={AI.AIManager.Instance?.Beh != null}）");
+            Service.Logger.Information($"[DD] {(_walkAutoNoRoute ? "找不到路改道" : "撞牆改道")}：停止 vnavmesh 導航（戰鬥中={player?.InCombat}、模組啟用={Config.Enable}、設定開={optionOn}、AI 開={AI.AIManager.Instance?.Beh != null}）");
+            StopAutoWalk();
+            return;
+        }
+        if (!_walkAutoNoRoute)
+            return;
+        // BMR 自己算得出路時兩邊會搶移動，交回 BMR；要連續一段時間，免得尋路閃一下就收回。
+        if (Autorotation.MiscAI.NormalMovement.NoDestinationSince != null)
+        {
+            _walkAutoDestSeenSince = default;
+            return;
+        }
+        var now = World.CurrentTime;
+        if (_walkAutoDestSeenSince == default)
+            _walkAutoDestSeenSince = now;
+        else if ((now - _walkAutoDestSeenSince).TotalSeconds >= StuckNoRouteHandBackSeconds)
+        {
+            Service.Logger.Information($"[DD] 找不到路改道：BMR 的尋路已連續 {StuckNoRouteHandBackSeconds:f0} 秒算得出目的地 ⇒ 停止 vnavmesh、交回 BMR（樓層 {Palace.Floor}、本人 ({player.Position.X:f1}, {player.Position.Z:f1})）");
             StopAutoWalk();
         }
     }
@@ -1677,13 +1722,34 @@ public abstract partial class AutoClear : ZoneModule
             AddFrom(_palConfirmedTraps);
         }
 
-        foreach (var a in World.Actors)
+        if (!TrapsDisarmed)
         {
-            if (RevealedTrapOIDs.Contains(a.OID) && !StandingOn(a.Position))
-                res.Add(a.Position);
+            foreach (var a in World.Actors)
+            {
+                if (RevealedTrapOIDs.Contains(a.OID) && !StandingOn(a.Position))
+                    res.Add(a.Position);
+            }
         }
 
         return res;
+    }
+
+    private void NoteSafetyUsed()
+    {
+        var floor = Palace.Floor;
+        if (floor == 0 || _safetyFloor == floor)
+            return; // 同一層再收到（再用一次、隊友也用）只記第一次
+        _safetyFloor = floor;
+        var revealed = 0;
+        foreach (var a in World.Actors)
+        {
+            if (RevealedTrapOIDs.Contains(a.OID))
+                ++revealed;
+        }
+        var remembered = _hwSeenTrapsFloor == floor ? _hwSeenTraps.Count : 0;
+        Service.Logger.Information(Config.SafetyClearsAllTraps
+            ? $"[DD] 咒印解除：樓層 {floor} 的陷阱已全部清除 ⇒ 本層不再閃任何陷阱（資料庫陷阱、物件表裡已現形的 {revealed} 個、試踩寶藏點記住的 {remembered} 個），換層恢復。"
+            : $"[DD] 咒印解除：樓層 {floor} 的陷阱已全部清除 ⇒ 資料庫陷阱不再閃；「咒印解除後整層不閃陷阱」關著，已現形的 {revealed} 個與試踩寶藏點記住的 {remembered} 個照舊閃。");
     }
 
     /// <summary>點到線段的距離（只算 XZ 平面）。</summary>
@@ -3209,6 +3275,7 @@ public abstract partial class AutoClear : ZoneModule
         Actor? passage = null;
         var revealedTraps = _revealedTrapCircles;
         revealedTraps.Clear();
+        var trapsDisarmed = TrapsDisarmed;
 
         PomanderID? pomanderToUseHere = null;
         ulong pomanderChest = 0;
@@ -3296,7 +3363,7 @@ public abstract partial class AutoClear : ZoneModule
                 RememberPassageName(a);
             }
 
-            if (RevealedTrapOIDs.Contains(a.OID))
+            if (!trapsDisarmed && RevealedTrapOIDs.Contains(a.OID))
                 revealedTraps.Add((a.Position, 2f));
         }
         LogBronzeBlocked(player, bronzeBlock, blockedBronze);
@@ -5935,6 +6002,7 @@ public abstract partial class AutoClear : ZoneModule
     /// </remarks>
     private void AddAggroAvoidance(Actor player, AIHints hints, Actor? coffer, Actor? passage, Actor? hoardLight)
     {
+        _aggroInTheWay = false;
         // 已經走到的目標不算「走去」：站在傳送裝置旁等人按確認時會被卡住偵測誤判成繞不過去。
         coffer = Approaching(player, coffer);
         passage = Approaching(player, passage);
@@ -6115,6 +6183,7 @@ public abstract partial class AutoClear : ZoneModule
         }
         if (!passageCovered)
             AggroPassageNotCovered(now);
+        _aggroInTheWay = nearestDrawn <= margin + AggroStuckNearSlack || destBlocked;
 
         // 「離開了就重置」：本幀沒再算到人在裡面的，從名單移除，下次再進去會重新印一行。
         // ⚠️ 怪死掉／離開尋路視窗／被更近的六隻擠出候選名單，在這裡都算「離開」——

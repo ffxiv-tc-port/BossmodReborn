@@ -540,6 +540,7 @@ public abstract partial class AutoClear
         var revealed = false;
         var sig = new HashCode();
         sig.Add(Config.TrapHints && _trapsHidden);
+        sig.Add(TrapsDisarmed);
         sig.Add(_hwIgnoreTraps);
         sig.Add(_hwRelaxOwnSpot);
         sig.Add(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_hardTraps));
@@ -686,9 +687,12 @@ public abstract partial class AutoClear
     }
 
     /// <summary>站位要避開的圓：已現形的陷阱永遠算；資料庫陷阱與 AI 迴避同一組條件（且沒勾無視陷阱）才算。</summary>
+    /// <remarks>本層用過咒印解除（<see cref="TrapsDisarmed"/>）時一個都不算，記住的位置也一樣。</remarks>
     private void CollectHoardWalkTraps()
     {
         _hwTraps.Clear();
+        if (TrapsDisarmed)
+            return;
         foreach (var a in World.Actors)
             if (RevealedTrapOIDs.Contains(a.OID))
                 _hwTraps.Add(new(a.Position, TrapCircleRadius, false));
