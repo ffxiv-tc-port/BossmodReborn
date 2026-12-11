@@ -1991,9 +1991,6 @@
   "Attack the tail! (Attacking the head will reflect damage onto you)": {
     "message": "攻擊尾部！（攻擊頭部會把傷害反彈給自己）"
   },
-  "Autorotation will not attack if boss HP is between 15 and 16% - press buttons manually when ready to start burst": {
-    "message": "Boss 血量在 15% 至 16% 之間時自動循環不會攻擊－準備好爆發時請手動按技能"
-  },
   "Avoid bait!": {
     "message": "避開引導點！"
   },
@@ -9493,5 +9490,8 @@
   },
   "5 means HP must be at least 85% before an 80% hit. The estimate leaves out auto-attacks and other damage; the margin covers them.": {
     "message": "5＝80% 的大招前 HP 至少要 85%。估算沒算普攻等其他傷害，邊際就是留給它們的。"
+  },
+  "Autorotation will not attack if boss HP is between 15 and 16.5% - press buttons manually when ready to start burst": {
+    "message": "Boss 血量在 15% 至 16.5% 之間時自動循環不會攻擊－準備好爆發時請手動按技能"
   }
 }

@@ -17,6 +17,9 @@ public static class KnownPercentHits
         EclipticMeteor => 0.80f,
         _ => 0f,
     };
+
+    /// <summary>減傷對它無效：預測減傷（PredictiveMitigation）不為它開任何團減或自身減傷。</summary>
+    public static bool SkipForMitigation(uint aid) => FractionOf(aid) > 0;
 }
 
 /// <summary>首領層魔陶器的當幀狀態。</summary>

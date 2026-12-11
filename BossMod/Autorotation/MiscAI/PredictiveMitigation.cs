@@ -336,6 +336,9 @@ public sealed class PredictiveMitigation(RotationModuleManager manager, Actor pl
         {
             if (d.Type is not (AIHints.PredictedDamageType.Raidwide or AIHints.PredictedDamageType.Shared) || (d.Players & targets).None())
                 continue;
+            // 扣最大 HP 固定比例的招式減傷無效（例：黃道隕石）；表與深宮大招前補血共用一份
+            if (Global.DeepDungeon.KnownPercentHits.SkipForMitigation(d.SourceAction))
+                continue;
             var dt = (float)(d.Activation - now).TotalSeconds;
             if (dt <= StaleCutoff)
                 continue;

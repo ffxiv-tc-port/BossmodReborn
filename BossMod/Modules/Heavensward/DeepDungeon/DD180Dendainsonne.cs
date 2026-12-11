@@ -129,7 +129,7 @@ class Hints(BossModule module) : BossComponent(module)
 class ManualBurst(BossModule module) : BossComponent(module)
 {
     private float HPRatio => Module.PrimaryActor.HPMP.CurHP / (float)Module.PrimaryActor.HPMP.MaxHP;
-    private bool Hold => HPRatio is > 0.15f and < 0.158f;
+    private bool Hold => DD180BurstHold.Holds(HPRatio);
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
@@ -140,7 +140,7 @@ class ManualBurst(BossModule module) : BossComponent(module)
     public override void AddGlobalHints(GlobalHints hints)
     {
         if (HPRatio is > 0.15f and < 0.20f)
-            hints.Add(Loc.T("Autorotation will not attack if boss HP is between 15 and 16% - press buttons manually when ready to start burst"));
+            hints.Add(Loc.T("Autorotation will not attack if boss HP is between 15 and 16.5% - press buttons manually when ready to start burst"));
     }
 }
 
