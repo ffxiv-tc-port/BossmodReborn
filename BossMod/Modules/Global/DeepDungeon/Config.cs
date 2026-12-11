@@ -113,13 +113,17 @@ public sealed class AutoDDConfig : ConfigNode
     public bool MinimapExploredTrail = true;
 
     [PropertyDisplay("Radar view: zoom the minimap in around you",
-        tooltip: "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.")]
+        tooltip: "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nWhere BMR has a terrain map for the floor, the radar draws the real walls and corridors (light lines = walls, grey = floor you can walk on, dark = blocked) and puts you, enemies, coffers and hoards at their actual positions; room-level marks (coffers not found yet, the Cairn, enemy counts, the destination frame) sit around each room's centre. Without a terrain map it falls back to the room squares, with a note underneath.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.")]
     public bool MinimapRadar = false;
 
     [PropertyDisplay("Radar view: how many rooms across",
         tooltip: "How many room squares fit across the radar view. 3 shows your room and its neighbours; 5 is the same scale as the whole map.")]
     [PropertySlider(2f, 5f, Speed = 0.05f)]
     public float MinimapRadarRooms = 3f;
+
+    [PropertyDisplay("Radar view: only draw the terrain you have seen",
+        tooltip: "Only for floors where the radar draws real terrain. With this on, only the terrain within 15y of the path you walked on this floor is drawn; the rest stays black until you get there. Cleared on every new floor; nothing is saved.\n\nWith this off, the whole terrain map of the floor is drawn at once.")]
+    public bool MinimapRadarSeenOnly = true;
 
     [PropertyDisplay("Try to avoid traps", tooltip: "Avoid known trap locations sourced from PalacePal data. Does not need PalacePal installed since data is included in BMR. (Traps revealed by a Pomander of Sight will always be avoided regardless of this setting.)")]
     public bool TrapHints = true;

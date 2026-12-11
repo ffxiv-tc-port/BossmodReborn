@@ -983,18 +983,34 @@ public abstract partial class AutoClear
         }
     }
 
-    private void DrawHoardWalkMarkersCore(ImDrawListPtr dl, MinimapView view)
+    /// <summary>候選點在小地圖上的位置：世界座標視圖直接換算，其餘照房間格子夾在格內。</summary>
+    private bool TryHoardWalkScreen(MinimapView view, in HoardWalkPoint p, out Vector2 at)
     {
         const float limit = Minimap.CellHalfPixels - 6f;
+        if (view.IsWorld)
+        {
+            at = view.ToScreen(new Vector2(p.Pos.X, p.Pos.Z));
+            return true;
+        }
+        if ((uint)p.Room >= DeepDungeonState.NumRooms || RoomCenters[p.Room] is not WPos center)
+        {
+            at = default;
+            return false;
+        }
+        var d = p.Pos - center;
+        at = view.ToScreen(MinimapGeometry.GridPoint(p.Room, MinimapGeometry.CellOffset(d.X, d.Z, limit, out _)));
+        return true;
+    }
+
+    private void DrawHoardWalkMarkersCore(ImDrawListPtr dl, MinimapView view)
+    {
         var px = view.Scale;
         var points = CollectionsMarshal.AsSpan(_hwPoints);
         for (var i = 0; i < points.Length; ++i)
         {
             ref readonly var p = ref points[i];
-            if ((uint)p.Room >= DeepDungeonState.NumRooms || RoomCenters[p.Room] is not WPos center)
+            if (!TryHoardWalkScreen(view, p, out var at))
                 continue;
-            var d = p.Pos - center;
-            var at = view.ToScreen(MinimapGeometry.GridPoint(p.Room, MinimapGeometry.CellOffset(d.X, d.Z, limit, out _)));
 
             switch (p.State)
             {
@@ -1022,10 +1038,8 @@ public abstract partial class AutoClear
         for (var k = 0; k < stand.CoverCount; ++k)
         {
             ref readonly var p = ref points[_hwCovers[stand.CoverStart + k]];
-            if ((uint)p.Room >= DeepDungeonState.NumRooms || RoomCenters[p.Room] is not WPos center)
+            if (!TryHoardWalkScreen(view, p, out var at))
                 continue;
-            var d = p.Pos - center;
-            var at = view.ToScreen(MinimapGeometry.GridPoint(p.Room, MinimapGeometry.CellOffset(d.X, d.Z, limit, out _)));
             dl.AddCircle(at, 8f * px, Colors.Shadows, 0, 3.5f * px);
             dl.AddCircle(at, 8f * px, ColorHoardWalkTarget, 0, 2f * px);
         }

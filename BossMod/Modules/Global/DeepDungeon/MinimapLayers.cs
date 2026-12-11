@@ -1,4 +1,9 @@
-﻿namespace BossMod.Global.DeepDungeon;
+﻿using BossMod.Pathfinding;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Textures.TextureWraps;
+using System.Buffers;
+
+namespace BossMod.Global.DeepDungeon;
 
 // 小地圖的精細圖層（本人位置、怪、走過的路與看過的範圍）。純顯示：這裡不讀也不寫任何自動化決策用的狀態。
 public abstract partial class AutoClear
@@ -56,11 +61,15 @@ public abstract partial class AutoClear
 
     private void ClearTrail()
     {
+        LogTerrainAlignment();
         _trail.Clear();
         _overlay.Fog.Clear();
         _overlay.TrailCount = 0;
         _trailConverted = 0;
         _trailConvertedVersion = -1;
+        // 雷達地形跟著走過的路一起換層：貼圖釋放、看過的範圍丟掉，下一幀照新樓層重建
+        ReleaseRadarTerrain();
+        _terrainStatusLogged = 0;
     }
 
     /// <summary>重填小地圖精細圖層；座標校驗沒過就整份標成不可用。</summary>
@@ -69,6 +78,9 @@ public abstract partial class AutoClear
         var o = _overlay;
         o.Valid = coords == RoomCoordState.Ok;
         o.Mobs.Clear();
+        o.TerrainStatus = RadarTerrainStatus.Off;
+        o.TerrainTexture = null;
+        o.TerrainReveal = null;
         if (!o.Valid)
         {
             o.PlayerPlaced = false;
@@ -76,6 +88,13 @@ public abstract partial class AutoClear
         }
 
         o.PlayerPlaced = TryPlaceOnMinimap(player.Position, Minimap.CellHalfPixels, out o.PlayerRoom, out o.PlayerOffset, out _);
+        o.PlayerWorld = new(player.Position.X, player.Position.Z);
+        o.Trail = _trail;
+        o.RoomTolerance = RoomTolerance;
+        for (var i = 0; i < o.RoomCentersWorld.Length; ++i)
+            o.RoomCentersWorld[i] = RoomCenters[i] is WPos c ? new(c.X, c.Z) : new(float.NaN);
+        if (Config.MinimapRadar)
+            UpdateRadarTerrain(player);
 
         if (Config.MinimapShowMobs)
             CollectMobSpots(player);
@@ -99,7 +118,7 @@ public abstract partial class AutoClear
             var engagement = a.TargetID == player.InstanceID ? MobEngagement.TargetingYou
                 : a.InCombat || a.AggroPlayer ? MobEngagement.InCombat
                 : MobEngagement.Idle;
-            mobs.Add(new(room, off, clamped, MobAggroData.Lookup(a.NameID), engagement, a.Rotation.Rad, a.Name));
+            mobs.Add(new(room, off, clamped, MobAggroData.Lookup(a.NameID), engagement, a.Rotation.Rad, a.Name, new Vector2(a.Position.X, a.Position.Z)));
         }
     }
 
@@ -134,6 +153,146 @@ public abstract partial class AutoClear
         _trailConverted = n;
         o.TrailCount = n;
     }
+
+    #region 雷達地形
+
+    /// <summary>「只畫看過的地形」從走過的路往外亮多遠（碼）：走過房間中央大致亮出整間房與門口，又不會隔著厚牆亮到隔壁通道。</summary>
+    private const float RadarRevealYalms = 15f;
+
+    /// <summary>看過範圍遮罩的格子邊長（碼）＝障礙圖 2×2 像素。</summary>
+    private const float RadarRevealCell = 1f;
+
+    private ObstacleMapDatabase.Entry? _terrainEntry;
+    private Bitmap? _terrainBitmap;
+    private IDalamudTextureWrap? _terrainTexture;
+    private TerrainRevealMask? _terrainReveal;
+    private int _terrainRevealConverted;
+    private int _terrainRevealTrailVersion = -1;
+    // 本層已經印過哪些「退回房間格子」的原因（位元＝RadarTerrainStatus）
+    private int _terrainStatusLogged;
+
+    private void UpdateRadarTerrain(Actor player)
+    {
+        var o = _overlay;
+        o.TerrainStatus = ResolveRadarTerrain(player);
+        if (o.TerrainStatus != RadarTerrainStatus.Ready)
+        {
+            LogTerrainFallback(o.TerrainStatus);
+            return;
+        }
+        o.TerrainTexture = _terrainTexture;
+        o.TerrainOrigin = new(_terrainEntry!.Origin.X, _terrainEntry.Origin.Z);
+        o.TerrainSize = new Vector2(_terrainBitmap!.Width, _terrainBitmap.Height) * _terrainBitmap.PixelSize;
+        if (Config.MinimapRadarSeenOnly)
+        {
+            SyncTerrainReveal();
+            o.TerrainReveal = _terrainReveal;
+        }
+    }
+
+    private RadarTerrainStatus ResolveRadarTerrain(Actor player)
+    {
+        var (entry, data) = _obstacles.Find(player.PosRot.XYZ());
+        if (entry == null || data == null)
+            return RadarTerrainStatus.NoMap;
+        if (data.PixelSize != 0.5f)
+            return RadarTerrainStatus.WrongResolution;
+        if (!ReferenceEquals(entry, _terrainEntry))
+        {
+            ReleaseRadarTerrain();
+            _terrainEntry = entry;
+            _terrainBitmap = data;
+            _terrainTexture = BuildTerrainTexture(entry, data);
+            _terrainReveal = new(new(entry.Origin.X, entry.Origin.Z), new Vector2(data.Width, data.Height) * data.PixelSize, RadarRevealCell);
+        }
+        return _terrainTexture != null ? RadarTerrainStatus.Ready : RadarTerrainStatus.Failed;
+    }
+
+    /// <summary>失敗回 null（記一行 Warning）；同一張圖在這一層不重試，因為 <see cref="_terrainEntry"/> 已經記下了。</summary>
+    private static IDalamudTextureWrap? BuildTerrainTexture(ObstacleMapDatabase.Entry entry, Bitmap data)
+    {
+        var n = data.Width * data.Height;
+        var buf = ArrayPool<uint>.Shared.Rent(n);
+        try
+        {
+            TerrainTexels.Fill(data.Pixels, data.Width, data.Height, data.BytesPerRow, buf.AsSpan(0, n));
+            var tex = Service.Texture.CreateFromRaw(RawImageSpecification.Rgba32(data.Width, data.Height), MemoryMarshal.AsBytes(buf.AsSpan(0, n)), $"BMR DD radar {entry.Filename}");
+            Service.Logger.Information($"[DD] 雷達地形圖：載入 {entry.Filename}（{data.Width}×{data.Height} 像素、每像素 {data.PixelSize} 碼）");
+            return tex;
+        }
+        catch (Exception ex)
+        {
+            Service.Logger.Warning($"[DD] 雷達地形圖：{entry.Filename} 建貼圖失敗，這一層雷達改用房間格子畫法：{ex.Message}");
+            return null;
+        }
+        finally
+        {
+            ArrayPool<uint>.Shared.Return(buf);
+        }
+    }
+
+    // 遮罩只會變大：抽稀或清空後從頭重掃一次即可（清空時遮罩本身已經整份丟掉）
+    private void SyncTerrainReveal()
+    {
+        var mask = _terrainReveal!;
+        if (_trail.Version != _terrainRevealTrailVersion)
+        {
+            _terrainRevealTrailVersion = _trail.Version;
+            _terrainRevealConverted = 0;
+        }
+        var n = _trail.Count;
+        for (var i = _terrainRevealConverted; i < n; ++i)
+            mask.Reveal(new Vector2(_trail.X(i), _trail.Z(i)), RadarRevealYalms);
+        _terrainRevealConverted = n;
+    }
+
+    private void ReleaseRadarTerrain()
+    {
+        _terrainTexture?.Dispose();
+        _terrainTexture = null;
+        _terrainEntry = null;
+        _terrainBitmap = null;
+        _terrainReveal = null;
+        _terrainRevealConverted = 0;
+        _terrainRevealTrailVersion = -1;
+        _overlay.TerrainTexture = null;
+        _overlay.TerrainReveal = null;
+        _overlay.TerrainStatus = RadarTerrainStatus.Off;
+    }
+
+    private void LogTerrainFallback(RadarTerrainStatus status)
+    {
+        var bit = 1 << (int)status;
+        if ((_terrainStatusLogged & bit) != 0)
+            return;
+        _terrainStatusLogged |= bit;
+        var (entry, data) = _obstacles.Find(World.Party.Player()?.PosRot.XYZ() ?? default);
+        Service.Logger.Information($"[DD] 雷達地形圖：樓層 {Palace.Floor} 退回房間格子畫法（{status}）、區域 {World.CurrentZone}.{World.CurrentCFCID}、圖 {entry?.Filename ?? "無"}、每像素 {data?.PixelSize.ToString("f2") ?? "-"} 碼");
+    }
+
+    /// <summary>
+    /// 換層時記一行：本層走過的路有幾點落在障礙圖的「擋住」像素上。障礙圖是國際服資料，
+    /// 這一行是台服版面對不對得上的實機證據（對得上時應該接近 0）。
+    /// </summary>
+    private void LogTerrainAlignment()
+    {
+        if (_terrainBitmap is not { } data || _terrainEntry is not { } entry || _trail.Count < 10)
+            return;
+        int inside = 0, blocked = 0;
+        for (var i = 0; i < _trail.Count; ++i)
+        {
+            var x = (int)MathF.Floor((_trail.X(i) - entry.Origin.X) / data.PixelSize);
+            var y = (int)MathF.Floor((_trail.Z(i) - entry.Origin.Z) / data.PixelSize);
+            if ((uint)x >= (uint)data.Width || (uint)y >= (uint)data.Height)
+                continue;
+            ++inside;
+            if (data[x, y])
+                ++blocked;
+        }
+        Service.Logger.Information($"[DD] 雷達地形對位（剛清掉的那一層）：圖 {entry.Filename}，走過的路 {_trail.Count} 點、在圖內 {inside} 點、落在擋住的像素上 {blocked} 點");
+    }
+
+    #endregion
 
     /// <summary>目前房間座標（含歸屬容許誤差）的指紋；換面或重載時會變，走過的路就要整份重算。</summary>
     private ulong RoomLayoutSignature()

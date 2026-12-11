@@ -339,6 +339,7 @@ public abstract partial class AutoClear : ZoneModule
         FlushPotionSummary();
 
         _subscriptions.Dispose();
+        ReleaseRadarTerrain();
         _obstacles.Dispose();
         base.Dispose(disposing);
     }
@@ -718,6 +719,13 @@ public abstract partial class AutoClear : ZoneModule
 
         if (minimap.RadarUnavailable)
             ImGui.TextColored(ColorUnknownText, Loc.T("DD_RadarUnavailable", "Radar view needs your exact position, which cannot be worked out on this floor right now (the room coordinates do not match) - showing the whole map instead."));
+        else if (minimap.RadarTerrainFallback != RadarTerrainStatus.Off)
+            ImGui.TextColored(ColorUnknownText, minimap.RadarTerrainFallback switch
+            {
+                RadarTerrainStatus.WrongResolution => Loc.T("DD_RadarTerrainResolution", "This floor's terrain map is not at the 0.5y resolution the radar needs, so the radar shows the room squares instead."),
+                RadarTerrainStatus.Failed => Loc.T("DD_RadarTerrainFailed", "The terrain map for this floor could not be prepared, so the radar shows the room squares instead (details in the log)."),
+                _ => Loc.T("DD_RadarNoTerrain", "No terrain map for this floor, so the radar shows the room squares instead."),
+            });
 
         if (targetRoom >= 0)
         {
@@ -4492,7 +4500,7 @@ public abstract partial class AutoClear : ZoneModule
             // 房號 +1 的中心 X 較大、房號 +5 的中心 Z 較大）
             if (!TryPlaceOnMinimap(a.Position, limit, out var room, out var off, out _))
                 continue;
-            res.Add(new(room, slot, off));
+            res.Add(new(room, slot, off, new Vector2(a.Position.X, a.Position.Z)));
         }
         return res;
     }
@@ -4935,7 +4943,7 @@ public abstract partial class AutoClear : ZoneModule
             var a = _hoardActors[i];
             if (!TryPlaceOnMinimap(a.Position, limit, out var room, out var off, out _))
                 continue;
-            res.Add(new(room, off, a.OID == (uint)OID.BandedCoffer ? HoardKind.Revealed : HoardKind.Buried));
+            res.Add(new(room, off, a.OID == (uint)OID.BandedCoffer ? HoardKind.Revealed : HoardKind.Buried, new Vector2(a.Position.X, a.Position.Z)));
         }
 
         // PalacePal 只給座標，分不出埋著還是已現形 ⇒ 一律畫成把握較低的那一態（空心）。
@@ -4944,7 +4952,7 @@ public abstract partial class AutoClear : ZoneModule
             var q = _hoardPalSpots[i];
             if (!TryPlaceOnMinimap(new WPos(q.X, q.Z), limit, out var qroom, out var qoff, out _))
                 continue;
-            res.Add(new(qroom, qoff, HoardKind.Buried));
+            res.Add(new(qroom, qoff, HoardKind.Buried, new Vector2(q.X, q.Z)));
         }
 
         return res;

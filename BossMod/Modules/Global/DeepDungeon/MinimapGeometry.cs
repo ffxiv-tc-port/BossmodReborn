@@ -24,6 +24,9 @@ public static class MinimapGeometry
     /// </summary>
     public const float PixelsPerYalm = CellPixels / 55f;
 
+    /// <summary>一格房間在小地圖上代表的碼數；雷達的世界座標視圖用它換算「橫向幾格房間」。</summary>
+    public const float RoomYalms = CellPixels / PixelsPerYalm;
+
     /// <summary>
     /// 相對房間中心的世界位移（碼）→相對格子中心的像素偏移，夾在 ±<paramref name="limit"/> 內。
     /// 世界 +X＝東＝畫面右、+Z＝南＝畫面下。
@@ -60,6 +63,30 @@ public static class MinimapGeometry
     public static Vector2 FacingOnMap(float rotationRad) => new(MathF.Sin(rotationRad), MathF.Cos(rotationRad));
 
     /// <summary>
+    /// 世界座標（X,Z）最近的房間中心；中心是 NaN 的房間不算，全都超過 <paramref name="maxDistance"/> 回 -1。
+    /// </summary>
+    public static int NearestRoomCenter(Vector2 world, ReadOnlySpan<Vector2> centers, float maxDistance)
+    {
+        if (!float.IsFinite(world.X) || !float.IsFinite(world.Y) || !(maxDistance > 0f))
+            return -1;
+        var best = -1;
+        var bestSq = maxDistance * maxDistance;
+        for (var i = 0; i < centers.Length; ++i)
+        {
+            var c = centers[i];
+            if (!float.IsFinite(c.X) || !float.IsFinite(c.Y))
+                continue;
+            var dsq = Vector2.DistanceSquared(c, world);
+            if (dsq < bestSq)
+            {
+                bestSq = dsq;
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    /// <summary>
     /// 從 <paramref name="from"/> 起找下一段可以連成折線的點：連續、都放得上地圖（不是 NaN）、中間沒有斷點，且至少 2 點。
     /// </summary>
     /// <returns>找不到就回 false；<paramref name="from"/> 會推進到這一段之後。</returns>
@@ -88,11 +115,15 @@ public static class MinimapGeometry
 }
 
 /// <summary>
-/// 網格像素→螢幕座標。整張地圖模式＝原點對齊；雷達模式＝以 <see cref="Focus"/> 為中心放大。
+/// 地圖座標→螢幕座標。整張地圖模式＝原點對齊；雷達模式＝以 <see cref="Focus"/> 為中心放大。
 /// </summary>
-/// <param name="Zoom">網格像素→螢幕像素的倍率（已含 <paramref name="Scale"/>）。</param>
+/// <param name="Zoom">地圖座標→螢幕像素的倍率（已含 <paramref name="Scale"/>）。</param>
 /// <param name="Scale">字級倍率：圖示、線寬、文字偏移乘它；雷達放大不影響它。</param>
-public readonly record struct MinimapView(Vector2 Origin, Vector2 Size, Vector2 Focus, float Zoom, float Scale)
+/// <param name="IsWorld">
+/// 真＝地圖座標是世界座標（X,Z），<see cref="Zoom"/> 是螢幕像素／碼；假＝網格像素。
+/// 兩種座標不可混用：世界視圖裡沒有「格子」，格內偏移換出來的點會畫錯位置。
+/// </param>
+public readonly record struct MinimapView(Vector2 Origin, Vector2 Size, Vector2 Focus, float Zoom, float Scale, bool IsWorld = false)
 {
     public static MinimapView Whole(Vector2 origin, float scale)
     {
@@ -105,6 +136,14 @@ public readonly record struct MinimapView(Vector2 Origin, Vector2 Size, Vector2 
     {
         scale = scale > 0f ? scale : 1f;
         return new(origin, new Vector2(MinimapGeometry.GridPixels * scale), focus, scale * MinimapGeometry.GridCells / Math.Clamp(visibleRooms, 2f, 5f), scale);
+    }
+
+    /// <summary>以本人世界座標為中心的雷達；比例與 <see cref="Radar"/> 相同（一格房間＝<see cref="MinimapGeometry.RoomYalms"/> 碼）。</summary>
+    public static MinimapView RadarWorld(Vector2 origin, Vector2 focusWorld, float visibleRooms, float scale)
+    {
+        scale = scale > 0f ? scale : 1f;
+        return new(origin, new Vector2(MinimapGeometry.GridPixels * scale), focusWorld,
+            scale * MinimapGeometry.GridCells / Math.Clamp(visibleRooms, 2f, 5f) * MinimapGeometry.PixelsPerYalm, scale, true);
     }
 
     public Vector2 ToScreen(Vector2 grid) => Origin + Size * 0.5f + (grid - Focus) * Zoom;
@@ -153,6 +192,8 @@ public sealed class TrailRecorder
 
     /// <summary>這一點是不是新的一段的起點（不跟前一點連線）。</summary>
     public bool IsBreak(int i) => _break[i];
+
+    public ReadOnlySpan<bool> Breaks => _break.AsSpan(0, Count);
 
     public void Clear()
     {

@@ -9356,14 +9356,29 @@
   "Radar view: zoom the minimap in around you": {
     "message": "雷達模式：以自己為中心放大小地圖"
   },
-  "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.": {
-    "message": "小地圖改成以你為中心、跟著你移動的放大範圍，而不是整層地圖；上面幾項標示都照畫。點房間一樣可以設定目的地。\n\n需要知道你的確切位置：房間座標對不上的樓層會改回顯示整張地圖，並在下方說明。"
+  "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nWhere BMR has a terrain map for the floor, the radar draws the real walls and corridors (light lines = walls, grey = floor you can walk on, dark = blocked) and puts you, enemies, coffers and hoards at their actual positions; room-level marks (coffers not found yet, the Cairn, enemy counts, the destination frame) sit around each room's centre. Without a terrain map it falls back to the room squares, with a note underneath.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.": {
+    "message": "小地圖改成以你為中心、跟著你移動的放大範圍，而不是整層地圖；上面幾項標示都照畫。點房間一樣可以設定目的地。\n\nBMR 有這一層的地形資料時，雷達會畫出真正的牆壁與通道（淺色線＝牆壁、灰色＝可以走的地面、深色＝走不過去），你、敵人、寶箱與埋藏的寶藏都畫在實際位置；房間層級的標示（還沒找到的寶箱、傳送點、敵人數、目的地框）畫在各房間中心周圍。沒有地形資料時改回房間格子畫法，並在下方說明。\n\n需要知道你的確切位置：房間座標對不上的樓層會改回顯示整張地圖，並在下方說明。"
   },
   "Radar view: how many rooms across": {
     "message": "雷達模式：橫向顯示幾格房間"
   },
   "How many room squares fit across the radar view. 3 shows your room and its neighbours; 5 is the same scale as the whole map.": {
     "message": "雷達畫面橫向放得下幾格房間。3＝自己所在的房間加上相鄰的房間；5＝與整張地圖同比例。"
+  },
+  "Radar view: only draw the terrain you have seen": {
+    "message": "雷達模式：只畫看過的地形"
+  },
+  "Only for floors where the radar draws real terrain. With this on, only the terrain within 15y of the path you walked on this floor is drawn; the rest stays black until you get there. Cleared on every new floor; nothing is saved.\n\nWith this off, the whole terrain map of the floor is drawn at once.": {
+    "message": "只在雷達畫得出真實地形的樓層有作用。開著時只畫這一層走過的路周圍 15 碼內的地形，其餘維持黑色，走到附近才會出現。每換一層就清空，不會存檔。\n\n關掉時一次畫出這一層整張地形圖。"
+  },
+  "DD_RadarNoTerrain": {
+    "message": "這一層沒有地形資料，雷達改用房間格子畫法。"
+  },
+  "DD_RadarTerrainResolution": {
+    "message": "這一層的地形資料解析度不是雷達需要的 0.5 碼，雷達改用房間格子畫法。"
+  },
+  "DD_RadarTerrainFailed": {
+    "message": "這一層的地形圖建立失敗，雷達改用房間格子畫法（細節寫在 log）。"
   },
   "DD_RadarUnavailable": {
     "message": "雷達模式需要你的確切位置，但這一層目前對不上房間座標，算不出來——先改為顯示整張地圖。"
