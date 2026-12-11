@@ -9377,8 +9377,8 @@
   "Radar view: zoom the minimap in around you": {
     "message": "雷達模式：以自己為中心放大小地圖"
   },
-  "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nWhere BMR has a terrain map for the floor, the radar draws the real walls and corridors (light lines = walls, grey = floor you can walk on, dark = blocked) and puts you, enemies, coffers and hoards at their actual positions; room-level marks (coffers not found yet, the Cairn, enemy counts, the destination frame) sit around each room's centre. Without a terrain map it falls back to the room squares, with a note underneath.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.": {
-    "message": "小地圖改成以你為中心、跟著你移動的放大範圍，而不是整層地圖；上面幾項標示都照畫。點房間一樣可以設定目的地。\n\nBMR 有這一層的地形資料時，雷達會畫出真正的牆壁與通道（淺色線＝牆壁、灰色＝可以走的地面、深色＝走不過去），你、敵人、寶箱與埋藏的寶藏都畫在實際位置；房間層級的標示（還沒找到的寶箱、傳送點、敵人數、目的地框）畫在各房間中心周圍。沒有地形資料時改回房間格子畫法，並在下方說明。\n\n需要知道你的確切位置：房間座標對不上的樓層會改回顯示整張地圖，並在下方說明。"
+  "Instead of the whole floor map of room squares, the minimap shows a radar view with all the layers above. Clicking a room still sets the destination.\n\nWhere BMR has a terrain map for the floor, the radar draws the real walls and corridors (light lines = walls, grey = floor you can walk on, dark = blocked) - only the corridors that actually exist on this floor - and puts you, enemies, coffers, hoards, traps revealed by a Pomander of Sight and the Cairns at their actual positions; room-level marks (coffers not found yet, enemy counts, the destination frame, and a faded Cairn icon until the Cairn itself has been seen) sit around each room's centre. \"Radar view: framing\" chooses between the whole floor and following you. Without a terrain map it falls back to room squares centred on you, with a note underneath.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.": {
+    "message": "小地圖改用雷達畫法，而不是房間格子組成的整張地圖；上面幾項標示都照畫。點房間一樣可以設定目的地。\n\nBMR 有這一層的地形資料時，雷達會畫出真正的牆壁與通道（淺色線＝牆壁、灰色＝可以走的地面、深色＝走不過去），而且只畫這一層實際存在的通道；你、敵人、寶箱、埋藏的寶藏、用魔陶器：全景照出的陷阱與傳送點／再生點都畫在實際位置；房間層級的標示（還沒找到的寶箱、敵人數、目的地框，以及還沒親眼看到傳送點／再生點之前的淡色圖示）畫在各房間中心周圍。「雷達模式：視角」可以選整層或跟著你移動。沒有地形資料時改回以你為中心的房間格子畫法，並在下方說明。\n\n需要知道你的確切位置：房間座標對不上的樓層會改回顯示整張地圖，並在下方說明。"
   },
   "Radar view: how many rooms across": {
     "message": "雷達模式：橫向顯示幾格房間"
@@ -9391,6 +9391,33 @@
   },
   "Only for floors where the radar draws real terrain. With this on, only the terrain within 15y of the path you walked on this floor is drawn; the rest stays black until you get there. Cleared on every new floor; nothing is saved.\n\nWith this off, the whole terrain map of the floor is drawn at once.": {
     "message": "只在雷達畫得出真實地形的樓層有作用。開著時只畫這一層走過的路周圍 15 碼內的地形，其餘維持黑色，走到附近才會出現。每換一層就清空，不會存檔。\n\n關掉時一次畫出這一層整張地形圖。"
+  },
+  "Radar view: framing": {
+    "message": "雷達模式：視角"
+  },
+  "Only for floors where the radar draws real terrain. Whole floor: the view stays still and fits every room of this floor; your arrow moves across it. Follow you: the view is centred on you and moves with you, zoomed to the \"how many rooms across\" setting.": {
+    "message": "只對雷達畫得出真實地形的樓層有效。整層：視角固定不動，放得下這一層所有房間，你的箭頭在圖上移動。跟著你：以你為中心、跟著你移動，放大倍率照「橫向顯示幾格房間」。"
+  },
+  "Whole floor (fixed)": {
+    "message": "整層（固定）"
+  },
+  "Follow you": {
+    "message": "跟隨玩家"
+  },
+  "Radar view: draw enemies' detection ranges": {
+    "message": "雷達模式：畫出敵人的偵測範圍"
+  },
+  "Only for floors where the radar draws real terrain. Draws the area in which each enemy that has not noticed you yet would notice you: a cone in front of sight enemies, a circle around proximity and sound enemies, in the same colours as their dots. The size is the same one BMR uses when steering around enemies (the \"assumed aggro radius\" setting plus the enemy's own size). Enemies already in combat get no range.": {
+    "message": "只對雷達畫得出真實地形的樓層有效。把還沒發現你的敵人會發現你的範圍畫出來：視覺型是面前的扇形，接近型與聽覺型是周圍的圓，顏色與牠們的點相同。大小與 BMR 繞開敵人時用的同一個（「假定的仇恨半徑」設定加上敵人自身的大小）。已經在戰鬥中的敵人不畫。"
+  },
+  "DD_ChestOpened": {
+    "message": "{0} x{1}：已開啟"
+  },
+  "DD_RadarConnectivityNoFlags": {
+    "message": "這一層的房間配置還沒讀到，雷達先畫出所有可能的通道，包括這一層其實沒開的。"
+  },
+  "DD_RadarConnectivityMismatch": {
+    "message": "這一層的房間連通對不上地形資料，雷達改畫所有可能的通道，包括這一層其實沒開的（細節寫在 log）。"
   },
   "DD_RadarNoTerrain": {
     "message": "這一層沒有地形資料，雷達改用房間格子畫法。"

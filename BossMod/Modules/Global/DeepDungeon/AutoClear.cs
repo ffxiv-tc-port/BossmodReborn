@@ -447,7 +447,7 @@ public abstract partial class AutoClear : ZoneModule
     }
 
     /// <summary>
-    /// 開箱之後把 <see cref="_chestSeen"/> 對應的那一格扣回去，免得累積值讓開過的箱永遠留在小地圖上。
+    /// 開箱之後在 <see cref="_chestOpened"/> 對應的那一格記一個，免得累積值讓開過的箱永遠留在小地圖上。
     /// </summary>
     /// <remarks>
     /// 🔴 <b>只有座標校驗通過時才扣。</b>把實體歸屬到房間靠的就是那份座標，
@@ -466,10 +466,11 @@ public abstract partial class AutoClear : ZoneModule
         var room = NearestRoom(chest.Position, RoomTolerance);
         if (room < 0)
             return;
-        ref var seen = ref _chestSeen[room * Minimap.ChestTypeSlots + slot];
-        if (seen > 0)
-            --seen;
+        ++_chestOpened[room * Minimap.ChestTypeSlots + slot];
     }
+
+    /// <summary>本層每一格每一型別開過幾個（換層歸零）。索引與 <see cref="_chestSeen"/> 相同；扣的事交給小地圖（<see cref="MinimapGeometry.ChestsNotOpened"/>）。</summary>
+    private readonly int[] _chestOpened = new int[DeepDungeonState.NumRooms * Minimap.ChestTypeSlots];
 
     /// <summary>本層每一格每一型別「最多同時看過幾個寶箱」。索引與 <see cref="Minimap.ChestSeen"/> 相同。</summary>
     private readonly int[] _chestSeen = new int[DeepDungeonState.NumRooms * Minimap.ChestTypeSlots];
@@ -577,6 +578,7 @@ public abstract partial class AutoClear : ZoneModule
         _farCofferId = 0;
         // 🔴 寶箱累積值是「本層看過什麼」，換層一定要歸零，否則上一層的標記會跟著下來。
         Array.Clear(_chestSeen);
+        Array.Clear(_chestOpened);
         ClearTrail();
         // 換層／重新進場都讓寶箱摘要再印一次。簽章本身含樓層，同一輪往下走本來就會變；
         // 這裡歸零處理的是「離開再回到同一層、內容剛好一模一樣」那種會被吃掉的情況。
@@ -681,15 +683,15 @@ public abstract partial class AutoClear : ZoneModule
 
     private Minimap? _minimap;
 
-    /// <summary>上一幀的 <see cref="Minimap"/>；九個輸入都是同一個物件（清單是重用的暫存、每幀就地重填）或同值時沿用。</summary>
+    /// <summary>上一幀的 <see cref="Minimap"/>；所有輸入都是同一個物件（清單是重用的暫存、每幀就地重填）或同值時沿用。</summary>
     /// <remarks>Minimap 的實例狀態只有 Draw 每次重算的診斷欄位，沿用與新建畫出來的東西相同。</remarks>
     private Minimap MinimapFor(Actor player, IReadOnlyList<ChestSpot>? chestSpots, int[]? roomEnemies, IReadOnlyList<HoardSpot>? hoardSpots, MinimapOverlay overlay)
     {
         var m = _minimap;
         if (m == null || !ReferenceEquals(m.State, Palace) || !ReferenceEquals(m.Player, player) || m.CurrentDestination != DesiredRoom || !ReferenceEquals(m.Config, Config)
             || !ReferenceEquals(m.ChestSpots, chestSpots) || !ReferenceEquals(m.RoomEnemies, roomEnemies) || !ReferenceEquals(m.HoardSpots, hoardSpots) || !ReferenceEquals(m.ChestSeen, _chestSeen)
-            || !ReferenceEquals(m.Overlay, overlay))
-            _minimap = m = new Minimap(Palace, player, DesiredRoom, Config, chestSpots, roomEnemies, hoardSpots, _chestSeen, overlay);
+            || !ReferenceEquals(m.Overlay, overlay) || !ReferenceEquals(m.ChestOpened, _chestOpened))
+            _minimap = m = new Minimap(Palace, player, DesiredRoom, Config, chestSpots, roomEnemies, hoardSpots, _chestSeen, overlay, _chestOpened);
         return m;
     }
 
@@ -728,6 +730,10 @@ public abstract partial class AutoClear : ZoneModule
                 RadarTerrainStatus.Failed => Loc.T("DD_RadarTerrainFailed", "The terrain map for this floor could not be prepared, so the radar shows the room squares instead (details in the log)."),
                 _ => Loc.T("DD_RadarNoTerrain", "No terrain map for this floor, so the radar shows the room squares instead."),
             });
+        else if (minimap.View.IsWorld && overlay.TerrainConnectivity is RadarConnectivity.NoRoomFlags or RadarConnectivity.Mismatch)
+            ImGui.TextColored(ColorUnknownText, overlay.TerrainConnectivity == RadarConnectivity.NoRoomFlags
+                ? Loc.T("DD_RadarConnectivityNoFlags", "The room layout of this floor has not been read yet, so the radar draws every possible corridor, including ones that are closed on this floor.")
+                : Loc.T("DD_RadarConnectivityMismatch", "The room connections of this floor do not line up with the terrain map, so the radar draws every possible corridor, including ones that are closed on this floor (details in the log)."));
 
         if (targetRoom >= 0)
         {

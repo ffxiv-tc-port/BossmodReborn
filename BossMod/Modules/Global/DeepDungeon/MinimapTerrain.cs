@@ -43,6 +43,214 @@ public static class TerrainTexels
             }
         }
     }
+
+    /// <summary>同 <see cref="Fill(ReadOnlySpan{byte}, int, int, int, Span{uint})"/>，但可走與否看 <paramref name="walk"/>（非 0＝可走）。</summary>
+    public static void Fill(ReadOnlySpan<byte> walk, int width, int height, Span<uint> dst)
+    {
+        if (width <= 0 || height <= 0 || walk.Length < width * height || dst.Length < width * height)
+            throw new ArgumentException("terrain walk grid size mismatch");
+        for (var y = 0; y < height; ++y)
+        {
+            var row = y * width;
+            for (var x = 0; x < width; ++x)
+            {
+                var i = row + x;
+                dst[i] = walk[i] != 0 ? Walkable
+                    : x > 0 && walk[i - 1] != 0 || x + 1 < width && walk[i + 1] != 0 || y > 0 && walk[i - width] != 0 || y + 1 < height && walk[i + width] != 0 ? Wall
+                    : Blocked;
+            }
+        }
+    }
+}
+
+/// <summary>
+/// 雷達地形依本層實際連通裁剪：關著的連通口封起來，從存在的房間中心填色，只有填得到的可走像素算可走。
+/// </summary>
+/// <remarks>
+/// 障礙圖是這組樓層所有可能的通道；這一層實際開了哪些由房間旗標決定。
+/// 封口規則與 <c>AutoClear.ApplyFace</c> 的動態牆相同：房間存在（旗標非 0）、那一側有門口資料、沒有連通旗標＝封。
+/// 旗標位元沿用遊戲的 RoomFlags（北 1、南 2、西 4、東 8）；本檔不引用 CS，探針可以直接編譯。
+/// </remarks>
+public static class TerrainConnectivity
+{
+    public const ushort ConnectionN = 1, ConnectionS = 2, ConnectionW = 4, ConnectionE = 8;
+
+    /// <summary>封口沿牆方向的半寬（碼）＝ AutoClear 動態牆的禁區半寬。</summary>
+    public const float SealHalfWidth = 20f;
+
+    /// <summary>房間中心往外找可走像素的半徑（碼）：中心點可能剛好落在柱子或台座上。</summary>
+    public const float SnapYalms = 2f;
+
+    /// <summary>門口；<see cref="Depth"/> ≤ 0＝那一側沒有門口資料。</summary>
+    public readonly record struct Door(Vector2 Position, float Depth);
+
+    /// <summary><see cref="AlongX"/>＝東西向的門（封口在 X 方向薄、沿 Z 展開 <see cref="HalfWidth"/>）。</summary>
+    public readonly record struct Seal(Vector2 Position, float Depth, bool AlongX, float HalfWidth);
+
+    public enum Result : byte
+    {
+        Ok,
+        /// <summary>沒有任何存在的房間（旗標還沒讀到）。</summary>
+        NoRooms,
+        /// <summary>存在的房間中心附近沒有可走像素、或在障礙圖外。</summary>
+        CenterBlocked,
+        /// <summary>填色碰到不存在的房間＝封口沒封住，連通資料與障礙圖對不上。</summary>
+        Leak,
+    }
+
+    /// <summary>門口資料缺的那一側改封兩間房中心連線的中點：厚度與半寬（碼）。</summary>
+    public const float MidSealDepth = 0.5f, MidSealHalfWidth = 28f;
+
+    /// <summary>
+    /// 依房間旗標列出要封的口。<paramref name="doors"/> 索引＝房號×4＋方向（0 北、1 南、2 西、3 東，同 <c>RoomData</c> 欄位順序）。
+    /// 那一側自己沒有門口資料時，依序改用隔壁房對面的門口、兩間房中心連線的中點（LoadedFloors 有些實際存在的走廊沒記門口）。
+    /// </summary>
+    public static int CollectSeals(ReadOnlySpan<ushort> rooms, ReadOnlySpan<Door> doors, ReadOnlySpan<Vector2> centers, Span<Seal> dst)
+    {
+        var n = 0;
+        for (var r = 0; r < rooms.Length && r < 25 && r * 4 + 3 < doors.Length; ++r)
+        {
+            var f = rooms[r];
+            if ((byte)f == 0)
+                continue;
+            for (var side = 0; side < 4; ++side)
+            {
+                var bit = side switch { 0 => ConnectionN, 1 => ConnectionS, 2 => ConnectionW, _ => ConnectionE };
+                if ((f & bit) != 0 || n >= dst.Length)
+                    continue;
+                var alongX = side >= 2;
+                var d = doors[r * 4 + side];
+                var nb = Neighbor(r, side);
+                if (d.Depth <= 0f && nb >= 0 && nb * 4 + 3 < doors.Length)
+                    d = doors[nb * 4 + (side ^ 1)];
+                if (d.Depth > 0f)
+                    dst[n++] = new(d.Position, d.Depth, alongX, SealHalfWidth);
+                else if (nb >= 0 && nb < centers.Length && r < centers.Length && float.IsFinite(centers[r].X + centers[r].Y + centers[nb].X + centers[nb].Y))
+                    dst[n++] = new((centers[r] + centers[nb]) * 0.5f, MidSealDepth, alongX, MidSealHalfWidth);
+            }
+        }
+        return n;
+    }
+
+    /// <summary>5×5 格上某一側的隔壁房號，出界回 -1。</summary>
+    public static int Neighbor(int room, int side) => side switch
+    {
+        0 => room >= 5 ? room - 5 : -1,
+        1 => room + 5 < 25 ? room + 5 : -1,
+        2 => room % 5 > 0 ? room - 1 : -1,
+        _ => room % 5 < 4 ? room + 1 : -1,
+    };
+
+    /// <summary>
+    /// 算出 <paramref name="walk"/>：1＝可走且從存在的房間連得到，0＝其餘。<paramref name="queue"/> 是工作區，長度至少像素數。
+    /// </summary>
+    /// <param name="centers">各房中心世界座標（X,Z），不知道的是 NaN。</param>
+    /// <param name="room">失敗時是出事的房號，成功時是 -1。</param>
+    public static Result Compute(ReadOnlySpan<byte> bits, int width, int height, int bytesPerRow, Vector2 origin, float pixelSize,
+        ReadOnlySpan<Seal> seals, ReadOnlySpan<ushort> rooms, ReadOnlySpan<Vector2> centers, Span<byte> walk, Span<int> queue, out int room)
+    {
+        var n = width * height;
+        if (width <= 0 || height <= 0 || !(pixelSize > 0f) || bytesPerRow < (width + 7) >> 3 || bits.Length < height * bytesPerRow || walk.Length < n || queue.Length < n)
+            throw new ArgumentException("terrain bitmap size mismatch");
+        room = -1;
+        for (var y = 0; y < height; ++y)
+            for (var x = 0; x < width; ++x)
+                walk[y * width + x] = TerrainTexels.IsBlocked(bits, bytesPerRow, x, y) ? (byte)0 : (byte)1;
+        foreach (var s in seals)
+        {
+            var half = s.AlongX ? new Vector2(s.Depth, s.HalfWidth) : new Vector2(s.HalfWidth, s.Depth);
+            var (x0, y0) = PixelOf(s.Position - half, origin, pixelSize);
+            var (x1, y1) = PixelOf(s.Position + half, origin, pixelSize);
+            for (var y = Math.Max(y0, 0); y <= Math.Min(y1, height - 1); ++y)
+                for (var x = Math.Max(x0, 0); x <= Math.Min(x1, width - 1); ++x)
+                    walk[y * width + x] = 0;
+        }
+
+        // 2＝已填到
+        var tail = 0;
+        var any = false;
+        for (var r = 0; r < rooms.Length && r < centers.Length; ++r)
+        {
+            if ((byte)rooms[r] == 0 || !float.IsFinite(centers[r].X) || !float.IsFinite(centers[r].Y))
+                continue;
+            any = true;
+            var seed = Snap(walk, width, height, centers[r], origin, pixelSize, 1, 2);
+            if (seed < 0)
+            {
+                room = r;
+                return Result.CenterBlocked;
+            }
+            if (walk[seed] == 1)
+            {
+                walk[seed] = 2;
+                queue[tail++] = seed;
+            }
+        }
+        if (!any)
+            return Result.NoRooms;
+        for (var head = 0; head < tail; ++head)
+        {
+            var i = queue[head];
+            var x = i % width;
+            if (x > 0 && walk[i - 1] == 1)
+                queue[tail++] = Mark(walk, i - 1);
+            if (x + 1 < width && walk[i + 1] == 1)
+                queue[tail++] = Mark(walk, i + 1);
+            if (i >= width && walk[i - width] == 1)
+                queue[tail++] = Mark(walk, i - width);
+            if (i + width < n && walk[i + width] == 1)
+                queue[tail++] = Mark(walk, i + width);
+        }
+
+        for (var r = 0; r < rooms.Length && r < centers.Length; ++r)
+        {
+            if ((byte)rooms[r] != 0 || !float.IsFinite(centers[r].X) || !float.IsFinite(centers[r].Y))
+                continue;
+            if (Snap(walk, width, height, centers[r], origin, pixelSize, 2, 2) >= 0)
+            {
+                room = r;
+                return Result.Leak;
+            }
+        }
+        for (var i = 0; i < n; ++i)
+            walk[i] = walk[i] == 2 ? (byte)1 : (byte)0;
+        return Result.Ok;
+    }
+
+    private static int Mark(Span<byte> walk, int i)
+    {
+        walk[i] = 2;
+        return i;
+    }
+
+    private static (int X, int Y) PixelOf(Vector2 world, Vector2 origin, float pixelSize)
+    {
+        var p = (world - origin) / pixelSize;
+        return ((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y));
+    }
+
+    // SnapYalms 內最近一個值是 a 或 b 的像素索引，沒有回 -1
+    private static int Snap(ReadOnlySpan<byte> walk, int width, int height, Vector2 world, Vector2 origin, float pixelSize, byte a, byte b)
+    {
+        var (cx, cy) = PixelOf(world, origin, pixelSize);
+        var r = (int)MathF.Ceiling(SnapYalms / pixelSize);
+        var best = -1;
+        var bestD = int.MaxValue;
+        for (var y = Math.Max(cy - r, 0); y <= Math.Min(cy + r, height - 1); ++y)
+        {
+            for (var x = Math.Max(cx - r, 0); x <= Math.Min(cx + r, width - 1); ++x)
+            {
+                var d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+                var v = walk[y * width + x];
+                if (d <= r * r && d < bestD && (v == a || v == b))
+                {
+                    bestD = d;
+                    best = y * width + x;
+                }
+            }
+        }
+        return best;
+    }
 }
 
 /// <summary>

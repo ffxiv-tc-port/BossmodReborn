@@ -87,6 +87,47 @@ public static class MinimapGeometry
     }
 
     /// <summary>
+    /// 小地圖要當成「地圖上有」的寶箱數＝本層累積看過的數量扣掉本層已開的數量。
+    /// </summary>
+    /// <remarks>
+    /// 已開數另外記、不從累積值裡扣：累積值每幀和遊戲清單取大值，遊戲清單有時開完還列著那一箱，扣掉的下一幀就被補回來。
+    /// </remarks>
+    public static int ChestsNotOpened(int seen, int opened) => Math.Max(0, seen - Math.Max(0, opened));
+
+    /// <summary>
+    /// 存在的房間中心（NaN 不算）外擴 <paramref name="margin"/> 碼的外框；一間都沒有回 false。
+    /// </summary>
+    public static bool FloorBounds(ReadOnlySpan<Vector2> centers, float margin, out Vector2 min, out Vector2 max)
+    {
+        min = new(float.MaxValue);
+        max = new(float.MinValue);
+        var any = false;
+        foreach (var c in centers)
+        {
+            if (!float.IsFinite(c.X) || !float.IsFinite(c.Y))
+                continue;
+            min = Vector2.Min(min, c);
+            max = Vector2.Max(max, c);
+            any = true;
+        }
+        if (!any)
+            return false;
+        min -= new Vector2(margin);
+        max += new Vector2(margin);
+        return true;
+    }
+
+    /// <summary>
+    /// 扇形（面向 <paramref name="rotationRad"/>、半角 <paramref name="halfAngleRad"/>，BMR 慣例 0＝朝南）在小地圖畫面上的弧角範圍，
+    /// 給 ImGui <c>PathArcTo</c>（畫面角 0＝右、π/2＝下）。
+    /// </summary>
+    public static (float Min, float Max) ConeScreenArc(float rotationRad, float halfAngleRad)
+    {
+        var mid = MathF.PI * 0.5f - rotationRad;
+        return (mid - halfAngleRad, mid + halfAngleRad);
+    }
+
+    /// <summary>
     /// 從 <paramref name="from"/> 起找下一段可以連成折線的點：連續、都放得上地圖（不是 NaN）、中間沒有斷點，且至少 2 點。
     /// </summary>
     /// <returns>找不到就回 false；<paramref name="from"/> 會推進到這一段之後。</returns>
@@ -144,6 +185,18 @@ public readonly record struct MinimapView(Vector2 Origin, Vector2 Size, Vector2 
         scale = scale > 0f ? scale : 1f;
         return new(origin, new Vector2(MinimapGeometry.GridPixels * scale), focusWorld,
             scale * MinimapGeometry.GridCells / Math.Clamp(visibleRooms, 2f, 5f) * MinimapGeometry.PixelsPerYalm, scale, true);
+    }
+
+    /// <summary>
+    /// 固定不動、把世界座標矩形 <paramref name="worldMin"/>～<paramref name="worldMax"/> 整個放進視圖的雷達（本人在圖上移動）。
+    /// 倍率不超過 <paramref name="maxVisibleRooms"/> 格房間的跟隨雷達，房間很少的樓層才不會放得過大。
+    /// </summary>
+    public static MinimapView FloorWorld(Vector2 origin, Vector2 worldMin, Vector2 worldMax, float maxVisibleRooms, float scale)
+    {
+        scale = scale > 0f ? scale : 1f;
+        var size = MinimapGeometry.GridPixels * scale;
+        var extent = MathF.Max(MathF.Max(worldMax.X - worldMin.X, worldMax.Y - worldMin.Y), Math.Clamp(maxVisibleRooms, 2f, 5f) * MinimapGeometry.RoomYalms);
+        return new(origin, new Vector2(size), (worldMin + worldMax) * 0.5f, size / extent, scale, true);
     }
 
     public Vector2 ToScreen(Vector2 grid) => Origin + Size * 0.5f + (grid - Focus) * Zoom;

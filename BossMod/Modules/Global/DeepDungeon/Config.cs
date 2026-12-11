@@ -113,7 +113,7 @@ public sealed class AutoDDConfig : ConfigNode
     public bool MinimapExploredTrail = true;
 
     [PropertyDisplay("Radar view: zoom the minimap in around you",
-        tooltip: "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nWhere BMR has a terrain map for the floor, the radar draws the real walls and corridors (light lines = walls, grey = floor you can walk on, dark = blocked) and puts you, enemies, coffers and hoards at their actual positions; room-level marks (coffers not found yet, the Cairn, enemy counts, the destination frame) sit around each room's centre. Without a terrain map it falls back to the room squares, with a note underneath.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.")]
+        tooltip: "Instead of the whole floor map of room squares, the minimap shows a radar view with all the layers above. Clicking a room still sets the destination.\n\nWhere BMR has a terrain map for the floor, the radar draws the real walls and corridors (light lines = walls, grey = floor you can walk on, dark = blocked) - only the corridors that actually exist on this floor - and puts you, enemies, coffers, hoards, traps revealed by a Pomander of Sight and the Cairns at their actual positions; room-level marks (coffers not found yet, enemy counts, the destination frame, and a faded Cairn icon until the Cairn itself has been seen) sit around each room's centre. \"Radar view: framing\" chooses between the whole floor and following you. Without a terrain map it falls back to room squares centred on you, with a note underneath.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.")]
     public bool MinimapRadar = false;
 
     [PropertyDisplay("Radar view: how many rooms across",
@@ -124,6 +124,22 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertyDisplay("Radar view: only draw the terrain you have seen",
         tooltip: "Only for floors where the radar draws real terrain. With this on, only the terrain within 15y of the path you walked on this floor is drawn; the rest stays black until you get there. Cleared on every new floor; nothing is saved.\n\nWith this off, the whole terrain map of the floor is drawn at once.")]
     public bool MinimapRadarSeenOnly = true;
+
+    public enum RadarViewMode
+    {
+        [PropertyDisplay("Whole floor (fixed)")]
+        WholeFloor,
+        [PropertyDisplay("Follow you")]
+        FollowPlayer,
+    }
+
+    [PropertyDisplay("Radar view: framing",
+        tooltip: "Only for floors where the radar draws real terrain. Whole floor: the view stays still and fits every room of this floor; your arrow moves across it. Follow you: the view is centred on you and moves with you, zoomed to the \"how many rooms across\" setting.")]
+    public RadarViewMode MinimapRadarView = RadarViewMode.WholeFloor;
+
+    [PropertyDisplay("Radar view: draw enemies' detection ranges",
+        tooltip: "Only for floors where the radar draws real terrain. Draws the area in which each enemy that has not noticed you yet would notice you: a cone in front of sight enemies, a circle around proximity and sound enemies, in the same colours as their dots. The size is the same one BMR uses when steering around enemies (the \"assumed aggro radius\" setting plus the enemy's own size). Enemies already in combat get no range.")]
+    public bool MinimapRadarDetection = true;
 
     [PropertyDisplay("Try to avoid traps", tooltip: "Avoid known trap locations sourced from PalacePal data. Does not need PalacePal installed since data is included in BMR. (Traps revealed by a Pomander of Sight will always be avoided regardless of this setting.)")]
     public bool TrapHints = true;

@@ -65,6 +65,8 @@ public abstract partial class AutoClear
         _trail.Clear();
         _overlay.Fog.Clear();
         _overlay.TrailCount = 0;
+        _overlay.Cairns.Clear();
+        _overlay.Traps.Clear();
         _trailConverted = 0;
         _trailConvertedVersion = -1;
         // 雷達地形跟著走過的路一起換層：貼圖釋放、看過的範圍丟掉，下一幀照新樓層重建
@@ -79,6 +81,7 @@ public abstract partial class AutoClear
         o.Valid = coords == RoomCoordState.Ok;
         o.Mobs.Clear();
         o.TerrainStatus = RadarTerrainStatus.Off;
+        o.TerrainConnectivity = RadarConnectivity.Off;
         o.TerrainTexture = null;
         o.TerrainReveal = null;
         if (!o.Valid)
@@ -94,7 +97,11 @@ public abstract partial class AutoClear
         for (var i = 0; i < o.RoomCentersWorld.Length; ++i)
             o.RoomCentersWorld[i] = RoomCenters[i] is WPos c ? new(c.X, c.Z) : new(float.NaN);
         if (Config.MinimapRadar)
+        {
             UpdateRadarTerrain(player);
+            if (o.TerrainStatus == RadarTerrainStatus.Ready)
+                CollectRadarSpots();
+        }
 
         if (Config.MinimapShowMobs)
             CollectMobSpots(player);
@@ -109,6 +116,7 @@ public abstract partial class AutoClear
     {
         const float limit = Minimap.CellHalfPixels - 2f;
         var mobs = _overlay.Mobs;
+        var inPotd = Palace.DungeonId == DeepDungeonState.DungeonType.POTD;
         foreach (var a in World.Actors)
         {
             if (a.Type != ActorType.Enemy || a.IsAlly || !a.IsTargetable || a.IsDeadOrDestroyed)
@@ -118,7 +126,9 @@ public abstract partial class AutoClear
             var engagement = a.TargetID == player.InstanceID ? MobEngagement.TargetingYou
                 : a.InCombat || a.AggroPlayer ? MobEngagement.InCombat
                 : MobEngagement.Idle;
-            mobs.Add(new(room, off, clamped, MobAggroData.Lookup(a.NameID), engagement, a.Rotation.Rad, a.Name, new Vector2(a.Position.X, a.Position.Z)));
+            // 偵測範圍與繞怪同一個半徑（AggroShapeRadius）；已進戰鬥的不畫
+            var detect = engagement == MobEngagement.Idle ? AggroShapeRadius(a, Config.AggroAvoidRadius, inPotd, out _, out _, out _) : 0f;
+            mobs.Add(new(room, off, clamped, MobAggroData.Lookup(a.NameID), engagement, a.Rotation.Rad, a.Name, new Vector2(a.Position.X, a.Position.Z), detect));
         }
     }
 
@@ -175,6 +185,7 @@ public abstract partial class AutoClear
     {
         var o = _overlay;
         o.TerrainStatus = ResolveRadarTerrain(player);
+        o.TerrainConnectivity = _connStatus;
         if (o.TerrainStatus != RadarTerrainStatus.Ready)
         {
             LogTerrainFallback(o.TerrainStatus);
@@ -202,20 +213,160 @@ public abstract partial class AutoClear
             ReleaseRadarTerrain();
             _terrainEntry = entry;
             _terrainBitmap = data;
-            _terrainTexture = BuildTerrainTexture(entry, data);
             _terrainReveal = new(new(entry.Origin.X, entry.Origin.Z), new Vector2(data.Width, data.Height) * data.PixelSize, RadarRevealCell);
         }
+        // 連通（房間旗標、版面）變了才重建貼圖；同一個鍵建失敗就不重試
+        if (UpdateConnectivityKey())
+            RebuildTerrainTexture(_terrainEntry!, _terrainBitmap!);
         return _terrainTexture != null ? RadarTerrainStatus.Ready : RadarTerrainStatus.Failed;
     }
 
+    #region 雷達地形：依本層連通裁剪
+
+    // 每間房：不存在＝0，存在＝0x100｜四向連通位元；揭開房間（Revealed）不影響裁剪，不算進來
+    private readonly ushort[] _connKey = new ushort[DeepDungeonState.NumRooms];
+    private int _connKeyFace = int.MinValue;
+    private RadarConnectivity _connStatus = RadarConnectivity.Off;
+
+    /// <summary>算這一幀的連通鍵；跟上次不同（或還沒建過）回 true 並記下。不配置。</summary>
+    private bool UpdateConnectivityKey()
+    {
+        var face = _hallMode ? -2 : _activeFace;
+        var changed = face != _connKeyFace;
+        _connKeyFace = face;
+        for (var i = 0; i < _connKey.Length; ++i)
+        {
+            var f = (ushort)Palace.Rooms[i];
+            var k = (byte)f == 0 ? (ushort)0 : (ushort)(0x100 | f & 0xF);
+            if (k != _connKey[i])
+            {
+                _connKey[i] = k;
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    private void RebuildTerrainTexture(ObstacleMapDatabase.Entry entry, Bitmap data)
+    {
+        _terrainTexture?.Dispose();
+        _terrainTexture = null;
+        var n = data.Width * data.Height;
+        var walk = ArrayPool<byte>.Shared.Rent(n);
+        var queue = ArrayPool<int>.Shared.Rent(n);
+        try
+        {
+            _connStatus = ComputeConnectivity(entry, data, walk.AsSpan(0, n), queue.AsSpan(0, n), out var seals, out var room, out var result);
+            var applied = _connStatus == RadarConnectivity.Applied;
+            _terrainTexture = BuildTerrainTexture(entry, data, applied ? walk.AsSpan(0, n) : default, applied);
+            var kept = 0;
+            if (applied)
+                foreach (var v in walk.AsSpan(0, n))
+                    kept += v;
+            Service.Logger.Information($"[DD] 雷達地形連通：樓層 {Palace.Floor}、版面 {FaceName()}、{_connStatus}（{result}，房號 {room}）、封口 {seals}、保留可走像素 {(applied ? kept.ToString() : "-")}／{n}");
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(walk);
+            ArrayPool<int>.Shared.Return(queue);
+        }
+    }
+
+    private RadarConnectivity ComputeConnectivity(ObstacleMapDatabase.Entry entry, Bitmap data, Span<byte> walk, Span<int> queue, out int sealCount, out int room, out TerrainConnectivity.Result result)
+    {
+        sealCount = 0;
+        room = -1;
+        result = TerrainConnectivity.Result.Ok;
+        if (_hallMode)
+            return RadarConnectivity.Hall;
+        var face = _activeFace == 0 ? _faceA : _activeFace == 1 ? _faceB : null;
+        if (face == null)
+            return RadarConnectivity.Mismatch;
+        Span<ushort> rooms = stackalloc ushort[DeepDungeonState.NumRooms];
+        Span<Vector2> centers = stackalloc Vector2[DeepDungeonState.NumRooms];
+        Span<TerrainConnectivity.Door> doors = stackalloc TerrainConnectivity.Door[DeepDungeonState.NumRooms * 4];
+        Span<TerrainConnectivity.Seal> seals = stackalloc TerrainConnectivity.Seal[DeepDungeonState.NumRooms * 4];
+        for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
+        {
+            rooms[i] = (ushort)Palace.Rooms[i];
+            // 只用版面表真的有的中心，不用網格擬合補出來的（補值可差二十幾碼）
+            var d = face[i];
+            centers[i] = d.Center != default ? new(d.Center.Position.X, d.Center.Position.Z) : new(float.NaN);
+            doors[i * 4] = Door(d.North);
+            doors[i * 4 + 1] = Door(d.South);
+            doors[i * 4 + 2] = Door(d.West);
+            doors[i * 4 + 3] = Door(d.East);
+        }
+        sealCount = TerrainConnectivity.CollectSeals(rooms, doors, centers, seals);
+        result = TerrainConnectivity.Compute(data.Pixels, data.Width, data.Height, data.BytesPerRow, new(entry.Origin.X, entry.Origin.Z), data.PixelSize,
+            seals[..sealCount], rooms, centers, walk, queue, out room);
+        return result switch
+        {
+            TerrainConnectivity.Result.Ok => RadarConnectivity.Applied,
+            TerrainConnectivity.Result.NoRooms => RadarConnectivity.NoRoomFlags,
+            _ => RadarConnectivity.Mismatch,
+        };
+
+        static TerrainConnectivity.Door Door(Wall w) => w == default ? default : new(new(w.Position.X, w.Position.Z), w.Depth);
+    }
+
+    #endregion
+
+    #region 雷達上的石塚與陷阱
+
+    // 再生石塚／燈籠／裝置（EObj 2007187、2009506、2013286、2014755；台服 EObjName 前三列＝再生石塚、再生燈籠、再生裝置）
+    private static readonly HashSet<uint> RadarReturnOIDs = [0x1EA093, 0x1EA9A2, 0x1EB866, 0x1EBE23];
+
+    /// <summary>
+    /// 物件表裡看到的傳送／再生石塚與全景照出的陷阱，換層前都記住（物件離開物件表後仍畫在記下的位置）；踩過的陷阱每幀照抄。
+    /// </summary>
+    /// <remarks>只抄世界座標，不留任何 Actor 參考。天之御柱的假傳送燈籠（<see cref="_fakeExits"/>）不畫。</remarks>
+    private void CollectRadarSpots()
+    {
+        var o = _overlay;
+        foreach (var a in World.Actors)
+        {
+            var oid = a.OID;
+            var isPassage = oid is (uint)OID.CairnPalace or (uint)OID.BeaconHoH or (uint)OID.PylonEO or (uint)OID.PylonPT;
+            var isReturn = !isPassage && RadarReturnOIDs.Contains(oid);
+            if (isPassage || isReturn)
+            {
+                if (!_fakeExits.Contains(a.InstanceID))
+                    RememberSpot(o.Cairns, new(a.Position.X, a.Position.Z), oid, isReturn, 2f);
+            }
+            else if (RevealedTrapOIDs.Contains(oid))
+            {
+                RememberSpot(o.Traps, new(a.Position.X, a.Position.Z), oid, false, 1f);
+            }
+        }
+        o.SpentTraps.Clear();
+        foreach (var t in _triggeredTraps)
+            o.SpentTraps.Add(new(t.X, t.Z));
+    }
+
+    private static void RememberSpot(List<RadarSpot> list, Vector2 pos, uint oid, bool flag, float sameWithin)
+    {
+        foreach (var s in list)
+            if (s.Oid == oid && Vector2.DistanceSquared(s.World, pos) <= sameWithin * sameWithin)
+                return;
+        if (list.Count < 64)
+            list.Add(new(pos, oid, flag));
+    }
+
+    #endregion
+
     /// <summary>失敗回 null（記一行 Warning）；同一張圖在這一層不重試，因為 <see cref="_terrainEntry"/> 已經記下了。</summary>
-    private static IDalamudTextureWrap? BuildTerrainTexture(ObstacleMapDatabase.Entry entry, Bitmap data)
+    /// <param name="walk">裁剪後的可走格（<paramref name="filtered"/> 為真時才用）。</param>
+    private static IDalamudTextureWrap? BuildTerrainTexture(ObstacleMapDatabase.Entry entry, Bitmap data, ReadOnlySpan<byte> walk, bool filtered)
     {
         var n = data.Width * data.Height;
         var buf = ArrayPool<uint>.Shared.Rent(n);
         try
         {
-            TerrainTexels.Fill(data.Pixels, data.Width, data.Height, data.BytesPerRow, buf.AsSpan(0, n));
+            if (filtered)
+                TerrainTexels.Fill(walk, data.Width, data.Height, buf.AsSpan(0, n));
+            else
+                TerrainTexels.Fill(data.Pixels, data.Width, data.Height, data.BytesPerRow, buf.AsSpan(0, n));
             var tex = Service.Texture.CreateFromRaw(RawImageSpecification.Rgba32(data.Width, data.Height), MemoryMarshal.AsBytes(buf.AsSpan(0, n)), $"BMR DD radar {entry.Filename}");
             Service.Logger.Information($"[DD] 雷達地形圖：載入 {entry.Filename}（{data.Width}×{data.Height} 像素、每像素 {data.PixelSize} 碼）");
             return tex;
@@ -258,6 +409,8 @@ public abstract partial class AutoClear
         _overlay.TerrainTexture = null;
         _overlay.TerrainReveal = null;
         _overlay.TerrainStatus = RadarTerrainStatus.Off;
+        _connKeyFace = int.MinValue;
+        _connStatus = RadarConnectivity.Off;
     }
 
     private void LogTerrainFallback(RadarTerrainStatus status)

@@ -55,7 +55,25 @@ public enum MobEngagement : byte
 }
 
 /// <summary>小地圖上的一隻怪。換算與 <see cref="ChestSpot"/> 相同；<paramref name="Approximate"/>＝實際位置超出格子、被夾到邊上。</summary>
-public readonly record struct MobSpot(int Room, Vector2 CellOffset, bool Approximate, MobAggroKind? Aggro, MobEngagement Engagement, float FacingRad, string Name, Vector2 World);
+/// <param name="DetectRadius">偵測範圍半徑（碼，含怪的 hitbox）；0＝不畫（已進戰鬥）。視覺怪是面向扇形，其餘是圓。</param>
+public readonly record struct MobSpot(int Room, Vector2 CellOffset, bool Approximate, MobAggroKind? Aggro, MobEngagement Engagement, float FacingRad, string Name, Vector2 World, float DetectRadius = 0f);
+
+/// <summary>雷達上的世界座標點：石塚（<see cref="Flag"/>＝再生）或全景照出的陷阱。</summary>
+public readonly record struct RadarSpot(Vector2 World, uint Oid, bool Flag);
+
+/// <summary>雷達地形有沒有依本層實際連通裁剪。</summary>
+public enum RadarConnectivity : byte
+{
+    Off,
+    /// <summary>已裁剪：只畫連得到的通道。</summary>
+    Applied,
+    /// <summary>大廳層沒有內牆，不必裁。</summary>
+    Hall,
+    /// <summary>房間旗標還沒讀到，畫全部通道。</summary>
+    NoRoomFlags,
+    /// <summary>連通資料與障礙圖對不上（log 有一行），畫全部通道。</summary>
+    Mismatch,
+}
 
 /// <summary>雷達這一幀能不能用地形畫；不是 <see cref="Ready"/> 就退回房間格子畫法。</summary>
 public enum RadarTerrainStatus : byte
@@ -107,6 +125,14 @@ public sealed class MinimapOverlay(int trailCapacity)
     public Vector2 TerrainOrigin, TerrainSize;
     /// <summary>null＝整張都畫；否則只畫看過的格子。</summary>
     public TerrainRevealMask? TerrainReveal;
+    public RadarConnectivity TerrainConnectivity;
+
+    /// <summary>本層看過的傳送／再生石塚（換層清空）。</summary>
+    public readonly List<RadarSpot> Cairns = [];
+    /// <summary>本層全景照出的陷阱（換層清空）。</summary>
+    public readonly List<RadarSpot> Traps = [];
+    /// <summary>本層踩過的陷阱位置，每幀照抄。</summary>
+    public readonly List<Vector2> SpentTraps = [];
 }
 
 /// <param name="ChestSpots">
@@ -136,7 +162,8 @@ public sealed class MinimapOverlay(int trailCapacity)
 /// </para>
 /// </param>
 /// <param name="Overlay">精細圖層；null 或 <see cref="MinimapOverlay.Valid"/> 為假＝只畫以前那些（玩家箭頭回到房間正中）。</param>
-public sealed record class Minimap(DeepDungeonState State, Actor Player, int CurrentDestination, AutoDDConfig Config, IReadOnlyList<ChestSpot>? ChestSpots, IReadOnlyList<int>? RoomEnemies, IReadOnlyList<HoardSpot>? HoardSpots, IReadOnlyList<int>? ChestSeen = null, MinimapOverlay? Overlay = null)
+/// <param name="ChestOpened">本層每一格每一型別開過幾個（索引同 <paramref name="ChestSeen"/>）；從 <paramref name="ChestSeen"/> 扣掉後才算「地圖上有」。</param>
+public sealed record class Minimap(DeepDungeonState State, Actor Player, int CurrentDestination, AutoDDConfig Config, IReadOnlyList<ChestSpot>? ChestSpots, IReadOnlyList<int>? RoomEnemies, IReadOnlyList<HoardSpot>? HoardSpots, IReadOnlyList<int>? ChestSeen = null, MinimapOverlay? Overlay = null, IReadOnlyList<int>? ChestOpened = null)
 {
     enum IconID : uint
     {
@@ -195,6 +222,12 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     private const uint ColorRadarBackground = 0xFF141414u;
     private const uint ColorRadarBorder = 0xFF6E6E6Eu;
 
+    /// <summary>位置不確定的房間層級標示（沒在物件表看過的石塚）的淡色。</summary>
+    private const uint ColorRoomLevelFaint = 0x73FFFFFFu;
+
+    /// <summary>陷阱菱形半徑、雷達上石塚圖示邊長（出廠字級下的像素）。</summary>
+    private const float TrapMarkerRadius = 5f, CairnIconSize = 24f;
+
     /// <summary>怪點半徑（出廠字級下的像素）。與格子一起乘字級倍率，點和房間的比例不隨字級改變。</summary>
     private const float MobRadius = 4f;
 
@@ -236,6 +269,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     // Draw 每幀重填的兩張計數表（只在主執行緒的繪製裡用）；_diag* 指向它們，FormatChestDiagnostic 只在同一幀 Draw 之後讀
     private static readonly int[] _chestCountsScratch = new int[DeepDungeonState.NumRooms * ChestTypeSlots];
     private static readonly int[] _locatedScratch = new int[DeepDungeonState.NumRooms * ChestTypeSlots];
+    private static readonly int[] _openedScratch = new int[DeepDungeonState.NumRooms * ChestTypeSlots];
 
     /// <summary>最後一次 <see cref="Draw"/> 算出來的「地圖說這一格這一型別有幾個」；null＝還沒畫過。</summary>
     private int[]? _diagChestCounts;
@@ -271,6 +305,17 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         else
         {
             CountChests(State, chestCounts);
+        }
+        var opened = _openedScratch;
+        Array.Clear(opened);
+        if (ChestOpened != null)
+        {
+            var n = Math.Min(ChestOpened.Count, chestCounts.Length);
+            for (var i = 0; i < n; ++i)
+            {
+                opened[i] = Math.Min(ChestOpened[i], chestCounts[i]);
+                chestCounts[i] = MinimapGeometry.ChestsNotOpened(chestCounts[i], ChestOpened[i]);
+            }
         }
 
         // 已經找到實體位置的，逐間逐型別數一次；上排的摘要只畫「還沒找到」的那些
@@ -328,7 +373,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         RadarTerrainFallback = radar && !terrain ? overlay!.TerrainStatus : RadarTerrainStatus.Off;
         var origin = ImGui.GetCursorScreenPos();
         var px = MinimapGeometry.PixelScale(ImGui.GetFontSize());
-        View = terrain ? MinimapView.RadarWorld(origin, overlay!.PlayerWorld, Config.MinimapRadarRooms, px)
+        View = terrain ? RadarWorldView(origin, overlay!, px)
             : radar ? MinimapView.Radar(origin, playerGrid, Config.MinimapRadarRooms, px)
             : MinimapView.Whole(origin, px);
 
@@ -336,6 +381,19 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         return terrain ? DrawRadarWorld(tex, chestCounts, located, playerCell, overlay!)
             : radar ? DrawRadar(tex, chestCounts, located, playerCell, overlay!, playerGrid)
             : DrawWhole(tex, chestCounts, located, playerCell, overlay, playerPlaced && Config.MinimapPlayerPosition, playerGrid);
+    }
+
+    private MinimapView RadarWorldView(Vector2 origin, MinimapOverlay overlay, float px)
+    {
+        if (Config.MinimapRadarView == AutoDDConfig.RadarViewMode.WholeFloor)
+        {
+            Span<Vector2> centers = stackalloc Vector2[DeepDungeonState.NumRooms];
+            for (var i = 0; i < centers.Length; ++i)
+                centers[i] = State.Rooms[i] > 0 ? overlay.RoomCentersWorld[i] : new Vector2(float.NaN);
+            if (MinimapGeometry.FloorBounds(centers, MinimapGeometry.RoomYalms * 0.5f, out var wmin, out var wmax))
+                return MinimapView.FloorWorld(origin, wmin, wmax, Config.MinimapRadarRooms, px);
+        }
+        return MinimapView.RadarWorld(origin, overlay.PlayerWorld, Config.MinimapRadarRooms, px);
     }
 
     /// <summary>雷達開著、但這一幀沒用地形畫的原因（<see cref="RadarTerrainStatus.Off"/>＝沒有退回）；呼叫端據此印灰字。</summary>
@@ -607,6 +665,18 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             DrawTerrain(dl, overlay, view);
             if (Config.MinimapExploredTrail && overlay.Trail is { } trail)
                 DrawTrailWorld(dl, trail, view);
+            if (Config.MinimapShowMobs && Config.MinimapRadarDetection)
+                DrawDetectionRanges(dl, overlay, view);
+            DrawTraps(dl, overlay, view);
+            var passageSeen = false;
+            var returnSeen = false;
+            foreach (var s in overlay.Cairns)
+            {
+                if (s.Flag)
+                    returnSeen = true;
+                else
+                    passageSeen = true;
+            }
 
             for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
             {
@@ -616,11 +686,12 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 var cellScreen = view.ToScreen(c) - box * 0.5f;
                 if (CurrentDestination > 0 && CurrentDestination == i)
                     dl.AddRect(cellScreen, cellScreen + box, ImGui.GetColorU32(new Vector4(0, 0.6f, 0, 1)), 0f, ImDrawFlags.None, 2f * px);
+                // 物件表裡看過石塚就畫在實際位置（下面）；沒看過才畫在房間框裡、淡色＝位置不確定
                 var iconAt = cellScreen + new Vector2(28f, 44f) * px;
-                if (State.Rooms[i].HasFlag(RoomFlags.Passage))
-                    dl.AddImage(tex.Passage.Handle, iconAt, iconAt + new Vector2(32f * px));
-                if (State.Rooms[i].HasFlag(RoomFlags.Return))
-                    dl.AddImage(tex.Return.Handle, iconAt, iconAt + new Vector2(32f * px));
+                if (State.Rooms[i].HasFlag(RoomFlags.Passage) && !passageSeen)
+                    dl.AddImage(tex.Passage.Handle, iconAt, iconAt + new Vector2(32f * px), default, Vector2.One, ColorRoomLevelFaint);
+                if (State.Rooms[i].HasFlag(RoomFlags.Return) && !returnSeen)
+                    dl.AddImage(tex.Return.Handle, iconAt, iconAt + new Vector2(32f * px), default, Vector2.One, ColorRoomLevelFaint);
 
                 DrawChests(i, cellScreen, px, chestCounts, located, tex);
                 var hoardTooltip = DrawHoards(i, cellScreen, px);
@@ -632,6 +703,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 }
             }
 
+            DrawCairns(dl, overlay, view, tex);
             DrawMobs(dl, overlay);
             DrawPlayer(view.ToScreen(overlay.PlayerWorld), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * px);
         }
@@ -841,6 +913,94 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         }
     }
 
+    /// <summary>
+    /// 還沒發現你的怪的偵測範圍：視覺＝面向扇形、其餘＝圓，細外框＋很淡的填色；只畫碰得到視圖的。
+    /// </summary>
+    /// <remarks>形狀與半徑和繞怪同一份（<see cref="MobSpot.DetectRadius"/> 由 AutoClear 用繞怪的半徑算）；扇形半角同 AutoClear 的 SightHalfAngle（45°）。</remarks>
+    private static void DrawDetectionRanges(ImDrawListPtr dl, MinimapOverlay overlay, MinimapView view)
+    {
+        const float halfAngle = MathF.PI / 4f;
+        var lo = view.ToGrid(view.Origin);
+        var hi = view.ToGrid(view.Origin + view.Size);
+        var thick = view.Scale;
+        foreach (var m in overlay.Mobs)
+        {
+            var r = m.DetectRadius;
+            if (!(r > 0f) || m.World.X + r < lo.X || m.World.X - r > hi.X || m.World.Y + r < lo.Y || m.World.Y - r > hi.Y)
+                continue;
+            var c = view.ToScreen(m.World);
+            var rs = r * view.Zoom;
+            var col = MobColor(m.Aggro);
+            var fill = col & 0x00FFFFFFu | 0x1E000000u;
+            var line = col & 0x00FFFFFFu | 0xB4000000u;
+            if (m.Aggro == MobAggroKind.Sight)
+            {
+                var (a0, a1) = MinimapGeometry.ConeScreenArc(m.FacingRad, halfAngle);
+                dl.PathLineTo(c);
+                dl.PathArcTo(c, rs, a0, a1, 12);
+                dl.PathFillConvex(fill);
+                dl.PathLineTo(c);
+                dl.PathArcTo(c, rs, a0, a1, 12);
+                dl.PathStroke(line, ImDrawFlags.Closed, thick);
+            }
+            else
+            {
+                dl.AddCircleFilled(c, rs, fill, 24);
+                dl.AddCircle(c, rs, line, 24, thick);
+            }
+        }
+    }
+
+    /// <summary>全景照出的陷阱＝實心菱形（PalacePal／NecroLens 同一套分色）；踩過的＝灰色空心。</summary>
+    private static void DrawTraps(ImDrawListPtr dl, MinimapOverlay overlay, MinimapView view)
+    {
+        var px = view.Scale;
+        var r = TrapMarkerRadius * px;
+        foreach (var t in overlay.SpentTraps)
+            Diamond(dl, view.ToScreen(t), r, ColorUnknown, false, px);
+        foreach (var t in overlay.Traps)
+        {
+            var spent = false;
+            foreach (var s in overlay.SpentTraps)
+                spent |= Vector2.DistanceSquared(s, t.World) <= 4f;
+            if (!spent)
+                Diamond(dl, view.ToScreen(t.World), r, TrapColor(t.Oid), true, px);
+        }
+    }
+
+    private static void Diamond(ImDrawListPtr dl, Vector2 c, float r, uint col, bool filled, float px)
+    {
+        var n = c - new Vector2(0, r);
+        var e = c + new Vector2(r, 0);
+        var s = c + new Vector2(0, r);
+        var w = c - new Vector2(r, 0);
+        if (filled)
+            dl.AddQuadFilled(n, e, s, w, col);
+        dl.AddQuad(n, e, s, w, ColorShadow, 2.5f * px);
+        dl.AddQuad(n, e, s, w, filled ? 0xFF000000u : col, (filled ? 1f : 1.5f) * px);
+    }
+
+    // ABGR；陷阱 EObj 2007182～2007186、2009504、2013284、2014939（與 AutoClear.RevealedTrapOIDs 同一組），色值同 PalacePal／NecroLens
+    private static uint TrapColor(uint oid) => oid switch
+    {
+        0x1EA08E => 0xFF5A5AFFu, // 地雷
+        0x1EA08F => 0xFF4AD2FFu, // 誘餌
+        0x1EA090 => 0xFFFF7DC7u, // 弱化
+        0x1EA091 => 0xFFF7C34Fu, // 妨礙
+        _ => 0xFF7AE06Eu,        // 變身類
+    };
+
+    /// <summary>石塚畫在物件表看過的實際位置；啟用與否沿用房間圖示（開／關兩種圖）。</summary>
+    private static void DrawCairns(ImDrawListPtr dl, MinimapOverlay overlay, MinimapView view, in Textures tex)
+    {
+        var half = new Vector2(CairnIconSize * 0.5f * view.Scale);
+        foreach (var s in overlay.Cairns)
+        {
+            var c = view.ToScreen(s.World);
+            dl.AddImage((s.Flag ? tex.Return : tex.Passage).Handle, c - half, c + half);
+        }
+    }
+
     private static uint MobColor(MobAggroKind? kind) => kind switch
     {
         MobAggroKind.Sight => ColorMobSight,
@@ -974,6 +1134,12 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     private string? ChestTooltip(int room, int[] chestCounts, int[] located)
     {
         List<string>? tips = null;
+        for (var s = 0; s < ChestTypeSlots; ++s)
+        {
+            var n = _openedScratch[room * ChestTypeSlots + s];
+            if (n > 0)
+                (tips ??= []).Add(string.Format(Loc.T("DD_ChestOpened", "{0} x{1}: opened"), SlotName(s), n));
+        }
 
         // tooltip 走「每種型別一行」而不是「每個實體一行」——同房三個銅寶箱不必刷三行。
         // ⚠️ 也因為這樣，字串仍然是 {0} x{1} 兩個參數：格式字串的參數個數改了而譯文沒跟著改，
@@ -1130,6 +1296,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                   .Append(" 本層累積").Append(total)
                   .Append(" 當幀").Append(live[idx])
                   .Append(" 已定位").Append(loc)
+                  .Append(" 已開").Append(_openedScratch[idx])
                   .Append(" 摘要待畫").Append(pending > 0 ? pending : 0);
             }
         }
