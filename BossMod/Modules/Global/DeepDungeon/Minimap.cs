@@ -45,6 +45,39 @@ public enum HoardKind
 /// <param name="Kind">把握程度，見 <see cref="HoardKind"/>。</param>
 public readonly record struct HoardSpot(int Room, Vector2 CellOffset, HoardKind Kind);
 
+/// <summary>一隻怪和你的關係，只取自 WorldState 的當幀值。</summary>
+public enum MobEngagement : byte
+{
+    Idle,
+    InCombat,
+    TargetingYou,
+}
+
+/// <summary>小地圖上的一隻怪。換算與 <see cref="ChestSpot"/> 相同；<paramref name="Approximate"/>＝實際位置超出格子、被夾到邊上。</summary>
+public readonly record struct MobSpot(int Room, Vector2 CellOffset, bool Approximate, MobAggroKind? Aggro, MobEngagement Engagement, float FacingRad, string Name);
+
+/// <summary>
+/// 小地圖的精細圖層資料（本人位置、怪、走過的路與看過的範圍），由 <see cref="AutoClear"/> 每幀就地重填。
+/// </summary>
+/// <remarks>
+/// 只存值與受管理字串，不存 <see cref="Actor"/> 或任何原生指標。
+/// <see cref="Valid"/> 為假＝本層房間座標沒過校驗，下面的資料一律不可用。
+/// </remarks>
+public sealed class MinimapOverlay(int trailCapacity)
+{
+    public bool Valid;
+    public bool PlayerPlaced;
+    public int PlayerRoom;
+    public Vector2 PlayerOffset;
+    public readonly List<MobSpot> Mobs = [];
+
+    /// <summary>走過的路的網格像素；放不上地圖的點是 NaN（繪製端當斷點）。</summary>
+    public readonly Vector2[] TrailGrid = new Vector2[trailCapacity];
+    public readonly bool[] TrailBreak = new bool[trailCapacity];
+    public int TrailCount;
+    public readonly FogGrid Fog = new();
+}
+
 /// <param name="ChestSpots">
 /// 已找到實體位置的寶箱。<b>null＝這一層的房間座標校驗沒過</b>
 /// （硬編座標對不上，無法把實體歸屬到房間），此時全部寶箱一律畫成「地圖說有、位置不明」。
@@ -71,7 +104,8 @@ public readonly record struct HoardSpot(int Room, Vector2 CellOffset, HoardKind 
 /// 標記會殘留到換層。這是刻意取捨——<b>殘留一個開過的標記可以接受，該有的箱消失不行</b>。
 /// </para>
 /// </param>
-public sealed record class Minimap(DeepDungeonState State, Actor Player, int CurrentDestination, AutoDDConfig Config, IReadOnlyList<ChestSpot>? ChestSpots, IReadOnlyList<int>? RoomEnemies, IReadOnlyList<HoardSpot>? HoardSpots, IReadOnlyList<int>? ChestSeen = null)
+/// <param name="Overlay">精細圖層；null 或 <see cref="MinimapOverlay.Valid"/> 為假＝只畫以前那些（玩家箭頭回到房間正中）。</param>
+public sealed record class Minimap(DeepDungeonState State, Actor Player, int CurrentDestination, AutoDDConfig Config, IReadOnlyList<ChestSpot>? ChestSpots, IReadOnlyList<int>? RoomEnemies, IReadOnlyList<HoardSpot>? HoardSpots, IReadOnlyList<int>? ChestSeen = null, MinimapOverlay? Overlay = null)
 {
     enum IconID : uint
     {
@@ -88,10 +122,10 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     public const int ChestTypeSlots = 4;
 
     /// <summary>一個房間格子的邊長（像素）。</summary>
-    public const float CellPixels = 88f;
+    public const float CellPixels = MinimapGeometry.CellPixels;
 
     /// <summary>格子中心到邊緣的像素距離。</summary>
-    public const float CellHalfPixels = CellPixels * 0.5f;
+    public const float CellHalfPixels = MinimapGeometry.CellHalfPixels;
 
     /// <summary>格內真實點位用的小圖示邊長。</summary>
     private const float SpotIconSize = 18f;
@@ -118,6 +152,23 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     // 只用在文字上，不疊在格子底圖上 —— 維持 NecroLens 的「不疊顏色」語彙。
     private const uint ColorEnemyCount = 0xFF6E6EFFu;
     private const uint ColorEnemyCountDim = 0xFF9A9A9Au;
+
+    // 怪的仇恨型別色（ABGR）。聽覺沿用 NecroLens 的洋紅；NecroLens 視覺與接近同一個紅，這裡要分開所以視覺改橘、另加面向短線。
+    private const uint ColorMobSight = 0xFF2E8CFFu;
+    private const uint ColorMobProximity = 0xFF3C3CE8u;
+    private const uint ColorMobSound = 0xFFFF3CFFu;
+    private const uint ColorMobRing = 0xFFFFFFFFu;
+    private const uint ColorShadow = 0xC0000000u;
+    private const uint ColorTrail = 0xFF90E090u;
+    private const uint ColorFog = 0x2CFFFFFFu;
+    private const uint ColorRadarBackground = 0xFF141414u;
+    private const uint ColorRadarBorder = 0xFF6E6E6Eu;
+
+    /// <summary>怪點半徑（像素）。與格子同一套未縮放像素，免得字級放大時點比房間還大。</summary>
+    private const float MobRadius = 4f;
+
+    /// <summary>「看過的範圍」以走過的路為中心往外亮多遠（碼）。</summary>
+    public const float FogRevealYalms = 10f;
 
     /// <summary>
     /// 把遊戲的 <c>DeepDungeonChestInfo.ChestType</c> 轉成計數陣列的槽位。
@@ -175,8 +226,6 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     /// <returns>Integer index of the room the user clicked on.</returns>
     public int Draw()
     {
-        var dest = -1;
-
         // 每間房、每種型別各有幾個寶箱。
         // 🔴 用計數而不是位元 OR：OR 會把「同一間房兩個銅寶箱」壓成同一個位元，格子上永遠只看得到一個。
         // 🔴 有 ChestSeen 就用累積值，因為遊戲的當幀清單會縮／清空（理由見 ChestSeen 的說明）。
@@ -238,132 +287,433 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         var silverTex = Service.Texture.GetFromGameIcon(new((uint)IconID.ChestSilver)).GetWrapOrEmpty();
         var goldTex = Service.Texture.GetFromGameIcon(new((uint)IconID.ChestGold)).GetWrapOrEmpty();
 
-        for (var i = 0; i < 25; ++i)
+        var overlay = Overlay is { Valid: true } o ? o : null;
+        var playerPlaced = overlay is { PlayerPlaced: true };
+        var playerGrid = playerPlaced ? MinimapGeometry.GridPoint(overlay!.PlayerRoom, overlay.PlayerOffset) : default;
+        var radar = Config.MinimapRadar && playerPlaced;
+        RadarUnavailable = Config.MinimapRadar && !playerPlaced;
+        RadarActive = radar;
+        var origin = ImGui.GetCursorScreenPos();
+        View = radar ? MinimapView.Radar(origin, playerGrid, Config.MinimapRadarRooms) : MinimapView.Whole(origin);
+
+        var tex = new Textures(roomsTex, mapTex, passageTex, returnTex, bronzeTex, silverTex, goldTex);
+        return radar
+            ? DrawRadar(tex, chestCounts, located, playerCell, overlay!, playerGrid)
+            : DrawWhole(tex, chestCounts, located, playerCell, overlay, playerPlaced && Config.MinimapPlayerPosition, playerGrid);
+    }
+
+    /// <summary>最後一次 <see cref="Draw"/> 用的網格→螢幕換算；別的圖層（試探埋藏點）要疊在同一張圖上就用它。</summary>
+    public MinimapView View { get; private set; }
+
+    /// <summary>設定開了雷達模式，但這一幀拿不到本人的格內位置，所以畫的是整張地圖。</summary>
+    public bool RadarUnavailable { get; private set; }
+
+    /// <summary>這一幀畫的是雷達（<see cref="View"/> 以本人為中心放大、只看得到一部分）。</summary>
+    public bool RadarActive { get; private set; }
+
+    private readonly record struct Textures(
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Rooms,
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Map,
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Passage,
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Return,
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Bronze,
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Silver,
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Gold);
+
+    // 房間底圖在圖集裡的 UV；highlight＝每邊內縮 1px，留給目的地綠框
+    private static (Vector2 Uv0, Vector2 Uv1) TileUv(int tile, bool highlight)
+    {
+        var xoff = 0.0104f + (tile & 3) * 0.25f;
+        var yoff = 0.0104f + tile / 4 * 0.25f;
+        var xoffend = xoff + 0.2292f;
+        var yoffend = yoff + 0.2292f;
+        if (highlight)
         {
-            var highlight = CurrentDestination > 0 && CurrentDestination == i;
+            xoff += 0.2292f / 88f;
+            yoff += 0.2292f / 88f;
+            xoffend -= 0.2292f / 88f;
+            yoffend -= 0.2292f / 88f;
+        }
+        return (new(xoff, yoff), new(xoffend, yoffend));
+    }
 
-            var isValidDestination = State.Rooms[i] > 0;
+    /// <summary>整張 5×5 地圖（原本的畫法）；精細圖層疊在房間底圖之上、標記之下。</summary>
+    private int DrawWhole(in Textures tex, int[] chestCounts, int[] located, int playerCell, MinimapOverlay? overlay, bool precisePlayer, Vector2 playerGrid)
+    {
+        var dest = -1;
+        var dl = ImGui.GetWindowDrawList();
 
-            using var _1 = new IdScope($"room{i}");
-
-            var pos = ImGui.GetCursorPos();
-            var tile = (byte)State.Rooms[i] & 0xF;
-            var row = tile / 4;
-            var col = tile & 3;
-
-            var xoff = 0.0104f + col * 0.25f;
-            var yoff = 0.0104f + row * 0.25f;
-            var xoffend = xoff + 0.2292f;
-            var yoffend = yoff + 0.2292f;
-
-            // trim off 1px from each edge to account for extra space from highlight square
-            // TODO there is probably a sensible primitive for this somewhere
-            if (highlight)
+        // 三層：0 房間底圖、1 看過的範圍與走過的路、2 其餘標記。逐格畫的迴圈裡底圖和標記交錯，不分層就會被下一格的底圖蓋住。
+        dl.ChannelsSplit(3);
+        try
+        {
+            for (var i = 0; i < 25; ++i)
             {
-                xoff += 0.2292f / 88f;
-                yoff += 0.2292f / 88f;
-                xoffend -= 0.2292f / 88f;
-                yoffend -= 0.2292f / 88f;
-            }
+                var highlight = CurrentDestination > 0 && CurrentDestination == i;
 
-            ImGui.SetCursorPos(pos);
-            ImGui.Image(roomsTex.Handle, highlight ? new(86) : new(88), new Vector2(xoff, yoff), new Vector2(xoffend, yoffend), tile > 0 ? new(1f) : new(0.6f), highlight ? new(0, 0.6f, 0, 1) : default);
+                var isValidDestination = State.Rooms[i] > 0;
 
-            if (i == playerCell)
-            {
-                isValidDestination = false;
-                ImGui.SetCursorPos(pos + new Vector2(12, 12));
-                ImGui.Image(mapTex.Handle, new Vector2(64, 64), new Vector2(0.2424f, 0.4571f), new Vector2(0.4848f, 0.6857f));
-            }
+                using var _1 = new IdScope($"room{i}");
 
-            if (State.Rooms[i].HasFlag(RoomFlags.Passage))
-            {
-                ImGui.SetCursorPos(pos + new Vector2(28, 44));
-                ImGui.Image(passageTex.Handle, new Vector2(32, 32));
-            }
+                var pos = ImGui.GetCursorPos();
+                var tile = (byte)State.Rooms[i] & 0xF;
+                var (uv0, uv1) = TileUv(tile, highlight);
 
-            if (State.Rooms[i].HasFlag(RoomFlags.Return))
-            {
-                ImGui.SetCursorPos(pos + new Vector2(28, 44));
-                ImGui.Image(returnTex.Handle, new Vector2(32, 32));
-            }
+                dl.ChannelsSetCurrent(0);
+                ImGui.SetCursorPos(pos);
+                ImGui.Image(tex.Rooms.Handle, highlight ? new(86) : new(88), uv0, uv1, tile > 0 ? new(1f) : new(0.6f), highlight ? new(0, 0.6f, 0, 1) : default);
 
-            // ── 寶箱 ──────────────────────────────────────────────────────
-            // 兩態（照 PalacePal 的慣例）：
-            //   半透明 ＋ 角標問號 ＝ 遊戲的寶箱清單說這間有，但實體還沒串流進來 → 不知道確切位置
-            //   實心 ＋ 白外框     ＝ ObjectTable 裡真的看到實體了
-            // 🔴「不知道」本身必須在格子上看得見，不能只寫進 tooltip——
-            //    把不知道畫成跟知道一樣，比不畫還糟。
-            DrawChests(i, pos, chestCounts, located, bronzeTex, silverTex, goldTex);
-
-            // ── 埋藏的寶藏 ────────────────────────────────────────────────
-            // 刻意不走寶箱那條管線：它不在遊戲的深牢寶箱清單裡，混進去會讓
-            // 「地圖說有幾個」與「看到幾個」對不起來（同一個理由寫在 ChestSlotForOID 上）。
-            // 形狀也刻意用菱形而不是另一個方形圖示 —— 銅銀金三個已經都是方的了。
-            var hoardTooltip = DrawHoards(i, pos);
-
-            // ── 房間裡的敵人數 ────────────────────────────────────────────
-            // 🔴 只畫正向標記。沒有數字的格子**不代表清空了**（可能只是不在串流範圍內），
-            //    所以絕不畫「0」，也不畫任何「這裡沒有」的記號 —— 那會是謊話。
-            //    限制本身寫在小地圖下方的常駐說明裡。
-            var enemies = RoomEnemies != null && i < RoomEnemies.Count ? RoomEnemies[i] : 0;
-            if (enemies > 0)
-            {
-                // 左下角：上排是寶箱、中間是玩家箭頭與寶箱點位、(28,44) 是通道石／回歸點，
-                // 左下是唯一還空著的角落
-                ImGui.SetCursorPos(pos + new Vector2(4f, CellPixels - 20f));
-                var at = ImGui.GetCursorScreenPos();
-                // 通道石還沒開的時候找剩下的怪最有價值；開了之後淡化，避免全程視覺噪音
-                var color = State.PassageActive ? ColorEnemyCountDim : ColorEnemyCount;
-                var dl = ImGui.GetWindowDrawList();
-                dl.AddText(at + new Vector2(1f), ColorCountShadow, $"x{enemies}");
-                dl.AddText(at, color, $"x{enemies}");
-            }
-
-            if (i == playerCell)
-            {
-                ImGui.SetCursorPos(pos + new Vector2(44, 44));
-                DrawPlayer(ImGui.GetCursorScreenPos(), Player.Rotation, mapTex.Handle, Config.PlayerMarkerScale);
-            }
-
-            ImGui.SetCursorPos(pos);
-            ImGui.Dummy(new(88, 88));
-            if (ImGui.IsItemHovered())
-            {
-                // tooltip 藏的是「為什麼／細節」，不是「有沒有問題」——
-                // 有幾個寶箱、找到沒有，格子上已經看得見了，這裡補的是文字說明。
-                var tip = ChestTooltip(i, chestCounts, located);
-                if (hoardTooltip != null)
-                    tip = tip == null ? hoardTooltip : $"{tip}\n{hoardTooltip}";
-                if (enemies > 0)
+                if (i == playerCell)
                 {
-                    var line = string.Format(Loc.T("DD_RoomEnemies", "{0} enemies detected here"), enemies);
-                    tip = tip == null ? line : $"{line}\n{tip}";
+                    isValidDestination = false;
+                    ImGui.SetCursorPos(pos + new Vector2(12, 12));
+                    ImGui.Image(tex.Map.Handle, new Vector2(64, 64), new Vector2(0.2424f, 0.4571f), new Vector2(0.4848f, 0.6857f));
                 }
-                if (isValidDestination)
+                dl.ChannelsSetCurrent(2);
+
+                if (State.Rooms[i].HasFlag(RoomFlags.Passage))
                 {
-                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                    var click = i == CurrentDestination
-                        ? Loc.T("DD_ClickToClearDestination", "Click to clear destination")
-                        : Loc.T("DD_ClickToSetDestination", "Click to set destination");
-                    tip = tip == null ? click : $"{tip}\n{click}";
+                    ImGui.SetCursorPos(pos + new Vector2(28, 44));
+                    ImGui.Image(tex.Passage.Handle, new Vector2(32, 32));
                 }
-                if (tip != null)
-                    ImGui.SetTooltip(tip);
+
+                if (State.Rooms[i].HasFlag(RoomFlags.Return))
+                {
+                    ImGui.SetCursorPos(pos + new Vector2(28, 44));
+                    ImGui.Image(tex.Return.Handle, new Vector2(32, 32));
+                }
+
+                ImGui.SetCursorPos(pos);
+                var cellScreen = ImGui.GetCursorScreenPos();
+
+                // ── 寶箱 ──────────────────────────────────────────────────────
+                // 兩態（照 PalacePal 的慣例）：
+                //   半透明 ＋ 角標問號 ＝ 遊戲的寶箱清單說這間有，但實體還沒串流進來 → 不知道確切位置
+                //   實心 ＋ 白外框     ＝ ObjectTable 裡真的看到實體了
+                // 🔴「不知道」本身必須在格子上看得見，不能只寫進 tooltip。
+                DrawChests(i, cellScreen, 1f, chestCounts, located, tex);
+
+                // ── 埋藏的寶藏 ────────────────────────────────────────────────
+                // 刻意不走寶箱那條管線：它不在遊戲的深牢寶箱清單裡，混進去會讓
+                // 「地圖說有幾個」與「看到幾個」對不起來（同一個理由寫在 ChestSlotForOID 上）。
+                // 形狀也刻意用菱形而不是另一個方形圖示 —— 銅銀金三個已經都是方的了。
+                var hoardTooltip = DrawHoards(i, cellScreen, 1f);
+
+                // ── 房間裡的敵人數 ────────────────────────────────────────────
+                // 🔴 只畫正向標記。沒有數字的格子**不代表清空了**（可能只是不在串流範圍內），
+                //    所以絕不畫「0」，也不畫任何「這裡沒有」的記號 —— 那會是謊話。
+                var enemies = DrawEnemyCount(i, cellScreen, 1f);
+
+                if (i == playerCell && !precisePlayer)
+                {
+                    ImGui.SetCursorPos(pos + new Vector2(44, 44));
+                    DrawPlayer(ImGui.GetCursorScreenPos(), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale);
+                }
+
+                ImGui.SetCursorPos(pos);
+                ImGui.Dummy(new(88, 88));
+                if (ImGui.IsItemHovered())
+                {
+                    var tip = RoomTooltip(i, chestCounts, located, hoardTooltip, enemies, isValidDestination, HoveredMobTooltip(overlay, ImGui.GetMousePos()));
+                    if (isValidDestination)
+                        ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    if (tip != null)
+                        ImGui.SetTooltip(tip);
+                }
+                if (isValidDestination && ImGui.IsItemClicked())
+                    dest = i == CurrentDestination ? 0 : i;
+                if (i % 5 < 4)
+                    ImGui.SameLine();
             }
-            if (isValidDestination && ImGui.IsItemClicked())
-                dest = i == CurrentDestination ? 0 : i;
-            if (i % 5 < 4)
-                ImGui.SameLine();
+
+            if (overlay != null)
+            {
+                dl.ChannelsSetCurrent(1);
+                DrawFogAndTrail(dl, overlay);
+                dl.ChannelsSetCurrent(2);
+                DrawMobs(dl, overlay);
+            }
+            if (precisePlayer)
+                DrawPlayer(View.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale);
+        }
+        finally
+        {
+            dl.ChannelsMerge();
         }
 
         return dest;
     }
 
     /// <summary>
+    /// 雷達模式：以本人為中心放大，房間底圖、寶箱、埋藏寶藏、敵人數與精細圖層都走 <see cref="View"/> 換算。
+    /// </summary>
+    /// <remarks>
+    /// 全部用繪圖清單畫、只佔一個與整張地圖同大的按鈕 —— 放大後超出視窗的格子不能是 ImGui 項目，否則會把視窗撐大。
+    /// 圖示維持原尺寸、只拉開位置，放大換到的是定位精度。
+    /// </remarks>
+    private int DrawRadar(in Textures tex, int[] chestCounts, int[] located, int playerCell, MinimapOverlay overlay, Vector2 playerGrid)
+    {
+        var view = View;
+        ImGui.InvisibleButton("###ddradar", view.Size);
+        var hovered = ImGui.IsItemHovered();
+        var clicked = hovered && ImGui.IsItemClicked();
+        var mouse = ImGui.GetMousePos();
+        var hoveredRoom = hovered ? MinimapGeometry.RoomAtGridPoint(view.ToGrid(mouse)) : -1;
+
+        var dl = ImGui.GetWindowDrawList();
+        var min = view.Origin;
+        var max = view.Origin + view.Size;
+        var cell = CellPixels * view.Zoom;
+        string? hoveredHoardTooltip = null;
+        var hoveredEnemies = 0;
+
+        dl.AddRectFilled(min, max, ColorRadarBackground);
+        dl.PushClipRect(min, max, true);
+        try
+        {
+            for (var i = 0; i < 25; ++i)
+            {
+                var cellScreen = view.ToScreen(new Vector2(i % 5 * CellPixels, i / 5 * CellPixels));
+                var tile = (byte)State.Rooms[i] & 0xF;
+                var highlight = CurrentDestination > 0 && CurrentDestination == i;
+                var (uv0, uv1) = TileUv(tile, false);
+                dl.AddImage(tex.Rooms.Handle, cellScreen, cellScreen + new Vector2(cell), uv0, uv1, ImGui.GetColorU32(tile > 0 ? new Vector4(1f) : new Vector4(0.6f)));
+                if (highlight)
+                    dl.AddRect(cellScreen, cellScreen + new Vector2(cell), ImGui.GetColorU32(new Vector4(0, 0.6f, 0, 1)), 0f, ImDrawFlags.None, 2f);
+                if (i == playerCell)
+                    dl.AddImage(tex.Map.Handle, cellScreen + new Vector2(12f * view.Zoom), cellScreen + new Vector2(76f * view.Zoom), new Vector2(0.2424f, 0.4571f), new Vector2(0.4848f, 0.6857f));
+            }
+
+            DrawFogAndTrail(dl, overlay);
+
+            for (var i = 0; i < 25; ++i)
+            {
+                var cellScreen = view.ToScreen(new Vector2(i % 5 * CellPixels, i / 5 * CellPixels));
+                var iconAt = cellScreen + new Vector2(28f, 44f) * view.Zoom;
+                if (State.Rooms[i].HasFlag(RoomFlags.Passage))
+                    dl.AddImage(tex.Passage.Handle, iconAt, iconAt + new Vector2(32f * view.Zoom));
+                if (State.Rooms[i].HasFlag(RoomFlags.Return))
+                    dl.AddImage(tex.Return.Handle, iconAt, iconAt + new Vector2(32f * view.Zoom));
+
+                DrawChests(i, cellScreen, view.Zoom, chestCounts, located, tex);
+                var hoardTooltip = DrawHoards(i, cellScreen, view.Zoom);
+                var enemies = DrawEnemyCount(i, cellScreen, view.Zoom);
+                if (i == hoveredRoom)
+                {
+                    hoveredHoardTooltip = hoardTooltip;
+                    hoveredEnemies = enemies;
+                }
+            }
+
+            DrawMobs(dl, overlay);
+            DrawPlayer(view.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale);
+        }
+        finally
+        {
+            dl.PopClipRect();
+        }
+        dl.AddRect(min, max, ColorRadarBorder);
+
+        var dest = -1;
+        if (hoveredRoom >= 0)
+        {
+            var isValidDestination = State.Rooms[hoveredRoom] > 0 && hoveredRoom != playerCell;
+            var tip = RoomTooltip(hoveredRoom, chestCounts, located, hoveredHoardTooltip, hoveredEnemies, isValidDestination, HoveredMobTooltip(overlay, mouse));
+            if (isValidDestination)
+                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+            if (tip != null)
+                ImGui.SetTooltip(tip);
+            if (isValidDestination && clicked)
+                dest = hoveredRoom == CurrentDestination ? 0 : hoveredRoom;
+        }
+        return dest;
+    }
+
+    /// <summary>格子左下角的敵人數；回傳數到的隻數（0＝沒畫）。</summary>
+    private int DrawEnemyCount(int room, Vector2 cellScreen, float zoom)
+    {
+        var enemies = RoomEnemies != null && room < RoomEnemies.Count ? RoomEnemies[room] : 0;
+        if (enemies <= 0)
+            return 0;
+        // 左下角：上排是寶箱、中間是玩家箭頭與寶箱點位、(28,44) 是通道石／回歸點，左下是唯一還空著的角落
+        var at = cellScreen + new Vector2(4f, CellPixels * zoom - 20f);
+        // 通道石還沒開的時候找剩下的怪最有價值；開了之後淡化，避免全程視覺噪音
+        var color = State.PassageActive ? ColorEnemyCountDim : ColorEnemyCount;
+        var dl = ImGui.GetWindowDrawList();
+        dl.AddText(at + new Vector2(1f), ColorCountShadow, $"x{enemies}");
+        dl.AddText(at, color, $"x{enemies}");
+        return enemies;
+    }
+
+    /// <summary>某一格 tooltip 的全文；沒有任何東西可說時回 null。</summary>
+    private string? RoomTooltip(int room, int[] chestCounts, int[] located, string? hoardTooltip, int enemies, bool isValidDestination, string? mobTooltip)
+    {
+        // tooltip 藏的是「為什麼／細節」，不是「有沒有問題」——有幾個寶箱、找到沒有，格子上已經看得見了。
+        var tip = ChestTooltip(room, chestCounts, located);
+        if (hoardTooltip != null)
+            tip = tip == null ? hoardTooltip : $"{tip}\n{hoardTooltip}";
+        if (enemies > 0)
+        {
+            var line = string.Format(Loc.T("DD_RoomEnemies", "{0} enemies detected here"), enemies);
+            tip = tip == null ? line : $"{line}\n{tip}";
+        }
+        if (mobTooltip != null)
+            tip = tip == null ? mobTooltip : $"{mobTooltip}\n{tip}";
+        if (isValidDestination)
+        {
+            var click = room == CurrentDestination
+                ? Loc.T("DD_ClickToClearDestination", "Click to clear destination")
+                : Loc.T("DD_ClickToSetDestination", "Click to set destination");
+            tip = tip == null ? click : $"{tip}\n{click}";
+        }
+        return tip;
+    }
+
+    /// <summary>
+    /// 走過的路（實線）與看過的範圍（淡色）。
+    /// </summary>
+    /// <remarks>
+    /// 範圍是「走過的路往外 <see cref="FogRevealYalms"/> 碼」的近似，不是真正的視線，所以用淡色；路是真的走過，所以用實線。
+    /// </remarks>
+    private void DrawFogAndTrail(ImDrawListPtr dl, MinimapOverlay overlay)
+    {
+        var view = View;
+        if (Config.MinimapExploredTrail)
+        {
+            var fog = overlay.Fog;
+            for (var sy = 0; sy < FogGrid.SubCount; ++sy)
+            {
+                var run = -1;
+                for (var sx = 0; sx <= FogGrid.SubCount; ++sx)
+                {
+                    var on = sx < FogGrid.SubCount && fog.IsRevealed(sx, sy);
+                    if (on && run < 0)
+                    {
+                        run = sx;
+                    }
+                    else if (!on && run >= 0)
+                    {
+                        dl.AddRectFilled(view.ToScreen(new Vector2(run * FogGrid.SubPixels, sy * FogGrid.SubPixels)),
+                            view.ToScreen(new Vector2(sx * FogGrid.SubPixels, (sy + 1) * FogGrid.SubPixels)), ColorFog);
+                        run = -1;
+                    }
+                }
+            }
+
+            DrawTrail(dl, overlay, view);
+        }
+    }
+
+    // 換算到螢幕座標的暫存；只在主執行緒的繪製裡用
+    private static Vector2[] _trailScreenScratch = [];
+
+    private static void DrawTrail(ImDrawListPtr dl, MinimapOverlay overlay, MinimapView view)
+    {
+        var n = Math.Min(overlay.TrailCount, overlay.TrailGrid.Length);
+        if (_trailScreenScratch.Length < n)
+            _trailScreenScratch = new Vector2[overlay.TrailGrid.Length];
+        var pts = _trailScreenScratch;
+        var grid = overlay.TrailGrid.AsSpan(0, n);
+        for (var i = 0; i < n; ++i)
+            pts[i] = view.ToScreen(grid[i]);
+
+        var from = 0;
+        while (MinimapGeometry.NextTrailRun(grid, overlay.TrailBreak.AsSpan(0, n), ref from, out var start, out var count))
+        {
+            dl.AddPolyline(ref pts[start], count, ColorShadow, ImDrawFlags.None, 3f);
+            dl.AddPolyline(ref pts[start], count, ColorTrail, ImDrawFlags.None, 1.5f);
+        }
+    }
+
+    private void DrawMobs(ImDrawListPtr dl, MinimapOverlay overlay)
+    {
+        if (!Config.MinimapShowMobs)
+            return;
+        var view = View;
+        var mobs = overlay.Mobs;
+        var count = mobs.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var m = mobs[i];
+            var c = view.ToScreen(MinimapGeometry.GridPoint(m.Room, m.CellOffset));
+            var col = MobColor(m.Aggro);
+            // 位置超出格子＝只是大概（淡色）；在格子裡＝實際位置（實色）
+            if (m.Approximate)
+                col = (col & 0x00FFFFFFu) | 0x70000000u;
+
+            if (m.Aggro == MobAggroKind.Sight)
+            {
+                var tip = c + MinimapGeometry.FacingOnMap(m.FacingRad) * (MobRadius + 6f);
+                dl.AddLine(c, tip, ColorShadow, 3.5f);
+                dl.AddLine(c, tip, col, 1.6f);
+            }
+            dl.AddCircleFilled(c, MobRadius + 1.5f, ColorShadow);
+            dl.AddCircleFilled(c, MobRadius, col);
+            if (m.Engagement != MobEngagement.Idle)
+            {
+                var thick = m.Engagement == MobEngagement.TargetingYou ? 2.4f : 1.2f;
+                dl.AddCircle(c, MobRadius + 3f, ColorShadow, 0, thick + 1.5f);
+                dl.AddCircle(c, MobRadius + 3f, ColorMobRing, 0, thick);
+            }
+        }
+    }
+
+    private static uint MobColor(MobAggroKind? kind) => kind switch
+    {
+        MobAggroKind.Sight => ColorMobSight,
+        MobAggroKind.Sound => ColorMobSound,
+        MobAggroKind.Proximity => ColorMobProximity,
+        _ => ColorUnknown,
+    };
+
+    /// <summary>滑鼠底下那隻怪的說明；沒有就回 null。只在格子被 hover 時呼叫。</summary>
+    private string? HoveredMobTooltip(MinimapOverlay? overlay, Vector2 mouse)
+    {
+        if (overlay == null || !Config.MinimapShowMobs)
+            return null;
+        var view = View;
+        var best = -1;
+        var bestSq = (MobRadius + 3f) * (MobRadius + 3f);
+        var mobs = overlay.Mobs;
+        for (var i = 0; i < mobs.Count; ++i)
+        {
+            var d = view.ToScreen(MinimapGeometry.GridPoint(mobs[i].Room, mobs[i].CellOffset)) - mouse;
+            var dsq = d.LengthSquared();
+            if (dsq <= bestSq)
+            {
+                bestSq = dsq;
+                best = i;
+            }
+        }
+        if (best < 0)
+            return null;
+
+        var m = mobs[best];
+        var aggro = m.Aggro switch
+        {
+            MobAggroKind.Sight => Loc.T("DD_MobAggroSight", "detects by sight (only in front of it)"),
+            MobAggroKind.Sound => Loc.T("DD_MobAggroSound", "detects by sound (reacts when you move)"),
+            MobAggroKind.Proximity => Loc.T("DD_MobAggroProximity", "detects by proximity"),
+            _ => Loc.T("DD_MobAggroUnknown", "detection type unknown"),
+        };
+        var state = m.Engagement switch
+        {
+            MobEngagement.TargetingYou => Loc.T("DD_MobTargetingYou", "in combat, targeting you"),
+            MobEngagement.InCombat => Loc.T("DD_MobInCombat", "in combat"),
+            _ => Loc.T("DD_MobIdle", "has not noticed you"),
+        };
+        var line = string.Format(Loc.T("DD_MobTooltip", "{0}: {1}, {2}"), m.Name.Length > 0 ? m.Name : "?", aggro, state);
+        return m.Approximate
+            ? $"{line}\n{Loc.T("DD_MobApproximate", "Outside its room's square on the map - the position shown is approximate.")}"
+            : line;
+    }
+
+    /// <summary>
     /// 畫某一格的寶箱標示；要接進該格 tooltip 的說明文字由 <see cref="ChestTooltip"/> 在懸停時另外組。
     /// </summary>
-    private void DrawChests(int room, Vector2 pos, int[] chestCounts, int[] located, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap bronzeTex, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap silverTex, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap goldTex)
+    /// <param name="cellScreen">格子左上角的螢幕座標。</param>
+    /// <param name="zoom">格子放大倍率：只拉開格內點位，圖示維持原尺寸。</param>
+    private void DrawChests(int room, Vector2 cellScreen, float zoom, int[] chestCounts, int[] located, in Textures tex)
     {
         var dl = ImGui.GetWindowDrawList();
 
@@ -377,12 +727,11 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 if (s.Room != room)
                     continue;
 
-                ImGui.SetCursorPos(pos + new Vector2(CellHalfPixels, CellHalfPixels) + s.CellOffset - new Vector2(SpotIconSize * 0.5f));
-                var screen = ImGui.GetCursorScreenPos();
+                var screen = cellScreen + (new Vector2(CellHalfPixels, CellHalfPixels) + s.CellOffset) * zoom - new Vector2(SpotIconSize * 0.5f);
                 if (s.Slot == UnknownChestSlot)
                     dl.AddText(screen + new Vector2(SpotIconSize * 0.25f, 0f), ColorUnknown, "?");
                 else
-                    ImGui.Image(SlotTexture(s.Slot, bronzeTex, silverTex, goldTex).Handle, new Vector2(SpotIconSize));
+                    dl.AddImage(SlotTexture(s.Slot, tex).Handle, screen, screen + new Vector2(SpotIconSize));
                 // NecroLens 風格：有外框、不疊顏色
                 dl.AddRect(screen - new Vector2(1f), screen + new Vector2(SpotIconSize + 1f), ColorConfirmedOutline, 3f);
             }
@@ -408,8 +757,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         {
             var (slot, total, locatedCount, remaining) = pending[e];
 
-            ImGui.SetCursorPos(pos + new Vector2(2f + e * step, 2f));
-            var screen = ImGui.GetCursorScreenPos();
+            var screen = cellScreen + new Vector2(2f + e * step, 2f);
 
             if (slot == UnknownChestSlot)
             {
@@ -419,8 +767,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             }
             else
             {
-                ImGui.Image(SlotTexture(slot, bronzeTex, silverTex, goldTex).Handle, new Vector2(size), default, new Vector2(1f),
-                    new Vector4(1f, 1f, 1f, 0.45f));
+                dl.AddImage(SlotTexture(slot, tex).Handle, screen, screen + new Vector2(size), default, new Vector2(1f),
+                    ImGui.GetColorU32(new Vector4(1f, 1f, 1f, 0.45f)));
             }
 
             // 🔴 位置不明的角標問號：這是「不知道」本身，一定要留在格子上，不能只寫進 tooltip
@@ -487,7 +835,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     /// 唯一需要說出口的「不知道」是「偵測到了但放不上小地圖」，那一行由 <see cref="AutoClear"/> 印。
     /// </para>
     /// </remarks>
-    private string? DrawHoards(int room, Vector2 pos)
+    private string? DrawHoards(int room, Vector2 cellScreen, float zoom)
     {
         if (HoardSpots == null)
             return null;
@@ -502,9 +850,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             if (s.Room != room)
                 continue;
 
-            // 與 DrawChests 同一套換算：先把游標移到格內的目標位置，再問螢幕座標。
-            ImGui.SetCursorPos(pos + new Vector2(CellHalfPixels, CellHalfPixels) + s.CellOffset);
-            var center = ImGui.GetCursorScreenPos();
+            // 與 DrawChests 同一套換算
+            var center = cellScreen + (new Vector2(CellHalfPixels, CellHalfPixels) + s.CellOffset) * zoom;
 
             const float r = HoardMarkerRadius;
 
@@ -534,8 +881,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         };
     }
 
-    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap SlotTexture(int slot, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap bronze, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap silver, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap gold)
-        => slot == 0 ? bronze : slot == 1 ? silver : gold;
+    private static Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap SlotTexture(int slot, in Textures tex)
+        => slot == 0 ? tex.Bronze : slot == 1 ? tex.Silver : tex.Gold;
 
     private static string SlotName(int slot) => slot switch
     {
@@ -647,7 +994,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     /// 畫玩家所在位置的方向箭頭。
     /// </summary>
     /// <param name="scale">
-    /// 箭頭縮放倍率。四個角一起乘，所以旋轉樞紐（<paramref name="center"/>，也就是格子中心）
+    /// 箭頭縮放倍率。四個角一起乘，所以旋轉樞紐（<paramref name="center"/>，格子中心或本人的格內位置）
     /// 不動——箭頭是往樞紐收縮，不是往左上角收縮。
     /// ⚠️ 原始四角是 (-32,-37.5)…(32,26.5)：寬高都是 64，但**垂直方向刻意偏移**了 5.5px
     /// （樞紐不在圖形的幾何中心）。整組等比例縮放才會保住這個偏移關係。

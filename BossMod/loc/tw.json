@@ -9334,5 +9334,68 @@
   },
   "Kill the Execrated Wit!": {
     "message": "打倒智慧信徒！"
+  },
+  "Show your exact position on the minimap": {
+    "message": "在小地圖上顯示自己的確切位置"
+  },
+  "Draws your arrow where you actually stand inside the room, pointing the way you face, instead of always in the middle of the room's square. Uses the same placement as the coffer markers.\n\nNeeds this floor's built-in room coordinates to match; when they do not, the arrow goes back to the middle of your room.": {
+    "message": "把自己的箭頭畫在房間裡實際站的位置、朝向面對的方向，而不是固定在房間格子正中央。與寶箱標記用同一套定位。\n\n需要這一層的內建房間座標對得上；對不上時箭頭會回到所在房間的正中央。"
+  },
+  "Show enemies at their positions on the minimap": {
+    "message": "在小地圖上標出敵人的位置"
+  },
+  "A dot for every enemy currently loaded around you, at its position in its room. Colour shows how it notices you: orange = sight (the short line shows which way it is looking), red = proximity, magenta = sound, grey = not in the detection table. A white ring means it is already in combat; a thick ring means it is targeting you. A faded dot is outside its room's square, so its spot on the map is only approximate. Hover a dot to see its name.\n\nOnly enemies loaded around you can be shown, so an empty room on the map is not necessarily clear. Needs this floor's room coordinates to match.": {
+    "message": "你周圍已載入的每一隻敵人都畫成一個點，位置就是牠在房間裡的位置。顏色代表牠怎麼發現你：橘色＝視覺型（短線是牠面向的方向）、紅色＝接近型、洋紅＝聽覺型、灰色＝資料表裡查不到。白圈＝已經在戰鬥中；粗白圈＝目標是你。顏色較淡的點在所屬房間的格子外，地圖上的位置只是大概。滑鼠移到點上會顯示名稱。\n\n只畫得出你周圍已載入的敵人，所以地圖上沒有點的房間不一定已經清空。需要這一層的房間座標對得上。"
+  },
+  "Draw where you have been on this floor": {
+    "message": "畫出這一層走過的地方"
+  },
+  "Draws the path you walked on this floor as a thin green line and lightly brightens the area around it - a rough picture of the parts of the floor you have already seen. Cleared on every new floor; nothing is saved.\n\nBuilt from your own path, not from the real walls: a corridor that runs outside a room's square is squeezed against the edge of that square.": {
+    "message": "把這一層走過的路畫成一條細綠線，並把路線周圍稍微調亮，大致呈現這一層已經看過的部分。每換一層就清空，不會存檔。\n\n這是依你自己走過的路推出來的，不是真正的牆壁：超出房間格子的通道會被擠在那一格的邊上。"
+  },
+  "Radar view: zoom the minimap in around you": {
+    "message": "雷達模式：以自己為中心放大小地圖"
+  },
+  "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.": {
+    "message": "小地圖改成以你為中心、跟著你移動的放大範圍，而不是整層地圖；上面幾項標示都照畫。點房間一樣可以設定目的地。\n\n需要知道你的確切位置：房間座標對不上的樓層會改回顯示整張地圖，並在下方說明。"
+  },
+  "Radar view: how many rooms across": {
+    "message": "雷達模式：橫向顯示幾格房間"
+  },
+  "How many room squares fit across the radar view. 3 shows your room and its neighbours; 5 is the same scale as the whole map.": {
+    "message": "雷達畫面橫向放得下幾格房間。3＝自己所在的房間加上相鄰的房間；5＝與整張地圖同比例。"
+  },
+  "DD_RadarUnavailable": {
+    "message": "雷達模式需要你的確切位置，但這一層目前對不上房間座標，算不出來——先改為顯示整張地圖。"
+  },
+  "DD_EnemyMarkersCaveat": {
+    "message": "敵人標記只涵蓋你周圍已載入的範圍——地圖上沒有點的房間不一定已清空。"
+  },
+  "DD_MobAggroSight": {
+    "message": "視覺型（只看得到面前）"
+  },
+  "DD_MobAggroSound": {
+    "message": "聽覺型（你移動時會察覺）"
+  },
+  "DD_MobAggroProximity": {
+    "message": "接近型"
+  },
+  "DD_MobAggroUnknown": {
+    "message": "偵測方式不明"
+  },
+  "DD_MobTargetingYou": {
+    "message": "戰鬥中，目標是你"
+  },
+  "DD_MobInCombat": {
+    "message": "戰鬥中"
+  },
+  "DD_MobIdle": {
+    "message": "還沒發現你"
+  },
+  "DD_MobTooltip": {
+    "message": "{0}：{1}，{2}"
+  },
+  "DD_MobApproximate": {
+    "message": "在所屬房間的格子外，地圖上的位置只是大概。"
   }
 }

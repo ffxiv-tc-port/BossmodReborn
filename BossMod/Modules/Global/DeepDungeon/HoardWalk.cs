@@ -865,11 +865,11 @@ public abstract partial class AutoClear
         _hwDirty = true;
     }
 
-    /// <summary>小地圖下方的兩個開關、進度與點位標記（<paramref name="gridOrigin"/>＝小地圖第 0 格左上角的螢幕座標）。</summary>
-    private void DrawHoardWalk(Vector2 gridOrigin, Actor player, RoomCoordState coords)
+    /// <summary>小地圖下方的兩個開關、進度與點位標記（<paramref name="view"/>＝小地圖這一幀的網格→螢幕換算，雷達模式時 <paramref name="clipToView"/> 為真）。</summary>
+    private void DrawHoardWalk(MinimapView view, bool clipToView, Actor player, RoomCoordState coords)
     {
         if (_hwActive)
-            DrawHoardWalkMarkers(gridOrigin);
+            DrawHoardWalkMarkers(view, clipToView);
 
         var dwellSeconds = HoardWalkDwellSeconds;
         if (_hwToggleText == null || dwellSeconds != _hwToggleSeconds)
@@ -966,10 +966,26 @@ public abstract partial class AutoClear
         }
     }
 
-    private void DrawHoardWalkMarkers(Vector2 gridOrigin)
+    private void DrawHoardWalkMarkers(MinimapView view, bool clipToView)
+    {
+        var dl = ImGui.GetWindowDrawList();
+        // 雷達模式下視圖外的點不能畫到視窗其他地方
+        if (clipToView)
+            dl.PushClipRect(view.Origin, view.Origin + view.Size, true);
+        try
+        {
+            DrawHoardWalkMarkersCore(dl, view);
+        }
+        finally
+        {
+            if (clipToView)
+                dl.PopClipRect();
+        }
+    }
+
+    private void DrawHoardWalkMarkersCore(ImDrawListPtr dl, MinimapView view)
     {
         const float limit = Minimap.CellHalfPixels - 6f;
-        var dl = ImGui.GetWindowDrawList();
         var points = CollectionsMarshal.AsSpan(_hwPoints);
         for (var i = 0; i < points.Length; ++i)
         {
@@ -977,8 +993,7 @@ public abstract partial class AutoClear
             if ((uint)p.Room >= DeepDungeonState.NumRooms || RoomCenters[p.Room] is not WPos center)
                 continue;
             var d = p.Pos - center;
-            var off = Vector2.Clamp(new Vector2(d.X * CellPixelsPerYalm, d.Z * CellPixelsPerYalm), new Vector2(-limit), new Vector2(limit));
-            var at = gridOrigin + new Vector2(p.Room % 5 * Minimap.CellPixels + Minimap.CellHalfPixels, p.Room / 5 * Minimap.CellPixels + Minimap.CellHalfPixels) + off;
+            var at = view.ToScreen(MinimapGeometry.GridPoint(p.Room, MinimapGeometry.CellOffset(d.X, d.Z, limit, out _)));
 
             switch (p.State)
             {
@@ -1009,8 +1024,7 @@ public abstract partial class AutoClear
             if ((uint)p.Room >= DeepDungeonState.NumRooms || RoomCenters[p.Room] is not WPos center)
                 continue;
             var d = p.Pos - center;
-            var off = Vector2.Clamp(new Vector2(d.X * CellPixelsPerYalm, d.Z * CellPixelsPerYalm), new Vector2(-limit), new Vector2(limit));
-            var at = gridOrigin + new Vector2(p.Room % 5 * Minimap.CellPixels + Minimap.CellHalfPixels, p.Room / 5 * Minimap.CellPixels + Minimap.CellHalfPixels) + off;
+            var at = view.ToScreen(MinimapGeometry.GridPoint(p.Room, MinimapGeometry.CellOffset(d.X, d.Z, limit, out _)));
             dl.AddCircle(at, 8f, Colors.Shadows, 0, 3.5f);
             dl.AddCircle(at, 8f, ColorHoardWalkTarget, 0, 2f);
         }

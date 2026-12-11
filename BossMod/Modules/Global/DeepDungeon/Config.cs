@@ -98,6 +98,29 @@ public sealed class AutoDDConfig : ConfigNode
         tooltip: "Writes a small count in the corner of every room where enemies are currently detected. Mainly for finding the last few mobs while the Cairn of Passage has not unlocked yet - the count is highlighted while it is still locked, and fades once it opens.\n\nIMPORTANT: only enemies loaded around you exist as far as any plugin is concerned, so a room with no number is NOT necessarily clear - it may simply be too far away. Rooms are therefore never marked as empty.")]
     public bool ShowRoomEnemies = true;
 
+    // 下面五項都只影響小地圖的畫法、零自動化。前兩項預設開（使用者要求的），雷達預設關。
+    // ⚠️ BMR 的 Loc key 就是英文原文：改英文＝loc/tw.json 的鍵要一起搬。
+    [PropertyDisplay("Show your exact position on the minimap",
+        tooltip: "Draws your arrow where you actually stand inside the room, pointing the way you face, instead of always in the middle of the room's square. Uses the same placement as the coffer markers.\n\nNeeds this floor's built-in room coordinates to match; when they do not, the arrow goes back to the middle of your room.")]
+    public bool MinimapPlayerPosition = true;
+
+    [PropertyDisplay("Show enemies at their positions on the minimap",
+        tooltip: "A dot for every enemy currently loaded around you, at its position in its room. Colour shows how it notices you: orange = sight (the short line shows which way it is looking), red = proximity, magenta = sound, grey = not in the detection table. A white ring means it is already in combat; a thick ring means it is targeting you. A faded dot is outside its room's square, so its spot on the map is only approximate. Hover a dot to see its name.\n\nOnly enemies loaded around you can be shown, so an empty room on the map is not necessarily clear. Needs this floor's room coordinates to match.")]
+    public bool MinimapShowMobs = true;
+
+    [PropertyDisplay("Draw where you have been on this floor",
+        tooltip: "Draws the path you walked on this floor as a thin green line and lightly brightens the area around it - a rough picture of the parts of the floor you have already seen. Cleared on every new floor; nothing is saved.\n\nBuilt from your own path, not from the real walls: a corridor that runs outside a room's square is squeezed against the edge of that square.")]
+    public bool MinimapExploredTrail = true;
+
+    [PropertyDisplay("Radar view: zoom the minimap in around you",
+        tooltip: "Instead of the whole floor, the minimap shows a zoomed-in area centred on you that follows you around, with all the layers above. Clicking a room still sets the destination.\n\nNeeds your exact position: on floors where the room coordinates do not match, the whole map is shown instead, with a note underneath.")]
+    public bool MinimapRadar = false;
+
+    [PropertyDisplay("Radar view: how many rooms across",
+        tooltip: "How many room squares fit across the radar view. 3 shows your room and its neighbours; 5 is the same scale as the whole map.")]
+    [PropertySlider(2f, 5f, Speed = 0.05f)]
+    public float MinimapRadarRooms = 3f;
+
     [PropertyDisplay("Try to avoid traps", tooltip: "Avoid known trap locations sourced from PalacePal data. Does not need PalacePal installed since data is included in BMR. (Traps revealed by a Pomander of Sight will always be avoided regardless of this setting.)")]
     public bool TrapHints = true;
 

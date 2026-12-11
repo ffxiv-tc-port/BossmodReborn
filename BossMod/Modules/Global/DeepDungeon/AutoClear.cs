@@ -574,6 +574,7 @@ public abstract partial class AutoClear : ZoneModule
         _farCofferId = 0;
         // 🔴 寶箱累積值是「本層看過什麼」，換層一定要歸零，否則上一層的標記會跟著下來。
         Array.Clear(_chestSeen);
+        ClearTrail();
         // 換層／重新進場都讓寶箱摘要再印一次。簽章本身含樓層，同一輪往下走本來就會變；
         // 這裡歸零處理的是「離開再回到同一層、內容剛好一模一樣」那種會被吃掉的情況。
         _chestDiagSignature = 0;
@@ -677,14 +678,15 @@ public abstract partial class AutoClear : ZoneModule
 
     private Minimap? _minimap;
 
-    /// <summary>上一幀的 <see cref="Minimap"/>；八個輸入都是同一個物件（清單是重用的暫存、每幀就地重填）或同值時沿用。</summary>
+    /// <summary>上一幀的 <see cref="Minimap"/>；九個輸入都是同一個物件（清單是重用的暫存、每幀就地重填）或同值時沿用。</summary>
     /// <remarks>Minimap 的實例狀態只有 Draw 每次重算的診斷欄位，沿用與新建畫出來的東西相同。</remarks>
-    private Minimap MinimapFor(Actor player, IReadOnlyList<ChestSpot>? chestSpots, int[]? roomEnemies, IReadOnlyList<HoardSpot>? hoardSpots)
+    private Minimap MinimapFor(Actor player, IReadOnlyList<ChestSpot>? chestSpots, int[]? roomEnemies, IReadOnlyList<HoardSpot>? hoardSpots, MinimapOverlay overlay)
     {
         var m = _minimap;
         if (m == null || !ReferenceEquals(m.State, Palace) || !ReferenceEquals(m.Player, player) || m.CurrentDestination != DesiredRoom || !ReferenceEquals(m.Config, Config)
-            || !ReferenceEquals(m.ChestSpots, chestSpots) || !ReferenceEquals(m.RoomEnemies, roomEnemies) || !ReferenceEquals(m.HoardSpots, hoardSpots) || !ReferenceEquals(m.ChestSeen, _chestSeen))
-            _minimap = m = new Minimap(Palace, player, DesiredRoom, Config, chestSpots, roomEnemies, hoardSpots, _chestSeen);
+            || !ReferenceEquals(m.ChestSpots, chestSpots) || !ReferenceEquals(m.RoomEnemies, roomEnemies) || !ReferenceEquals(m.HoardSpots, hoardSpots) || !ReferenceEquals(m.ChestSeen, _chestSeen)
+            || !ReferenceEquals(m.Overlay, overlay))
+            _minimap = m = new Minimap(Palace, player, DesiredRoom, Config, chestSpots, roomEnemies, hoardSpots, _chestSeen, overlay);
         return m;
     }
 
@@ -708,11 +710,14 @@ public abstract partial class AutoClear : ZoneModule
         UpdateChestSeen();
 
         // 🔴 Minimap 隨輸入換人時就重建，所以「上次印過什麼」這種狀態只能放在呼叫端（同款先例：_floorStateFor）。
-        var minimap = MinimapFor(player, ComputeChestSpots(coords), roomEnemies, hoardSpots);
-        var gridOrigin = ImGui.GetCursorScreenPos();
+        var overlay = UpdateMinimapOverlay(player, coords);
+        var minimap = MinimapFor(player, ComputeChestSpots(coords), roomEnemies, hoardSpots, overlay);
         var targetRoom = minimap.Draw();
         LogChestDiagnostic(minimap);
-        DrawHoardWalk(gridOrigin, player, coords);
+        DrawHoardWalk(minimap.View, minimap.RadarActive, player, coords);
+
+        if (minimap.RadarUnavailable)
+            ImGui.TextColored(ColorUnknownText, Loc.T("DD_RadarUnavailable", "Radar view needs your exact position, which cannot be worked out on this floor right now (the room coordinates do not match) - showing the whole map instead."));
 
         if (targetRoom >= 0)
         {
@@ -740,6 +745,8 @@ public abstract partial class AutoClear : ZoneModule
             ImGui.TextColored(ColorUnknownText, roomEnemies != null
                 ? Loc.T("DD_EnemyCountCaveat", "Enemy counts only cover what is currently loaded around you - no number does not mean the room is clear.")
                 : Loc.T("DD_EnemyCountUnavailable", "Enemies per room cannot be shown on this floor (room coordinates do not match)."));
+        else if (Config.MinimapShowMobs && coords == RoomCoordState.Ok)
+            ImGui.TextColored(ColorUnknownText, Loc.T("DD_EnemyMarkersCaveat", "Enemy dots only cover what is currently loaded around you - an empty room on the map is not necessarily clear."));
 
         DrawNavigationStatus(player);
 
@@ -1450,6 +1457,7 @@ public abstract partial class AutoClear : ZoneModule
         UpdatePalacePal();
         UpdatePalacePalVisibleHoards();
         UpdateHoardWalk();
+        RecordTrail();
 
         // 純顯示，不影響任何決策。放在這裡是因為它必須每幀跑，
         // 而且要早於 Plugin.DrawUI 尾端的 Camera.DrawWorldPrimitives。
@@ -4450,17 +4458,6 @@ public abstract partial class AutoClear : ZoneModule
     }
 
     /// <summary>
-    /// 房間格子的像素／碼換算。
-    /// </summary>
-    /// <remarks>
-    /// ⚠️ 房間中心的實測間距在 55~68y 之間跳（<see cref="LoadedFloors"/> 的座標本來就
-    /// <b>不在完美網格上</b>），所以這是個近似值，不是精確換算。間距偏大的房間裡，
-    /// 靠邊的寶箱會被下面的夾邊處理擋在格子內——寧可貼邊也不要溢出到隔壁格，
-    /// 溢出會讓人以為寶箱在別間房。
-    /// </remarks>
-    private const float CellPixelsPerYalm = Minimap.CellPixels / 55f;
-
-    /// <summary>
     /// 把 <c>ObjectTable</c> 裡看得到的寶箱實體歸屬到房間，並換算成格內的像素位置。
     /// </summary>
     /// <returns>
@@ -4491,15 +4488,10 @@ public abstract partial class AutoClear : ZoneModule
             var slot = ChestSlotForOID(a.OID);
             if (slot < 0)
                 continue;
-            var room = NearestRoom(a.Position, RoomTolerance);
-            if (room < 0 || RoomCenters[room] is not WPos center)
-                continue;
-
             // 世界座標 +X＝東＝畫面右、+Z＝南＝畫面下（拿 LoadedFloors 的相鄰房中心對照過：
             // 房號 +1 的中心 X 較大、房號 +5 的中心 Z 較大）
-            var d = a.Position - center;
-            var off = new Vector2(d.X * CellPixelsPerYalm, d.Z * CellPixelsPerYalm);
-            off = Vector2.Clamp(off, new Vector2(-limit), new Vector2(limit));
+            if (!TryPlaceOnMinimap(a.Position, limit, out var room, out var off, out _))
+                continue;
             res.Add(new(room, slot, off));
         }
         return res;
@@ -4941,13 +4933,8 @@ public abstract partial class AutoClear : ZoneModule
         for (var i = 0; i < _hoardActors.Count; ++i)
         {
             var a = _hoardActors[i];
-            var room = NearestRoom(a.Position, RoomTolerance);
-            if (room < 0 || RoomCenters[room] is not WPos center)
+            if (!TryPlaceOnMinimap(a.Position, limit, out var room, out var off, out _))
                 continue;
-
-            var d = a.Position - center;
-            var off = new Vector2(d.X * CellPixelsPerYalm, d.Z * CellPixelsPerYalm);
-            off = Vector2.Clamp(off, new Vector2(-limit), new Vector2(limit));
             res.Add(new(room, off, a.OID == (uint)OID.BandedCoffer ? HoardKind.Revealed : HoardKind.Buried));
         }
 
@@ -4955,14 +4942,8 @@ public abstract partial class AutoClear : ZoneModule
         for (var i = 0; i < _hoardPalSpots.Count; ++i)
         {
             var q = _hoardPalSpots[i];
-            var qpos = new WPos(q.X, q.Z);
-            var qroom = NearestRoom(qpos, RoomTolerance);
-            if (qroom < 0 || RoomCenters[qroom] is not WPos qcenter)
+            if (!TryPlaceOnMinimap(new WPos(q.X, q.Z), limit, out var qroom, out var qoff, out _))
                 continue;
-
-            var qd = qpos - qcenter;
-            var qoff = new Vector2(qd.X * CellPixelsPerYalm, qd.Z * CellPixelsPerYalm);
-            qoff = Vector2.Clamp(qoff, new Vector2(-limit), new Vector2(limit));
             res.Add(new(qroom, qoff, HoardKind.Buried));
         }
 
