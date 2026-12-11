@@ -566,6 +566,7 @@ public abstract partial class AutoClear : ZoneModule
         _aggroInteractSince = default;
         _aggroInteractFuseBlown = false;
         _aggroInteractLoggedFloor = 255;
+        FlushAggroFloorState();
         _openedChests.Clear();
         _flagOnlyOpenedChests.Clear();
         _fakeExits.Clear();
@@ -3179,6 +3180,7 @@ public abstract partial class AutoClear : ZoneModule
 
         // 血量低於門檻就不趕路（只擋趕路，戰鬥走位與閃避不受影響）；按住強制趕路鍵時一併放行
         _travelGoalAdded = false;
+        _aggroTravelDoor = null;
         if (canNavigate && (forceTravel || !TravelBlockedByHP(player)))
         {
             AddHoardWalkGoal(player, hints);
@@ -3212,6 +3214,7 @@ public abstract partial class AutoClear : ZoneModule
         var goldBlock = GoldCofferBlock(player.InCombat, goldEngaged, player.HPMP.CurHP, player.HPMP.MaxHP);
         Actor? blockedGold = null;
         var silverLowHP = (Config.AutoMoveTreasure || Config.AutoOpenTreasure) && SilverCofferState() == SilverState.LowHP;
+        _aggroCofferCandidates.Clear();
 
         foreach (var a in World.Actors)
         {
@@ -3273,6 +3276,7 @@ public abstract partial class AutoClear : ZoneModule
                 oid == (uint)OID.BandedCoffer && Config.BandedCoffer
             ))
             {
+                _aggroCofferCandidates.Add(a);
                 if ((coffer?.DistanceToHitbox(player) ?? float.MaxValue) > a.DistanceToHitbox(player))
                     coffer = a;
             }
@@ -3399,7 +3403,9 @@ public abstract partial class AutoClear : ZoneModule
         //    ⇒ Destination 是 null ⇒ 角色走幾步就停、不畫標線、不報錯。下面用 GoalProximityLinear（隨距離線性遞減的梯度）。
         Actor? moveToCoffer = null;
         Actor? openCoffer = null;
-        if (coffer is Actor t && !IsPlayerTransformed(player))
+        // 被未仇恨怪的偵測範圍蓋住的寶箱改成延後（見 PickCofferAroundAggro）；coffer 本身仍是最近的那個，上面的內容歸屬照舊用它。
+        var cofferPick = PickCofferAroundAggro(player, hints, coffer, hoardLight, canNavigate);
+        if (cofferPick is Actor t && !IsPlayerTransformed(player))
         {
             // 按住強制趕路鍵時連「自動移動至寶箱」這個開關本身也一併放行——
             // 那顆鍵的語意是「現在交給你走」，而不是「把已經開著的東西再開一次」。
@@ -3434,7 +3440,7 @@ public abstract partial class AutoClear : ZoneModule
                 passageGoal = c;
                 // 通道石比寶箱近就先去通道石——連互動也一起讓開，否則 InteractWithTarget
                 // 還是會把 AI 拉回寶箱那邊，等於這個「先去通道石」完全沒效果
-                if (player.DistanceToHitbox(c) < player.DistanceToHitbox(coffer) && !Config.OpenChestsFirst)
+                if (player.DistanceToHitbox(c) < player.DistanceToHitbox(cofferPick) && !Config.OpenChestsFirst)
                 {
                     moveToCoffer = null;
                     openCoffer = null;
@@ -3473,7 +3479,7 @@ public abstract partial class AutoClear : ZoneModule
         // 直感魔石照出來的埋藏寶藏光點：純移動，所以歸「自動移動至寶箱」管，
         // 但埋藏的寶藏整個關掉時也不必再走過去
         Actor? hoardLightGoal = null;
-        if (!IsPlayerTransformed(player) && canNavigate && Config.AutoMoveTreasure && Config.BandedCoffer && hoardLight is Actor h && Palace.GetPomanderState(PomanderID.Intuition).Active)
+        if (!IsPlayerTransformed(player) && canNavigate && Config.AutoMoveTreasure && Config.BandedCoffer && hoardLight is Actor h && Palace.GetPomanderState(PomanderID.Intuition).Active && !_aggroLightPostponed)
         {
             hints.GoalZones.Add(_hoardLightGoal.SingleTarget(hints, h.Position, 2f, 10f));
             hoardLightGoal = h;
@@ -5903,8 +5909,8 @@ public abstract partial class AutoClear : ZoneModule
     /// <para>
     /// 🔴 <b>三個安全裝置，缺一個就會踩到已知的壞行為</b>：
     /// <list type="number">
-    /// <item><b>玩家已經在裡面的形狀一律不加</b>（目標寶箱／傳送裝置／光點本身在裡面的也不加，照舊走過去）：玩家格落在禁區時 <c>NavigationDecision.Build</c> 整批不畫目標區，導航退成純逃離（「不趕路了，自己往後跑」）；跳過之後的語意剛好是「已經站在人家眼皮下就別再閃，直接走」。</item>
-    /// <item><b>卡住就抑制</b>：禁區是硬的，繞不過去會走到邊緣停住。<see cref="AggroStuckSeconds"/> 秒內位移不到 <see cref="AggroStuckDistance"/>y 就把迴避整個關掉 <see cref="AggroSuppressSeconds"/> 秒、照舊行為直穿；互動期間暫停這個計時（見 <see cref="IsInteracting"/>）。</item>
+    /// <item><b>禁區永遠不蓋住玩家格</b>：玩家格落在禁區時 <c>NavigationDecision.Build</c> 整批不畫目標區，導航退成純逃離（「不趕路了，自己往後跑」）。已經在裡面的形狀縮到玩家外、只禁止往更深處（<see cref="AggroInsideShape"/>；設定關掉＝整個跳過）；目標本身在裡面的照舊不加（傳送裝置等待中例外，見 <see cref="AggroPassageWait"/>）。</item>
+    /// <item><b>卡住就抑制</b>：禁區是硬的，繞不過去會走到邊緣停住。<see cref="AggroStuckSeconds"/> 秒內位移不到 <see cref="AggroStuckDistance"/>y 就把迴避整個關掉 <see cref="AggroSuppressSeconds"/> 秒、照舊行為直穿；互動期間暫停這個計時（見 <see cref="IsInteracting"/>）。只算貼著形狀的停頓、另有 10 秒兜底，見 <see cref="DecideAggroStuck"/>。</item>
     /// <item><b>只在趕路、或走去寶箱／傳送裝置／埋藏寶藏光點的那些幀</b>（<see cref="_travelGoalAdded"/> 或呼叫端給了目標）而且非戰鬥。戰鬥中一根汗毛都不動，陷阱迴避與風箏不受影響。</item>
     /// </list>
     /// </para>
@@ -5927,9 +5933,11 @@ public abstract partial class AutoClear : ZoneModule
         coffer = Approaching(player, coffer);
         passage = Approaching(player, passage);
         hoardLight = Approaching(player, hoardLight);
+        TrackAggroSpotted(player, hints, coffer, passage, hoardLight);
         var approaching = coffer != null || passage != null || hoardLight != null;
         if (Config.AggroAvoidRadius <= 0f || !Config.AggroAvoid || !(_travelGoalAdded || approaching) || player.InCombat)
         {
+            AggroDrawNextFrame(Config.AggroAvoidRadius <= 0f || !Config.AggroAvoid ? AggroFrameState.Off : player.InCombat ? AggroFrameState.InCombat : AggroFrameState.NotTravelling);
             _aggroProgressSample = null;
             _aggroInteractSince = default;
             _aggroInteractFuseBlown = false;
@@ -5938,12 +5946,18 @@ public abstract partial class AutoClear : ZoneModule
 
         var now = World.CurrentTime;
         if (_aggroSuppressUntil != default && now < _aggroSuppressUntil)
+        {
+            AggroDrawNextFrame(AggroFrameState.Yielding);
             return; // 抑制期間：完全不加形狀＝逐字照舊行為
+        }
 
         var pullTargetId = player.TargetID;
         var radius = Config.AggroAvoidRadius;
         var marginRelaxed = _aggroMarginRelaxedUntil != default && now < _aggroMarginRelaxedUntil;
         var margin = marginRelaxed ? 0f : Math.Max(0f, Config.AggroAvoidMargin);
+        AggroDrawNextFrame(AggroFrameState.Evaluated);
+        _aggroDrawCur.Relaxed = marginRelaxed;
+        _aggroDrawCur.PullTarget = pullTargetId;
 
         Span<int> picked = stackalloc int[MaxAggroCircles];
         Span<float> pickedDist = stackalloc float[MaxAggroCircles];
@@ -5959,7 +5973,10 @@ public abstract partial class AutoClear : ZoneModule
             if (a.InstanceID == pullTargetId)
                 continue;
             if (!hints.PathfindMapBounds.Contains(a.Position - hints.PathfindMapCenter))
+            {
+                _aggroDrawCur.OutOfWindow.Add(a.InstanceID);
                 continue;
+            }
 
             var d = player.DistanceToHitbox(a);
             if (pickedCount < MaxAggroCircles)
@@ -5984,12 +6001,18 @@ public abstract partial class AutoClear : ZoneModule
             }
         }
 
-        int cones = 0, circles = 0, unknown = 0, skippedInside = 0, mimics = 0, skippedTarget = 0, margined = 0;
+        int cones = 0, circles = 0, unknown = 0, skippedInside = 0, mimics = 0, skippedTarget = 0, margined = 0, shrunk = 0;
         var pp = player.Position;
         _aggroInsideFrame.Clear();
         AggroMemoNextFrame();
         // 死者宮殿的擬態怪偵測距離比別的怪遠，見 MimicExtraRadius。每幀算一次就好。
         var inPotd = Palace.DungeonId == DeepDungeonState.DungeonType.POTD;
+        // 卡住歸因用：人到最近一個有畫的形狀（真形狀）的距離、目的地有沒有被有畫的形狀擋住。
+        var nearestDrawn = float.MaxValue;
+        var nearestDrawnInflated = float.MaxValue;
+        var destBlocked = false;
+        var passageCovered = false;
+        var passageWaiting = false;
 
         for (var i = 0; i < pickedCount; ++i)
         {
@@ -5998,17 +6021,37 @@ public abstract partial class AutoClear : ZoneModule
             if (isMimic)
                 ++mimics;
 
-            // 🔴 安全裝置 #1：玩家已經在裡面就不要加這一個形狀（理由見 remarks）。
+            // 🔴 安全裝置 #1：玩家已經在裡面時，這個形狀不能蓋住玩家格（理由見 remarks）——跳過，或縮到玩家外（只禁止往更深處走）。
             //    ShapeDistance 的慣例是「負值＝在裡面」。進圈判定一律用不含邊距的真形狀。
-            if (shape(pp) <= 0f)
+            var pv = shape(pp);
+            var inside = pv <= 0f;
+            var coversPassage = InsideShape(shape, passage);
+            var waitHere = false;
+            if (coversPassage)
             {
-                ++skippedInside;
+                passageCovered = true;
+                waitHere = !inside && AggroPassageWait(passage!, a, now);
+                passageWaiting |= waitHere;
+            }
+            var cover = InsideShape(shape, coffer) ? AggroDraw.CoversCoffer : coversPassage && !waitHere ? AggroDraw.CoversPassage
+                : InsideShape(shape, hoardLight) ? AggroDraw.CoversLight : AggroDraw.Drawn;
+            var shrinkInside = inside && cover == AggroDraw.Drawn && Config.AggroInsideNoDeeper;
+            if (inside)
+            {
+                if (shrinkInside)
+                    ++shrunk;
+                else
+                    ++skippedInside;
                 // 📌 進圈量測：每隻怪每次「進入」只印一行，離開之後再進去才會再印。
                 //    這是唯一能證偽「禁區真的讓路線彎開了」的觀測值 —— 見 _aggroInside 的 remarks。
                 _aggroInsideFrame.Add(a.InstanceID);
                 if (!_aggroInside.Contains(a.InstanceID))
                 {
                     _aggroInside.Add(a.InstanceID);
+                    AggroSumTouch();
+                    ++_aggroSumEntered[AggroKindIndex(kind)];
+                    if (shrinkInside)
+                        ++_aggroSumShrunk;
                     var shapeName = kind switch
                     {
                         MobAggroKind.Sight => "扇形偵測範圍（半角 45°／全角 90°）",
@@ -6019,15 +6062,23 @@ public abstract partial class AutoClear : ZoneModule
                         $"[DD] 仇恨迴避進圈：樓層 {Palace.Floor}，趕路中進入了「{a.Name}」" +
                         $"（OID {a.OID:X}）的{shapeName}（距離 {pickedDist[i]:f1}y、" +
                         $"半徑 hitbox+{effRadius:f1}y{(isMimic ? "，死者宮殿擬態怪加成" : "")}）。" +
-                        "本幀起這個形狀被跳過（安全裝置 #1）。");
+                        $"上一幀這個形狀：{_aggroDrawPrev.Describe(a.InstanceID)}；設定邊距 {Config.AggroAvoidMargin:f1}y{(marginRelaxed ? "（放寬中）" : "")}。" +
+                        (shrinkInside ? "本幀起改成只禁止往更深處走（可以往外）。" : "本幀起這個形狀被跳過（安全裝置 #1）。"));
                 }
-                continue;
+                if (!shrinkInside && cover == AggroDraw.Drawn)
+                {
+                    _aggroDrawCur.Add(a.InstanceID, AggroDraw.Inside, 0f);
+                    continue;
+                }
             }
 
-            // 目標本身在形狀裡：加了就走不到，這一隻照舊（退路，與安全裝置 #1 同理）。
-            if (InsideShape(shape, coffer) || InsideShape(shape, passage) || InsideShape(shape, hoardLight))
+            // 目標本身在形狀裡：加了就走不到，這一隻照舊（退路，與安全裝置 #1 同理）。傳送裝置等待中例外：刻意保留形狀、站在外面等。
+            if (cover != AggroDraw.Drawn)
             {
                 ++skippedTarget;
+                AggroSumTouch();
+                _aggroSumCoverSkipIds.Add((cover == AggroDraw.CoversCoffer ? coffer : cover == AggroDraw.CoversPassage ? passage : hoardLight)!.InstanceID);
+                _aggroDrawCur.Add(a.InstanceID, cover, 0f);
                 continue;
             }
 
@@ -6038,12 +6089,26 @@ public abstract partial class AutoClear : ZoneModule
             else
                 ++circles;
 
-            var m = AggroMarginFor(shape, margin, pp, coffer?.Position, passage?.Position, hoardLight?.Position);
-            if (m > 0f)
-                ++margined;
+            float m;
+            if (shrinkInside)
+                m = AggroInsideShrinkMargin(pv);
+            else
+            {
+                m = AggroMarginFor(shape, margin, pp, coffer?.Position, waitHere ? null : passage?.Position, hoardLight?.Position);
+                if (m > 0f)
+                    ++margined;
+            }
+            var drawn = shrinkInside ? AggroInsideShape(a, radius, inPotd, shape, pp) : m != 0f ? InflateAggroShapeReused(shape, m) : shape;
             // activation 用預設值：RasterizeForbiddenZones 會把它夾到 current ⇒ g = 0 ⇒ 真的擋。
-            hints.AddForbiddenZone(m > 0f ? InflateAggroShapeReused(shape, m) : shape, default, a.InstanceID);
+            hints.AddForbiddenZone(drawn, default, a.InstanceID);
+            _aggroDrawCur.Add(a.InstanceID, shrinkInside ? AggroDraw.Shrunk : AggroDraw.Drawn, m);
+            nearestDrawn = Math.Min(nearestDrawn, pv);
+            nearestDrawnInflated = Math.Min(nearestDrawnInflated, pv - m);
+            if (_aggroTravelDoor is WPos door && drawn(door) <= 0f)
+                destBlocked = true;
         }
+        if (!passageCovered)
+            AggroPassageNotCovered(now);
 
         // 「離開了就重置」：本幀沒再算到人在裡面的，從名單移除，下次再進去會重新印一行。
         // ⚠️ 怪死掉／離開尋路視窗／被更近的六隻擠出候選名單，在這裡都算「離開」——
@@ -6091,11 +6156,12 @@ public abstract partial class AutoClear : ZoneModule
             _aggroInteractFuseBlown = false;
         }
 
-        if (interacting)
+        if (interacting || passageWaiting)
         {
-            // 暫停＝把取樣基準推到現在，於是這段時間完全不計入「原地不動」。
+            // 暫停＝把取樣基準推到現在，於是這段時間完全不計入「原地不動」。等傳送裝置時站著是刻意的，同樣不算。
             _aggroProgressSample = (pp, now);
-            if (_aggroInteractLoggedFloor != Palace.Floor)
+            _aggroStallNoted = false;
+            if (interacting && _aggroInteractLoggedFloor != Palace.Floor)
             {
                 _aggroInteractLoggedFloor = Palace.Floor;
                 Service.Logger.Information(
@@ -6104,50 +6170,95 @@ public abstract partial class AutoClear : ZoneModule
                     $"位移不足 {AggroStuckDistance:f1}y」的時間，互動結束從零重計。");
             }
         }
+        else if (shrunk > 0 && Autorotation.MiscAI.NormalMovement.NoDestinationSince is DateTime noDest && (now - noDest).TotalSeconds >= AggroInsideBlockedSeconds)
+        {
+            // 人已在範圍裡、往外又走不到目標：站著等卡住判定比直接穿過更容易被發現，馬上讓路。
+            _aggroSuppressUntil = now.AddSeconds(AggroSuppressSeconds);
+            _aggroProgressSample = null;
+            AggroSumTouch();
+            ++_aggroSumYield;
+            Service.Logger.Information(
+                $"[DD] 仇恨迴避讓路：樓層 {Palace.Floor}，已在 {shrunk} 隻怪的範圍內、只准往外走，但尋路 {(now - noDest).TotalSeconds:f1} 秒算不出目的地" +
+                $"（最近的有畫形狀 {nearestDrawn:f1}y）⇒ 接下來 {AggroSuppressSeconds:f0} 秒不迴避、照舊行為直穿。");
+            NoteCofferAggroYield(player, coffer, now);
+            return;
+        }
         else if (_aggroProgressSample is { } sample)
         {
             if ((pp - sample.Pos).LengthSq() >= AggroStuckDistance * AggroStuckDistance)
             {
                 _aggroProgressSample = (pp, now); // 有前進，重新起算
+                _aggroStallNoted = false;
             }
-            else if ((now - sample.At).TotalSeconds >= AggroMarginStuckSeconds && margined > 0)
+            else
             {
-                // 卡住的第一階：先拿掉安全邊距（回到貼邊繞），還是卡住才整個讓路。
-                _aggroMarginRelaxedUntil = now.AddSeconds(AggroSuppressSeconds);
-                _aggroProgressSample = null;
-                Service.Logger.Information(
-                    $"[DD] 仇恨迴避放寬邊距：樓層 {Palace.Floor}，{AggroMarginStuckSeconds:f2} 秒內只移動了不到 " +
-                    $"{AggroStuckDistance:f1}y（本幀 {added} 個迴避形狀、其中 {margined} 個帶安全邊距）⇒ " +
-                    $"接下來 {AggroSuppressSeconds:f0} 秒拿掉 {Config.AggroAvoidMargin:f1}y 的安全邊距、照舊貼著偵測範圍繞；還是卡住才整個讓路。");
-                return;
-            }
-            else if ((now - sample.At).TotalSeconds >= AggroStuckSeconds)
-            {
-                _aggroSuppressUntil = now.AddSeconds(AggroSuppressSeconds);
-                _aggroProgressSample = null;
-                Service.Logger.Information(
-                    $"[DD] 仇恨迴避讓路：樓層 {Palace.Floor}，{AggroStuckSeconds:f1} 秒內只移動了不到 " +
-                    $"{AggroStuckDistance:f1}y（本幀 {added} 個迴避形狀）⇒ 判定繞不過去，" +
-                    $"接下來 {AggroSuppressSeconds:f0} 秒不迴避、照舊行為直穿。");
-                NoteCofferAggroYield(player, coffer, now);
-                return;
+                var stalled = (now - sample.At).TotalSeconds;
+                var attributable = nearestDrawn <= margin + AggroStuckNearSlack || destBlocked;
+                string StuckWhy() => $"最近的有畫形狀 {(nearestDrawn == float.MaxValue ? "無" : $"{nearestDrawn:f1}y（加邊距後 {nearestDrawnInflated:f1}y）")}、" +
+                    $"下一個門口被形狀擋住 {(destBlocked ? "是" : "否")}、尋路目的地 {AggroNavDestText(now)}";
+                switch (DecideAggroStuck(stalled, margined > 0, attributable, Config.AggroStuckOnlyNearShapes))
+                {
+                    case AggroStuckAction.RelaxMargin:
+                        // 卡住的第一階：先拿掉安全邊距（回到貼邊繞），還是卡住才整個讓路。
+                        _aggroMarginRelaxedUntil = now.AddSeconds(AggroSuppressSeconds);
+                        _aggroProgressSample = null;
+                        AggroSumTouch();
+                        ++_aggroSumRelax;
+                        Service.Logger.Information(
+                            $"[DD] 仇恨迴避放寬邊距：樓層 {Palace.Floor}，{AggroMarginStuckSeconds:f2} 秒內只移動了不到 " +
+                            $"{AggroStuckDistance:f1}y（本幀 {added} 個迴避形狀、其中 {margined} 個帶安全邊距；{StuckWhy()}）⇒ " +
+                            $"接下來 {AggroSuppressSeconds:f0} 秒拿掉 {Config.AggroAvoidMargin:f1}y 的安全邊距、照舊貼著偵測範圍繞；還是卡住才整個讓路。");
+                        return;
+                    case AggroStuckAction.Yield:
+                    case AggroStuckAction.FallbackYield:
+                        var fallback = !attributable && Config.AggroStuckOnlyNearShapes;
+                        _aggroSuppressUntil = now.AddSeconds(AggroSuppressSeconds);
+                        _aggroProgressSample = null;
+                        AggroSumTouch();
+                        ++_aggroSumYield;
+                        if (fallback)
+                            ++_aggroSumFallback;
+                        Service.Logger.Information(
+                            $"[DD] 仇恨迴避讓路：樓層 {Palace.Floor}，{(fallback ? AggroStuckFallbackSeconds : AggroStuckSeconds):f1} 秒內只移動了不到 " +
+                            $"{AggroStuckDistance:f1}y（本幀 {added} 個迴避形狀；{StuckWhy()}）⇒ " +
+                            (fallback ? "不像是被形狀擋住，但停太久（兜底），" : "判定繞不過去，") +
+                            $"接下來 {AggroSuppressSeconds:f0} 秒不迴避、照舊行為直穿。");
+                        NoteCofferAggroYield(player, coffer, now);
+                        return;
+                    case AggroStuckAction.UnattributedStall:
+                        if (!_aggroStallNoted)
+                        {
+                            _aggroStallNoted = true;
+                            AggroSumTouch();
+                            ++_aggroSumUnattributed;
+                            if (_aggroUnattributedLoggedFloor != Palace.Floor)
+                            {
+                                _aggroUnattributedLoggedFloor = Palace.Floor;
+                                Service.Logger.Information(
+                                    $"[DD] 仇恨迴避：樓層 {Palace.Floor}，{AggroMarginStuckSeconds:f2} 秒內只移動了不到 {AggroStuckDistance:f1}y，" +
+                                    $"但人不在任何有畫的形狀旁（{StuckWhy()}）⇒ 不放寬也不讓路；{AggroStuckFallbackSeconds:f0} 秒還沒前進才讓路。本層首次，之後只計數。");
+                            }
+                        }
+                        break;
+                }
             }
         }
         else
         {
             _aggroProgressSample = (pp, now);
+            _aggroStallNoted = false;
         }
 
         // 「避不開」的實證資料：趕路中我方已經站在某隻未仇恨怪的偵測範圍內。
         // 🔑 它不是失敗（形狀被跳過是刻意的安全裝置 #1），但仍然是
         //    「這一層有沒有真的閃得開」的觀測值。
         //    每層一行，不每幀洗版。
-        if (skippedInside > 0 && _aggroCrossLoggedFloor != Palace.Floor)
+        if (skippedInside + shrunk > 0 && _aggroCrossLoggedFloor != Palace.Floor)
         {
             _aggroCrossLoggedFloor = Palace.Floor;
             Service.Logger.Information(
-                $"[DD] 仇恨迴避避不開：樓層 {Palace.Floor}，趕路中已經站在 {skippedInside} 隻未仇恨怪的" +
-                $"偵測範圍內（那些形狀本幀刻意跳過，避免玩家格落進禁區讓目標區整批消失）。");
+                $"[DD] 仇恨迴避避不開：樓層 {Palace.Floor}，趕路中已經站在 {skippedInside + shrunk} 隻未仇恨怪的" +
+                $"偵測範圍內（{shrunk} 隻改成只禁止往更深處走、{skippedInside} 隻的形狀本幀刻意跳過，避免玩家格落進禁區讓目標區整批消失）。");
         }
 
         if (_aggroAvoidLoggedFloor != Palace.Floor)
@@ -6156,7 +6267,7 @@ public abstract partial class AutoClear : ZoneModule
             Service.Logger.Information(
                 $"[DD] 仇恨迴避啟用：樓層 {Palace.Floor}，半徑 hitbox+{radius:f1}y＋安全邊距 {margin:f1}y（靠近時縮到現有距離；禁區，非軟成本）、" +
                 $"本幀 {added} 個形狀＝扇形 {cones} 隻／圓 {circles} 隻／表外退回圓 {unknown} 隻" +
-                $"，另有 {skippedInside} 隻因為玩家已在其範圍內而跳過（上限 {MaxAggroCircles}）" +
+                $"（其中 {shrunk} 隻玩家已在範圍內、只禁止往更深處），另有 {skippedInside} 隻因為玩家已在其範圍內而跳過（上限 {MaxAggroCircles}）" +
                 $"；候選裡有 {mimics} 隻死者宮殿擬態怪（半徑另加 {MimicExtraRadius:f0}y）。");
         }
     }
@@ -6354,7 +6465,9 @@ public abstract partial class AutoClear : ZoneModule
 
         // ② 走廊的另一端＝下一間房那一側的門口。實測兩側門口相距約 0.42 倍中心距（中位 ~25y），
         //    也就是說它已經在下一間房裡面，走到那裡遊戲回報的房號就會換。
-        if (TryGetDoor(next, Opposite(d), out var farDoor) && !farDoor.InCircle(pos, WaypointArriveRadius))
+        var hasFarDoor = TryGetDoor(next, Opposite(d), out var farDoor);
+        _aggroTravelDoor = hasFarDoor ? farDoor : null;
+        if (hasFarDoor && !farDoor.InCircle(pos, WaypointArriveRadius))
             hints.GoalZones.Add(_farDoorGoal.SingleTarget(hints, farDoor, FarDoorRadius, travelWeight * WaypointWeightFactor));
 
         // ③ 下一間房的中心。

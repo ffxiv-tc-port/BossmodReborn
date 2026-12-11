@@ -527,7 +527,7 @@ public sealed class DeepDungeonAI : AIBase
 
     // 每分鐘彙總一行的計數（幀數）；0＝那一分鐘沒發生
     private static DateTime _kiteAggroDigestStart;
-    private static int _dgAvoidFrames, _dgShapes, _dgTrimmedFrames, _dgNoClearFrames, _dgInsideSkips, _dgDodgeFrames, _dgSuppressedFrames, _dgStuckTrips, _dgMarginRelaxTrips;
+    private static int _dgAvoidFrames, _dgShapes, _dgTrimmedFrames, _dgNoClearFrames, _dgInsideSkips, _dgInsideShrinks, _dgDodgeFrames, _dgSuppressedFrames, _dgStuckTrips, _dgMarginRelaxTrips;
 
     /// <summary>
     /// 往外退的那幾幀，把附近「還沒發現我」的怪的偵測形狀畫成禁區，讓退路不把新的怪拉進來。
@@ -595,16 +595,24 @@ public sealed class DeepDungeonAI : AIBase
         {
             var a = targets[picked[i]].Actor;
             var shape = Global.DeepDungeon.AutoClear.AggroShape(a, radius, inPotd, out _, out _, out _);
-            // 站在裡面的不畫：玩家格落在禁區時尋路整批丟掉目標區、退成純逃離
+            // 站在裡面的形狀不能蓋住玩家格（尋路會整批丟掉目標區、退成純逃離）：縮到玩家外、只禁止往更深處，或照舊跳過
             if (shape(pp) <= 0f)
             {
-                ++_dgInsideSkips;
-                continue;
+                if (!Config.AggroInsideNoDeeper)
+                {
+                    ++_dgInsideSkips;
+                    continue;
+                }
+                ++_dgInsideShrinks;
+                _kiteShapes[count] = Global.DeepDungeon.AutoClear.AggroInsideShape(a, radius, inPotd, shape, pp);
             }
-            var m = Global.DeepDungeon.AutoClear.AggroMarginFor(shape, margin, pp);
-            if (m > 0f)
-                ++margined;
-            _kiteShapes[count] = m > 0f ? Global.DeepDungeon.AutoClear.InflateAggroShape(shape, m) : shape;
+            else
+            {
+                var m = Global.DeepDungeon.AutoClear.AggroMarginFor(shape, margin, pp);
+                if (m > 0f)
+                    ++margined;
+                _kiteShapes[count] = m > 0f ? Global.DeepDungeon.AutoClear.InflateAggroShape(shape, m) : shape;
+            }
             _kiteShapeIds[count] = a.InstanceID;
             ++count;
         }
@@ -688,14 +696,14 @@ public sealed class DeepDungeonAI : AIBase
             _kiteAggroDigestStart = now;
         if ((now - _kiteAggroDigestStart).TotalSeconds < 60d)
             return;
-        if (_dgAvoidFrames + _dgTrimmedFrames + _dgNoClearFrames + _dgInsideSkips + _dgDodgeFrames + _dgSuppressedFrames + _dgStuckTrips + _dgMarginRelaxTrips > 0)
+        if (_dgAvoidFrames + _dgTrimmedFrames + _dgNoClearFrames + _dgInsideSkips + _dgInsideShrinks + _dgDodgeFrames + _dgSuppressedFrames + _dgStuckTrips + _dgMarginRelaxTrips > 0)
         {
             Service.Logger.Information($"[DD kite] 仇恨避讓彙總（{(now - _kiteAggroDigestStart).TotalSeconds:f0} 秒）：避開其他怪仇恨範圍 {_dgAvoidFrames} 幀（平均 {(_dgAvoidFrames > 0 ? (float)_dgShapes / _dgAvoidFrames : 0f):f1} 隻）"
                 + $"、退路被包住只避最近幾隻 {_dgTrimmedFrames} 幀、找不到乾淨退路（不避讓）{_dgNoClearFrames} 幀"
-                + $"、已站在其範圍內而跳過 {_dgInsideSkips} 次、閃避優先暫停 {_dgDodgeFrames} 幀、卡住先放寬邊距 {_dgMarginRelaxTrips} 次、卡住讓路 {_dgStuckTrips} 次（讓路中 {_dgSuppressedFrames} 幀）。");
+                + $"、已站在其範圍內而跳過 {_dgInsideSkips} 次、已站在其範圍內改成只禁止往更深處 {_dgInsideShrinks} 次、閃避優先暫停 {_dgDodgeFrames} 幀、卡住先放寬邊距 {_dgMarginRelaxTrips} 次、卡住讓路 {_dgStuckTrips} 次（讓路中 {_dgSuppressedFrames} 幀）。");
         }
         _kiteAggroDigestStart = now;
-        _dgAvoidFrames = _dgShapes = _dgTrimmedFrames = _dgNoClearFrames = _dgInsideSkips = _dgDodgeFrames = _dgSuppressedFrames = _dgStuckTrips = _dgMarginRelaxTrips = 0;
+        _dgAvoidFrames = _dgShapes = _dgTrimmedFrames = _dgNoClearFrames = _dgInsideSkips = _dgInsideShrinks = _dgDodgeFrames = _dgSuppressedFrames = _dgStuckTrips = _dgMarginRelaxTrips = 0;
     }
 
     #endregion

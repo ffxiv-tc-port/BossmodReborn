@@ -67,6 +67,9 @@ public sealed class NormalMovement : RotationModule
     /// <remarks>給 <c>AIBehaviour.LogMovementOwnership</c> 挑 log 等級用：兩邊講的是同一次換手，只降一邊會讓另一邊變成沒有說明的孤兒行。</remarks>
     public static bool IdleNoDestination => Instance?._idleNoDestination ?? false;
 
+    /// <summary>從什麼時候起連續算不出目的地；null＝算得出（或模組不在）。只給診斷行用。</summary>
+    public static DateTime? NoDestinationSince => Instance?._noDestinationSince;
+
     /// <summary>
     /// 把移動擁有權放下。由 <c>RotationModuleManager.Update</c> 在跑模組迴圈<b>之前</b>呼叫，
     /// 本模組若這一幀真的有跑，會在 <see cref="Execute"/> 最前面重新舉手。

@@ -8768,8 +8768,8 @@
   "Route around mobs that have not noticed you yet": {
     "message": "繞開還沒發現你的怪"
   },
-  "While travelling to the destination room, or walking to a coffer, the exit or a revealed hoard spot, and out of combat, mobs that have not noticed you yet get their detection range marked as a no-go area for pathfinding, so the route actually bends around it instead of walking straight through.\n\nSight mobs use a 90-degree cone along the direction they are facing, so hugging a wall or slipping behind them is a valid route. Sound and proximity mobs use a full circle, and so does any mob not in the data table.\n\nIt never traps you: shapes you are already standing in, or that cover the coffer, exit or hoard spot you are walking to, are skipped, and if you stop making progress for a couple of seconds the whole thing switches off for 6 seconds so you walk through anyway. Off by default.": {
-    "message": "在非戰鬥狀態下趕往目標房間、或走去寶箱／傳送裝置／埋藏寶藏光點時，還沒發現你的怪，牠們的偵測範圍會被標成尋路的禁區，於是路線會真的彎過去繞開，而不是直接穿過。\n\n視覺型的怪用沿著牠面向的 90 度扇形，所以貼牆走或從背後溜過去都是有效路線。聽覺型與接近型用整個圓；資料表裡查不到的怪也一律用整個圓。\n\n它不會把你困住：你已經站在裡面、或蓋住你要走去的寶箱／傳送裝置／光點的形狀會被跳過，而且如果你有幾秒鐘沒有前進，整個功能會關閉 6 秒讓你照樣走過去。預設關閉。"
+  "While travelling to the destination room, or walking to a coffer, the exit or a revealed hoard spot, and out of combat, mobs that have not noticed you yet get their detection range marked as a no-go area for pathfinding, so the route actually bends around it instead of walking straight through.\n\nSight mobs use a 90-degree cone along the direction they are facing, so hugging a wall or slipping behind them is a valid route. Sound and proximity mobs use a full circle, and so does any mob not in the data table.\n\nIt never traps you: shapes that cover the coffer, exit or hoard spot you are walking to are skipped (or handled as set below), a shape you are already standing in only stops you going deeper (see below), and if you stop making progress for a couple of seconds the whole thing switches off for 6 seconds so you walk through anyway. Off by default.": {
+    "message": "在非戰鬥狀態下趕往目標房間、或走去寶箱／傳送裝置／埋藏寶藏光點時，還沒發現你的怪，牠們的偵測範圍會被標成尋路的禁區，於是路線會真的彎過去繞開，而不是直接穿過。\n\n視覺型的怪用沿著牠面向的 90 度扇形，所以貼牆走或從背後溜過去都是有效路線。聽覺型與接近型用整個圓；資料表裡查不到的怪也一律用整個圓。\n\n它不會把你困住：蓋住你要走去的寶箱／傳送裝置／光點的形狀會被跳過（或照下面的選項處理）；你已經站在裡面的形狀只會禁止你往更深處走（見下面的選項）；而且如果你有幾秒鐘沒有前進，整個功能會關閉 6 秒讓你照樣走過去。預設關閉。"
   },
   "How far a mob is assumed to notice you - the radius of the cone or circle above, measured from the mob plus its hitbox.\n\n10 is the value NecroLens uses for deep dungeon mobs. 0 disables the whole feature.": {
     "message": "假定怪在多遠之內會發現你——也就是上面那個扇形或圓的半徑，從怪身上加上牠的 hitbox 起算。\n\n10 是 NecroLens 對深層迷宮怪採用的值。0 會停用整個功能。"
@@ -8918,8 +8918,8 @@
   "Kite: keep clear of other mobs' aggro range": {
     "message": "風箏：避開其他怪物的仇恨範圍"
   },
-  "While backing away from your target, mobs that have not noticed you yet get their detection range (the same cone or circle as \"Route around mobs that have not noticed you yet\", using the radius above) marked as a no-go area, so kiting does not drag you into a fresh pull. Your current target and anything already fighting you are never avoided, so the route may cut right past your target when that is the only clean way out.\n\nIt never traps you: ranges you are already standing in are skipped, it steps aside while you are dodging an AOE, only the nearest mobs are kept when every way out is covered, and if you stop making progress for a couple of seconds it switches off for 6 seconds.": {
-    "message": "從目標身邊往後退時，把還沒發現你的怪物的偵測範圍（與「繞開還沒發現你的怪」相同的扇形或圓，半徑用上面那一項）標成不可進入，讓風箏不會把新的怪拉進來。目前的目標與已經在打你的怪物一律不避開，所以只剩這條乾淨的退路時，路線可能直接從目標身邊穿過。\n\n不會把你困住：已經站在裡面的範圍會跳過；正在閃避範圍攻擊時先讓閃避；四面都被擋住時只避開最近的幾隻；連續幾秒沒有前進就關掉 6 秒。"
+  "While backing away from your target, mobs that have not noticed you yet get their detection range (the same cone or circle as \"Route around mobs that have not noticed you yet\", using the radius above) marked as a no-go area, so kiting does not drag you into a fresh pull. Your current target and anything already fighting you are never avoided, so the route may cut right past your target when that is the only clean way out.\n\nIt never traps you: ranges you are already standing in only stop you backing further in (with \"Already inside a mob's range: only forbid going deeper\" ticked; otherwise they are skipped), it steps aside while you are dodging an AOE, only the nearest mobs are kept when every way out is covered, and if you stop making progress for a couple of seconds it switches off for 6 seconds.": {
+    "message": "從目標身邊往後退時，把還沒發現你的怪物的偵測範圍（與「繞開還沒發現你的怪」相同的扇形或圓，半徑用上面那一項）標成不可進入，讓風箏不會把新的怪拉進來。目前的目標與已經在打你的怪物一律不避開，所以只剩這條乾淨的退路時，路線可能直接從目標身邊穿過。\n\n不會把你困住：已經站在裡面的範圍只會禁止你往更深處退（勾了「已經在怪的範圍內時：只禁止往更深處走」時；沒勾就跳過）；正在閃避範圍攻擊時先讓閃避；四面都被擋住時只避開最近的幾隻；連續幾秒沒有前進就關掉 6 秒。"
   },
   "DD_HoardWalkToggle": {
     "message": "嘗試踩可能的寶箱點（每點站 {0:0.#} 秒）"
@@ -9124,6 +9124,30 @@
   },
   "Used with \"Route around mobs that have not noticed you yet\". If, on the way to the same coffer, the avoidance has to switch itself off three times in a row (about 25 seconds) and you still have not moved 1.5 yalms from where it started, that coffer is skipped for the rest of the floor and BMR goes for the next target instead of repeating the same loop.\n\nOnly kicks in after you are already stuck; normal travel is unchanged. Untick to keep trying the same coffer.": {
     "message": "搭配「繞開還沒發現你的怪」使用。走去同一個寶箱的路上，如果繞怪功能連續 3 次（約 25 秒）都得自己關掉讓路，而你離開始卡住的地方仍不到 1.5 碼，這一層就略過那個寶箱、改去下一個目標，不再重複同一個循環。\n\n只在已經卡住之後才作用，正常趕路不受影響。取消勾選＝繼續嘗試同一個寶箱。"
+  },
+  "Already inside a mob's range: only forbid going deeper": {
+    "message": "已經在怪的範圍內時：只禁止往更深處走"
+  },
+  "Used with \"Route around mobs that have not noticed you yet\". When you are already standing inside a mob's detection range, its shape is no longer dropped altogether (which let the route cut straight through the middle); instead it shrinks to just behind where you stand, so you can still walk outwards but not further in (for sight mobs, also not closer to the mob while inside its cone).\n\nUntick for the old behaviour (the shape is ignored once you are inside it).": {
+    "message": "搭配「繞開還沒發現你的怪」使用。已經站在某隻怪的偵測範圍裡時，不再整個不管牠的形狀（那會讓路線直接從中間穿過），改成把形狀縮到你身後一點：可以往外走，但不能再往裡面走（視覺型的怪，在牠的扇形裡也不能更靠近牠）。\n\n取消勾選＝舊行為（人一進範圍就不再避開那隻怪）。"
+  },
+  "Only relax the avoidance when a mob's range is actually in the way": {
+    "message": "只在真的被怪的範圍擋住時才放寬繞怪"
+  },
+  "Used with \"Route around mobs that have not noticed you yet\". Dropping the safety margin (after about 1 second without progress) and switching the avoidance off (after about 2.5 seconds) now only happen when you are standing next to one of the ranges being avoided, or the next doorway is inside one. Other pauses (the AI having nowhere to go, no mob nearby) leave the avoidance alone.\n\nIf you still make no progress for 10 seconds, the avoidance switches off anyway, so it can never keep you stuck.\n\nUntick for the old behaviour (any pause counts).": {
+    "message": "搭配「繞開還沒發現你的怪」使用。拿掉安全邊距（約 1 秒沒前進）與整個關掉繞怪（約 2.5 秒沒前進），現在只在你就站在某個要避開的範圍旁邊、或下一個門口在範圍裡時才會發生。其他停頓（AI 沒有地方可去、附近沒有怪）都不會動到繞怪。\n\n如果 10 秒還是沒有前進，照樣會關掉繞怪，所以不會一直卡住。\n\n取消勾選＝舊行為（任何停頓都算）。"
+  },
+  "Coffer or exit inside a mob's range: go elsewhere first, or wait": {
+    "message": "寶箱或傳送裝置在怪的範圍內時：先去別處，或在外面等"
+  },
+  "Used with \"Route around mobs that have not noticed you yet\". When the coffer or hoard spot you would walk to is inside the range of a mob that has not noticed you, it is put off: BMR goes for another coffer, the hoard spot or the next room first, and comes back once the mob moves away or is already fighting you. It only walks in as before when there is nothing else to do (or only the exit is left), and a coffer is put off for at most 60 seconds per floor.\n\nWhen the Cairn of Passage (or other exit) is inside such a range, the range stays avoided and you wait just outside it for the time set below, then walk in as before. If you are already inside that mob's range, you walk in straight away.\n\nUntick for the old behaviour (walk straight in, ignoring that mob).": {
+    "message": "搭配「繞開還沒發現你的怪」使用。要走去的寶箱或埋藏寶藏光點在還沒發現你的怪的範圍裡時，先延後：BMR 先去別的寶箱、光點或下一間房，等那隻怪走開或已經在跟你打了再回來。只有在沒有別的事可做（或只剩傳送裝置）時才照舊走進去；同一個寶箱每層最多延後 60 秒。\n\n傳送裝置在這種範圍裡時，那個範圍照樣避開，你會在範圍外等下面設定的秒數，之後才照舊走進去。如果你已經在那隻怪的範圍裡，就直接走進去。\n\n取消勾選＝舊行為（無視那隻怪，直接走進去）。"
+  },
+  "Exit inside a mob's range: wait at most this long (seconds)": {
+    "message": "傳送裝置在怪的範圍內時最多等幾秒"
+  },
+  "Used with the option above. 0 = do not wait, walk in as before.": {
+    "message": "搭配上一個選項。0＝不等，照舊走進去。"
   },
   "Coffer too far away and nothing else to walk to: head for its room, or give it up": {
     "message": "寶箱太遠又沒有別的地方可走時：改往寶箱所在的房間，或放棄那個寶箱"

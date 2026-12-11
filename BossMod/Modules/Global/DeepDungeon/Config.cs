@@ -287,7 +287,7 @@ public sealed class AutoDDConfig : ConfigNode
     //    而 BMR 的設定反序列化是遍歷 JSON 鍵（跟 EzConfig 相反）⇒ 新預設**既有使用者拿得到**。
     //    沒實機驗過的移動改動不該自己開起來，尤其是疊在剛驗證過的陷阱迴避／風箏／開拉之上。
     [PropertyDisplay("Route around mobs that have not noticed you yet",
-        tooltip: "While travelling to the destination room, or walking to a coffer, the exit or a revealed hoard spot, and out of combat, mobs that have not noticed you yet get their detection range marked as a no-go area for pathfinding, so the route actually bends around it instead of walking straight through.\n\nSight mobs use a 90-degree cone along the direction they are facing, so hugging a wall or slipping behind them is a valid route. Sound and proximity mobs use a full circle, and so does any mob not in the data table.\n\nIt never traps you: shapes you are already standing in, or that cover the coffer, exit or hoard spot you are walking to, are skipped, and if you stop making progress for a couple of seconds the whole thing switches off for 6 seconds so you walk through anyway. Off by default.")]
+        tooltip: "While travelling to the destination room, or walking to a coffer, the exit or a revealed hoard spot, and out of combat, mobs that have not noticed you yet get their detection range marked as a no-go area for pathfinding, so the route actually bends around it instead of walking straight through.\n\nSight mobs use a 90-degree cone along the direction they are facing, so hugging a wall or slipping behind them is a valid route. Sound and proximity mobs use a full circle, and so does any mob not in the data table.\n\nIt never traps you: shapes that cover the coffer, exit or hoard spot you are walking to are skipped (or handled as set below), a shape you are already standing in only stops you going deeper (see below), and if you stop making progress for a couple of seconds the whole thing switches off for 6 seconds so you walk through anyway. Off by default.")]
     public bool AggroAvoid = false;
 
     // 📌 這條滑條是**半徑**，不是權重。0 ＝整個功能關閉（AddAggroAvoidance 的第一道閘門就檢查它）。
@@ -309,6 +309,24 @@ public sealed class AutoDDConfig : ConfigNode
         tooltip: "Used with \"Route around mobs that have not noticed you yet\". If, on the way to the same coffer, the avoidance has to switch itself off three times in a row (about 25 seconds) and you still have not moved 1.5 yalms from where it started, that coffer is skipped for the rest of the floor and BMR goes for the next target instead of repeating the same loop.\n\nOnly kicks in after you are already stuck; normal travel is unchanged. Untick to keep trying the same coffer.")]
     public bool AggroYieldGiveUpCoffer = true;
 
+    // 下面四個新鍵：缺鍵的既有設定檔拿到初始值（BMR 反序列化只遍歷 JSON 鍵）；預設＝新行為，取消勾選或設 0＝舊行為。
+    [PropertyDisplay("Already inside a mob's range: only forbid going deeper",
+        tooltip: "Used with \"Route around mobs that have not noticed you yet\". When you are already standing inside a mob's detection range, its shape is no longer dropped altogether (which let the route cut straight through the middle); instead it shrinks to just behind where you stand, so you can still walk outwards but not further in (for sight mobs, also not closer to the mob while inside its cone).\n\nUntick for the old behaviour (the shape is ignored once you are inside it).")]
+    public bool AggroInsideNoDeeper = true;
+
+    [PropertyDisplay("Only relax the avoidance when a mob's range is actually in the way",
+        tooltip: "Used with \"Route around mobs that have not noticed you yet\". Dropping the safety margin (after about 1 second without progress) and switching the avoidance off (after about 2.5 seconds) now only happen when you are standing next to one of the ranges being avoided, or the next doorway is inside one. Other pauses (the AI having nowhere to go, no mob nearby) leave the avoidance alone.\n\nIf you still make no progress for 10 seconds, the avoidance switches off anyway, so it can never keep you stuck.\n\nUntick for the old behaviour (any pause counts).")]
+    public bool AggroStuckOnlyNearShapes = true;
+
+    [PropertyDisplay("Coffer or exit inside a mob's range: go elsewhere first, or wait",
+        tooltip: "Used with \"Route around mobs that have not noticed you yet\". When the coffer or hoard spot you would walk to is inside the range of a mob that has not noticed you, it is put off: BMR goes for another coffer, the hoard spot or the next room first, and comes back once the mob moves away or is already fighting you. It only walks in as before when there is nothing else to do (or only the exit is left), and a coffer is put off for at most 60 seconds per floor.\n\nWhen the Cairn of Passage (or other exit) is inside such a range, the range stays avoided and you wait just outside it for the time set below, then walk in as before. If you are already inside that mob's range, you walk in straight away.\n\nUntick for the old behaviour (walk straight in, ignoring that mob).")]
+    public bool AggroPostponeCoveredTargets = true;
+
+    [PropertyDisplay("Exit inside a mob's range: wait at most this long (seconds)",
+        tooltip: "Used with the option above. 0 = do not wait, walk in as before.")]
+    [PropertySlider(0f, 30f, Speed = 0.5f)]
+    public float AggroPassageWaitSeconds = 10f;
+
     // 🔴 預設 true。這個開關修的是一個靜默失效，完整說明見 AIHints.WantKiting。
     [PropertyDisplay("Kite: allow backing away while dodging",
         tooltip: "Whenever anything dangerous is telegraphed, the AI normally penalises any spot further from your target than where you stand now, so it does not drift away. That penalty is far stronger than the kiting preference, so without this, kiting silently does nothing while an AOE is up - which in a deep dungeon is most of the time.\n\nTicked, that one penalty is skipped while kiting is actually active. Dodging itself is completely unaffected - no dangerous spot ever becomes acceptable.\n\nUntick for the old behaviour.")]
@@ -316,7 +334,7 @@ public sealed class AutoDDConfig : ConfigNode
 
     // 預設開（使用者點名要的行為）；BMR 反序列化遍歷 JSON 鍵，既有使用者也拿得到這個預設。半徑沿用上面的 AggroAvoidRadius。
     [PropertyDisplay("Kite: keep clear of other mobs' aggro range",
-        tooltip: "While backing away from your target, mobs that have not noticed you yet get their detection range (the same cone or circle as \"Route around mobs that have not noticed you yet\", using the radius above) marked as a no-go area, so kiting does not drag you into a fresh pull. Your current target and anything already fighting you are never avoided, so the route may cut right past your target when that is the only clean way out.\n\nIt never traps you: ranges you are already standing in are skipped, it steps aside while you are dodging an AOE, only the nearest mobs are kept when every way out is covered, and if you stop making progress for a couple of seconds it switches off for 6 seconds.")]
+        tooltip: "While backing away from your target, mobs that have not noticed you yet get their detection range (the same cone or circle as \"Route around mobs that have not noticed you yet\", using the radius above) marked as a no-go area, so kiting does not drag you into a fresh pull. Your current target and anything already fighting you are never avoided, so the route may cut right past your target when that is the only clean way out.\n\nIt never traps you: ranges you are already standing in only stop you backing further in (with \"Already inside a mob's range: only forbid going deeper\" ticked; otherwise they are skipped), it steps aside while you are dodging an AOE, only the nearest mobs are kept when every way out is covered, and if you stop making progress for a couple of seconds it switches off for 6 seconds.")]
     public bool KiteAvoidAggro = true;
 
     // 預設開＝沿用加這個開關之前的行為。
