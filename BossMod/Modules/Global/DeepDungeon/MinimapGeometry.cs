@@ -95,6 +95,20 @@ public static class MinimapGeometry
     public static int ChestsNotOpened(int seen, int opened) => Math.Max(0, seen - Math.Max(0, opened));
 
     /// <summary>
+    /// 開過的寶箱要記在哪一格：開箱者（箱子旁的隊員）在遊戲裡回報的房號優先，認不得才退回最近房間中心；都沒有回 -1。
+    /// </summary>
+    /// <remarks>
+    /// 「地圖上有」的計數用的是遊戲寶箱清單的房號，隊員房號是同一套；最近中心用的是表上的錄製站位，會把箱子算到隔壁格。
+    /// 開箱者房號已知時刻意不改扣最近中心那格：那格的計數可能是另一個還沒開的箱，殘留一個標記可以接受、抹掉該有的箱不行。
+    /// 房號 0 與四角不可能是房間（遊戲的「不在任何房間」-1 同步時被壓成 0），視同不知道。
+    /// </remarks>
+    public static int OpenedChestRoom(int openerRoom, int nearestRoom, out bool byOpener)
+    {
+        byOpener = openerRoom is > 0 and < GridCells * GridCells and not (4 or 20 or 24);
+        return byOpener ? openerRoom : nearestRoom;
+    }
+
+    /// <summary>
     /// 存在的房間中心（NaN 不算）外擴 <paramref name="margin"/> 碼的外框；一間都沒有回 false。
     /// </summary>
     public static bool FloorBounds(ReadOnlySpan<Vector2> centers, float margin, out Vector2 min, out Vector2 max)

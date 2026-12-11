@@ -157,7 +157,7 @@ public sealed class MinimapOverlay(int trailCapacity)
 /// 直接畫當幀清單＝寶箱標記會在小地圖上<b>閃爍甚至完全消失</b>。
 /// </para>
 /// <para>
-/// ⚠️ 代價：開過的箱如果沒能歸屬到房間（<see cref="AutoClear.NearestRoom"/> 回 -1），
+/// ⚠️ 代價：開過的箱如果沒能歸屬到房間（<see cref="MinimapGeometry.OpenedChestRoom"/> 回 -1），
 /// 標記會殘留到換層。這是刻意取捨——<b>殘留一個開過的標記可以接受，該有的箱消失不行</b>。
 /// </para>
 /// </param>
@@ -224,6 +224,16 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
 
     /// <summary>位置不確定的房間層級標示（沒在物件表看過的石塚）的淡色。</summary>
     private const uint ColorRoomLevelFaint = 0x73FFFFFFu;
+
+    // 本人標記（ABGR）：自己畫的水滴，淡天藍填色＋白框＋深色外圈。遊戲貼圖是半透明灰藍，貼圖色調只能相乘調暗，疊在灰色地形上看不見。
+    private const uint ColorPlayerFill = 0xCCFFE6A0u;
+    private const uint ColorPlayerOutline = 0xFFFFFFFFu;
+    private const uint ColorPlayerRim = 0xD0000000u;
+    private const uint ColorPlayerDot = 0xFF301010u;
+
+    // 未啟用石塚的墊底圓片：遊戲的未啟用圖是暗藍色，墊淺灰圓片＋深色外圈才看得到；已啟用的發光圖不墊，兩態一眼分得出。
+    private const uint ColorCairnClosedBackdrop = 0xE0EBEBEBu;
+    private const uint ColorCairnClosedRim = 0xC0000000u;
 
     /// <summary>陷阱菱形半徑、雷達上石塚圖示邊長（出廠字級下的像素）。</summary>
     private const float TrapMarkerRadius = 5f, CairnIconSize = 24f;
@@ -377,7 +387,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             : radar ? MinimapView.Radar(origin, playerGrid, Config.MinimapRadarRooms, px)
             : MinimapView.Whole(origin, px);
 
-        var tex = new Textures(roomsTex, mapTex, passageTex, returnTex, bronzeTex, silverTex, goldTex);
+        var tex = new Textures(roomsTex, mapTex, passageTex, returnTex, bronzeTex, silverTex, goldTex, State.PassageActive, State.ReturnActive);
         return terrain ? DrawRadarWorld(tex, chestCounts, located, playerCell, overlay!)
             : radar ? DrawRadar(tex, chestCounts, located, playerCell, overlay!, playerGrid)
             : DrawWhole(tex, chestCounts, located, playerCell, overlay, playerPlaced && Config.MinimapPlayerPosition, playerGrid);
@@ -415,7 +425,9 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Return,
         Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Bronze,
         Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Silver,
-        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Gold);
+        Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Gold,
+        bool PassageActive,
+        bool ReturnActive);
 
     // 房間底圖在圖集裡的 UV；highlight＝每邊內縮 1px，留給目的地綠框
     private static (Vector2 Uv0, Vector2 Uv1) TileUv(int tile, bool highlight, float px)
@@ -474,13 +486,13 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 if (State.Rooms[i].HasFlag(RoomFlags.Passage))
                 {
                     ImGui.SetCursorPos(pos + new Vector2(28f, 44f) * px);
-                    ImGui.Image(tex.Passage.Handle, new Vector2(32f * px));
+                    DrawCairnIcon(dl, tex.Passage, tex.PassageActive, ImGui.GetCursorScreenPos(), 32f * px);
                 }
 
                 if (State.Rooms[i].HasFlag(RoomFlags.Return))
                 {
                     ImGui.SetCursorPos(pos + new Vector2(28f, 44f) * px);
-                    ImGui.Image(tex.Return.Handle, new Vector2(32f * px));
+                    DrawCairnIcon(dl, tex.Return, tex.ReturnActive, ImGui.GetCursorScreenPos(), 32f * px);
                 }
 
                 ImGui.SetCursorPos(pos);
@@ -507,7 +519,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 if (i == playerCell && !precisePlayer)
                 {
                     ImGui.SetCursorPos(pos + new Vector2(CellHalfPixels * px));
-                    DrawPlayer(ImGui.GetCursorScreenPos(), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * px);
+                    DrawPlayer(ImGui.GetCursorScreenPos(), Player.Rotation, Config.PlayerMarkerScale * px);
                 }
 
                 ImGui.SetCursorPos(pos);
@@ -534,7 +546,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 DrawMobs(dl, overlay);
             }
             if (precisePlayer)
-                DrawPlayer(View.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * px);
+                DrawPlayer(View.ToScreen(playerGrid), Player.Rotation, Config.PlayerMarkerScale * px);
         }
         finally
         {
@@ -591,9 +603,9 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 var cellScreen = view.ToScreen(new Vector2(i % 5 * CellPixels, i / 5 * CellPixels));
                 var iconAt = cellScreen + new Vector2(28f, 44f) * view.Zoom;
                 if (State.Rooms[i].HasFlag(RoomFlags.Passage))
-                    dl.AddImage(tex.Passage.Handle, iconAt, iconAt + new Vector2(32f * view.Zoom));
+                    DrawCairnIcon(dl, tex.Passage, tex.PassageActive, iconAt, 32f * view.Zoom);
                 if (State.Rooms[i].HasFlag(RoomFlags.Return))
-                    dl.AddImage(tex.Return.Handle, iconAt, iconAt + new Vector2(32f * view.Zoom));
+                    DrawCairnIcon(dl, tex.Return, tex.ReturnActive, iconAt, 32f * view.Zoom);
 
                 DrawChests(i, cellScreen, view.Zoom, chestCounts, located, tex);
                 var hoardTooltip = DrawHoards(i, cellScreen, view.Zoom);
@@ -606,7 +618,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             }
 
             DrawMobs(dl, overlay);
-            DrawPlayer(view.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * view.Scale);
+            DrawPlayer(view.ToScreen(playerGrid), Player.Rotation, Config.PlayerMarkerScale * view.Scale);
         }
         finally
         {
@@ -689,9 +701,9 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 // 物件表裡看過石塚就畫在實際位置（下面）；沒看過才畫在房間框裡、淡色＝位置不確定
                 var iconAt = cellScreen + new Vector2(28f, 44f) * px;
                 if (State.Rooms[i].HasFlag(RoomFlags.Passage) && !passageSeen)
-                    dl.AddImage(tex.Passage.Handle, iconAt, iconAt + new Vector2(32f * px), default, Vector2.One, ColorRoomLevelFaint);
+                    DrawCairnIcon(dl, tex.Passage, tex.PassageActive, iconAt, 32f * px, ColorRoomLevelFaint);
                 if (State.Rooms[i].HasFlag(RoomFlags.Return) && !returnSeen)
-                    dl.AddImage(tex.Return.Handle, iconAt, iconAt + new Vector2(32f * px), default, Vector2.One, ColorRoomLevelFaint);
+                    DrawCairnIcon(dl, tex.Return, tex.ReturnActive, iconAt, 32f * px, ColorRoomLevelFaint);
 
                 DrawChests(i, cellScreen, px, chestCounts, located, tex);
                 var hoardTooltip = DrawHoards(i, cellScreen, px);
@@ -705,7 +717,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
 
             DrawCairns(dl, overlay, view, tex);
             DrawMobs(dl, overlay);
-            DrawPlayer(view.ToScreen(overlay.PlayerWorld), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * px);
+            DrawPlayer(view.ToScreen(overlay.PlayerWorld), Player.Rotation, Config.PlayerMarkerScale * px);
         }
         finally
         {
@@ -993,13 +1005,30 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     /// <summary>石塚畫在物件表看過的實際位置；啟用與否沿用房間圖示（開／關兩種圖）。</summary>
     private static void DrawCairns(ImDrawListPtr dl, MinimapOverlay overlay, MinimapView view, in Textures tex)
     {
-        var half = new Vector2(CairnIconSize * 0.5f * view.Scale);
+        var size = CairnIconSize * view.Scale;
+        var half = new Vector2(size * 0.5f);
         foreach (var s in overlay.Cairns)
         {
             var c = view.ToScreen(s.World);
-            dl.AddImage((s.Flag ? tex.Return : tex.Passage).Handle, c - half, c + half);
+            DrawCairnIcon(dl, s.Flag ? tex.Return : tex.Passage, s.Flag ? tex.ReturnActive : tex.PassageActive, c - half, size);
         }
     }
+
+    /// <summary>石塚圖示；未啟用的底下先墊圓片（理由見 <see cref="ColorCairnClosedBackdrop"/>）。墊片透明度跟著 <paramref name="tint"/> 走，淡色＝位置不確定的慣例不變。</summary>
+    private static void DrawCairnIcon(ImDrawListPtr dl, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap icon, bool active, Vector2 min, float size, uint tint = 0xFFFFFFFFu)
+    {
+        if (!active)
+        {
+            var center = min + new Vector2(size * 0.5f);
+            var r = size * 0.42f;
+            var alpha = (tint >> 24) / 255f;
+            dl.AddCircleFilled(center, r + MathF.Max(1f, size / 24f), ScaleAlpha(ColorCairnClosedRim, alpha));
+            dl.AddCircleFilled(center, r, ScaleAlpha(ColorCairnClosedBackdrop, alpha));
+        }
+        dl.AddImage(icon.Handle, min, min + new Vector2(size), default, Vector2.One, tint);
+    }
+
+    private static uint ScaleAlpha(uint abgr, float alpha) => ((uint)((abgr >> 24) * Math.Clamp(alpha, 0f, 1f)) << 24) | (abgr & 0x00FFFFFFu);
 
     private static uint MobColor(MobAggroKind? kind) => kind switch
     {
@@ -1335,7 +1364,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     private static ulong MixHash(ulong h, uint v) => (h ^ v) * 1099511628211ul;
 
     /// <summary>診斷用的型別名。刻意不走 <c>Loc.T</c>——這是 log 文字，不是介面文字。</summary>
-    private static string SlotDiagName(int slot) => slot switch
+    internal static string SlotDiagName(int slot) => slot switch
     {
         0 => "銅",
         1 => "銀",
@@ -1347,30 +1376,39 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     /// 畫玩家所在位置的方向箭頭。
     /// </summary>
     /// <param name="scale">
-    /// 箭頭縮放倍率。四個角一起乘，所以旋轉樞紐（<paramref name="center"/>，格子中心或本人的格內位置）
-    /// 不動——箭頭是往樞紐收縮，不是往左上角收縮。
-    /// ⚠️ 原始四角是 (-32,-37.5)…(32,26.5)：寬高都是 64，但**垂直方向刻意偏移**了 5.5px
-    /// （樞紐不在圖形的幾何中心）。整組等比例縮放才會保住這個偏移關係。
+    /// 箭頭縮放倍率（設定倍率×字級倍率）。所有尺寸都以樞紐（<paramref name="center"/>，格子中心或本人的格內位置）為準縮放，
+    /// 箭頭往樞紐收縮、不往左上角收縮；外形與舊貼圖同大，樞紐同樣在圓身中心。
     /// </param>
     /// <remarks>
     /// 📌 只縮箭頭。玩家所在房間底下那張 64px 底圖（`mapTex` 那次 <c>ImGui.Image</c>）是
     /// 「你在這一間」的房間標示，語意不同，不跟著縮。
     /// </remarks>
-    private static void DrawPlayer(Vector2 center, Angle rotation, ImTextureID texHandle, float scale)
+    private static void DrawPlayer(Vector2 center, Angle rotation, float scale)
     {
-        var cos = -rotation.Cos();
-        var sin = rotation.Sin();
-        ImGui.GetWindowDrawList().AddImageQuad(
-            texHandle,
-            center + Rotate(new(-32f * scale, -37.5f * scale), cos, sin),
-            center + Rotate(new(32f * scale, -37.5f * scale), cos, sin),
-            center + Rotate(new(32f * scale, 26.5f * scale), cos, sin),
-            center + Rotate(new(-32f * scale, 26.5f * scale), cos, sin),
-            new Vector2(0.0000f, 0.4571f),
-            new Vector2(0.2424f, 0.4571f),
-            new Vector2(0.2424f, 0.6857f),
-            new Vector2(0.0000f, 0.6857f)
-        );
+        var fwd = Rotate(new(0f, -1f), -rotation.Cos(), rotation.Sin());
+        var angle = MathF.Atan2(fwd.Y, fwd.X);
+        var dl = ImGui.GetWindowDrawList();
+        var r = PlayerBodyRadius * scale;
+        var tip = PlayerTipDistance * scale;
+        var rim = MathF.Max(1f, 1.5f * scale);
+        PathTeardrop(dl, center, angle, r + rim, tip + rim * tip / MathF.Sqrt(tip * tip - r * r));
+        dl.PathFillConvex(ColorPlayerRim);
+        PathTeardrop(dl, center, angle, r, tip);
+        dl.PathFillConvex(ColorPlayerFill);
+        PathTeardrop(dl, center, angle, r, tip);
+        dl.PathStroke(ColorPlayerOutline, ImDrawFlags.Closed, MathF.Max(1f, 1.5f * scale));
+        dl.AddCircleFilled(center, PlayerDotRadius * scale, ColorPlayerDot);
+    }
+
+    // 水滴外形照遊戲箭頭貼圖量的：圓身半徑 20、尖端離樞紐 32.5、中心點半徑 5（原尺寸像素），樞紐＝圓心＝本人位置
+    private const float PlayerBodyRadius = 20f, PlayerTipDistance = 32.5f, PlayerDotRadius = 5f;
+
+    /// <summary>圓身＋朝 <paramref name="angle"/> 的尖端，兩條切線接起來的凸多邊形路徑（呼叫端負責 Fill／Stroke）。</summary>
+    private static void PathTeardrop(ImDrawListPtr dl, Vector2 center, float angle, float radius, float tip)
+    {
+        var half = MathF.Acos(radius / tip);
+        dl.PathArcTo(center, radius, angle + half, angle + 2f * MathF.PI - half, 24);
+        dl.PathLineTo(center + new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * tip);
     }
 
     private static Vector2 Rotate(Vector2 v, float cosA, float sinA) => new(v.X * cosA - v.Y * sinA, v.X * sinA + v.Y * cosA);

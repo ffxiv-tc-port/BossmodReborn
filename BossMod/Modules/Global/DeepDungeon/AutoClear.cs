@@ -439,7 +439,7 @@ public abstract partial class AutoClear : ZoneModule
         var countedByFlag = _flagOnlyOpenedChests.Remove(chest.InstanceID);
         _openedChests.Add(chest.InstanceID);
         if (!countedByFlag)
-            ForgetOpenedChest(chest);
+            ForgetOpenedChest(chest, true);
     }
 
     private void OnTreasureFlagOpened(Actor chest)
@@ -447,7 +447,7 @@ public abstract partial class AutoClear : ZoneModule
         if (!_openedChests.Add(chest.InstanceID))
             return;
         _flagOnlyOpenedChests.Add(chest.InstanceID);
-        ForgetOpenedChest(chest);
+        ForgetOpenedChest(chest, false);
     }
 
     // 每次進入只記第一筆：要的是「已開位元在深層迷宮的語意」的實機證據，不是每個箱都記。
@@ -462,23 +462,70 @@ public abstract partial class AutoClear : ZoneModule
     /// 開箱之後在 <see cref="_chestOpened"/> 對應的那一格記一個，免得累積值讓開過的箱永遠留在小地圖上。
     /// </summary>
     /// <remarks>
-    /// 🔴 <b>只有座標校驗通過時才扣。</b>把實體歸屬到房間靠的就是那份座標，
-    /// 閘門沒過時做這件事等於用一份我們剛剛才宣告不可信的資料去<b>刪</b>標記——
-    /// 扣錯格子會把另一個還沒開的箱從小地圖上抹掉。
-    /// ⚠️ 代價是閘門沒過的樓層（例如大房間層）開過的箱會殘留到換層。
-    /// <b>殘留一個開過的標記可以接受，該有的箱消失不行。</b>
+    /// 格子照 <see cref="MinimapGeometry.OpenedChestRoom"/>：箱子旁有隊員就用他在遊戲裡的房號（與「地圖上有」同一套房號，不靠座標）；
+    /// 沒有才退回最近房間中心，而且 🔴 <b>只有座標校驗通過時才退</b>——閘門沒過時用那份座標去<b>刪</b>標記，
+    /// 扣錯格子會把另一個還沒開的箱從小地圖上抹掉。<b>殘留一個開過的標記可以接受，該有的箱消失不行。</b>
     /// </remarks>
-    private void ForgetOpenedChest(Actor chest)
+    private void ForgetOpenedChest(Actor chest, bool byPacket)
     {
-        if (_coordMemoState != RoomCoordState.Ok)
-            return;
         var slot = ChestSlotForOID(chest.OID);
         if (slot < 0)
             return;
-        var room = NearestRoom(chest.Position, RoomTolerance);
-        if (room < 0)
-            return;
-        ++_chestOpened[room * Minimap.ChestTypeSlots + slot];
+        var openerRoom = FindChestOpener(chest, out var opener, out var openerDistance);
+        var coordsOk = _coordMemoState == RoomCoordState.Ok;
+        var nearest = coordsOk ? NearestRoom(chest.Position, RoomTolerance) : -1;
+        var room = MinimapGeometry.OpenedChestRoom(openerRoom, nearest, out var byOpener);
+        if (room >= 0)
+            ++_chestOpened[room * Minimap.ChestTypeSlots + slot];
+        LogOpenedChest(chest, slot, byPacket, opener, openerRoom, openerDistance, nearest, coordsOk, room, byOpener);
+    }
+
+    /// <summary>算開箱者的距離上限（碼，中心到中心）：伸手開箱的距離約 3 碼，房間半寬遠大於此。</summary>
+    private const float ChestOpenerRange = 6f;
+
+    /// <summary>離箱子 <see cref="ChestOpenerRange"/> 內最近的深牢隊員，回他在遊戲裡的房號；沒有回 -1。</summary>
+    private int FindChestOpener(Actor chest, out Actor? opener, out float distance)
+    {
+        opener = null;
+        var room = -1;
+        var bestSq = ChestOpenerRange * ChestOpenerRange;
+        var len = Palace.Party.Length;
+        for (var i = 0; i < len; ++i)
+        {
+            ref readonly var p = ref Palace.Party[i];
+            if (World.Actors.Find(p.EntityId) is not { } a)
+                continue;
+            var dsq = (a.Position - chest.Position).LengthSq();
+            if (dsq <= bestSq)
+            {
+                bestSq = dsq;
+                opener = a;
+                room = p.Room;
+            }
+        }
+        distance = opener != null ? MathF.Sqrt(bestSq) : -1f;
+        return room;
+    }
+
+    // 每個判已開的箱一行（一層頂多十來行）：小地圖「?」沒消時，一看就知道扣到哪一格、靠的是哪條路
+    private void LogOpenedChest(Actor chest, int slot, bool byPacket, Actor? opener, int openerRoom, float openerDistance, int nearest, bool coordsOk, int room, bool byOpener)
+    {
+        var p = chest.Position;
+        var who = opener == null ? $"無（{ChestOpenerRange:f0}y 內沒有隊員）"
+            : $"{(opener.InstanceID == World.Party.Player()?.InstanceID ? "本人" : "隊友")}（距箱 {openerDistance:f1}y、遊戲房號 {openerRoom}）";
+        var near = nearest >= 0 && RoomCenters[nearest] is WPos c ? $"{nearest}（距 {(c - p).Length():f1}y）" : coordsOk ? "-1（超出容許誤差）" : "不算（座標校驗未通過）";
+        var basis = room < 0 ? "不扣" : byOpener ? "開箱者房號" : "最近中心";
+        var sb = new System.Text.StringBuilder();
+        for (var r = 0; r < DeepDungeonState.NumRooms; ++r)
+        {
+            var i = r * Minimap.ChestTypeSlots + slot;
+            if (_chestSeen[i] > 0 || _chestOpened[i] > 0)
+                sb.Append(sb.Length > 0 ? "、" : "").Append('r').Append(r).Append(' ').Append(_chestSeen[i]).Append('/').Append(_chestOpened[i]);
+        }
+        Service.Logger.Information(
+            $"[DD] 開過的寶箱歸格：樓層 {Palace.Floor}、{Minimap.SlotDiagName(slot)}寶箱、實體 {chest.InstanceID:X8}、箱子 ({p.X:f1}, {p.Z:f1})、" +
+            $"判已開靠 {(byPacket ? "開寶箱封包" : "已開位元")}、開箱者 {who}、最近中心 {near}、扣在 {room}（依據 {basis}）；" +
+            $"本層這型別各格 看過/開過：{(sb.Length > 0 ? sb.ToString() : "無")}");
     }
 
     /// <summary>本層每一格每一型別開過幾個（換層歸零）。索引與 <see cref="_chestSeen"/> 相同；扣的事交給小地圖（<see cref="MinimapGeometry.ChestsNotOpened"/>）。</summary>
@@ -486,6 +533,34 @@ public abstract partial class AutoClear : ZoneModule
 
     /// <summary>本層每一格每一型別「最多同時看過幾個寶箱」。索引與 <see cref="Minimap.ChestSeen"/> 相同。</summary>
     private readonly int[] _chestSeen = new int[DeepDungeonState.NumRooms * Minimap.ChestTypeSlots];
+
+    // 診斷用：每格第一次列入「看過」是進層後幾秒、當時那格的房間旗標；只給換層時那行剩餘摘要讀
+    private readonly float[] _chestSeenAt = new float[DeepDungeonState.NumRooms * Minimap.ChestTypeSlots];
+    private readonly byte[] _chestSeenRoomFlags = new byte[DeepDungeonState.NumRooms * Minimap.ChestTypeSlots];
+    private DateTime _chestFloorSince;
+    private byte _chestFloor;
+
+    /// <summary>
+    /// 換層前把上一層「小地圖仍標著沒開」的格子印一行（沒有就不印）。
+    /// </summary>
+    /// <remarks>
+    /// 分辨殘留標記從哪來：開箱扣錯格（看同層的開箱歸格行）、真的沒開（BMR 跳過的金寶箱等），
+    /// 或進層頭幾秒列入、旗標 0 的格子＝遊戲清單還是上一層的內容。
+    /// </remarks>
+    private void LogLeftoverChests()
+    {
+        System.Text.StringBuilder? sb = null;
+        for (var i = 0; i < _chestSeen.Length; ++i)
+        {
+            var left = MinimapGeometry.ChestsNotOpened(_chestSeen[i], _chestOpened[i]);
+            if (left <= 0)
+                continue;
+            (sb ??= new()).Append(sb.Length > 0 ? "、" : "")
+                .Append(System.Globalization.CultureInfo.InvariantCulture, $"r{i / Minimap.ChestTypeSlots} {Minimap.SlotDiagName(i % Minimap.ChestTypeSlots)}×{left}（看過 {_chestSeen[i]}、開過 {_chestOpened[i]}、進層後 {_chestSeenAt[i]:f1} 秒列入、當時房間旗標 0x{_chestSeenRoomFlags[i]:X2}）");
+        }
+        if (sb != null)
+            Service.Logger.Information($"[DD] 換層時小地圖仍標著沒開的寶箱：樓層 {_chestFloor}：{sb}");
+    }
 
     /// <summary>算當幀清單用的暫存區，避免每幀配置。</summary>
     private readonly int[] _chestSeenScratch = new int[DeepDungeonState.NumRooms * Minimap.ChestTypeSlots];
@@ -503,7 +578,14 @@ public abstract partial class AutoClear : ZoneModule
         for (var i = 0; i < _chestSeen.Length; ++i)
         {
             if (_chestSeenScratch[i] > _chestSeen[i])
+            {
+                if (_chestSeen[i] == 0)
+                {
+                    _chestSeenAt[i] = (float)(World.CurrentTime - _chestFloorSince).TotalSeconds;
+                    _chestSeenRoomFlags[i] = (byte)Palace.Rooms[i / Minimap.ChestTypeSlots];
+                }
                 _chestSeen[i] = _chestSeenScratch[i];
+            }
         }
     }
 
@@ -589,9 +671,12 @@ public abstract partial class AutoClear : ZoneModule
         _cofferYieldRounds = 0;
         _farCofferGuided.Clear();
         _farCofferId = 0;
+        LogLeftoverChests();
         // 🔴 寶箱累積值是「本層看過什麼」，換層一定要歸零，否則上一層的標記會跟著下來。
         Array.Clear(_chestSeen);
         Array.Clear(_chestOpened);
+        _chestFloor = Palace.Floor;
+        _chestFloorSince = World.CurrentTime;
         ClearTrail();
         // 換層／重新進場都讓寶箱摘要再印一次。簽章本身含樓層，同一輪往下走本來就會變；
         // 這裡歸零處理的是「離開再回到同一層、內容剛好一模一樣」那種會被吃掉的情況。
