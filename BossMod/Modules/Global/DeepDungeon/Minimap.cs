@@ -164,7 +164,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     private const uint ColorRadarBackground = 0xFF141414u;
     private const uint ColorRadarBorder = 0xFF6E6E6Eu;
 
-    /// <summary>怪點半徑（像素）。與格子同一套未縮放像素，免得字級放大時點比房間還大。</summary>
+    /// <summary>怪點半徑（出廠字級下的像素）。與格子一起乘字級倍率，點和房間的比例不隨字級改變。</summary>
     private const float MobRadius = 4f;
 
     /// <summary>「看過的範圍」以走過的路為中心往外亮多遠（碼）。</summary>
@@ -294,7 +294,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         RadarUnavailable = Config.MinimapRadar && !playerPlaced;
         RadarActive = radar;
         var origin = ImGui.GetCursorScreenPos();
-        View = radar ? MinimapView.Radar(origin, playerGrid, Config.MinimapRadarRooms) : MinimapView.Whole(origin);
+        var px = MinimapGeometry.PixelScale(ImGui.GetFontSize());
+        View = radar ? MinimapView.Radar(origin, playerGrid, Config.MinimapRadarRooms, px) : MinimapView.Whole(origin, px);
 
         var tex = new Textures(roomsTex, mapTex, passageTex, returnTex, bronzeTex, silverTex, goldTex);
         return radar
@@ -321,7 +322,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap Gold);
 
     // 房間底圖在圖集裡的 UV；highlight＝每邊內縮 1px，留給目的地綠框
-    private static (Vector2 Uv0, Vector2 Uv1) TileUv(int tile, bool highlight)
+    private static (Vector2 Uv0, Vector2 Uv1) TileUv(int tile, bool highlight, float px)
     {
         var xoff = 0.0104f + (tile & 3) * 0.25f;
         var yoff = 0.0104f + tile / 4 * 0.25f;
@@ -329,10 +330,11 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         var yoffend = yoff + 0.2292f;
         if (highlight)
         {
-            xoff += 0.2292f / 88f;
-            yoff += 0.2292f / 88f;
-            xoffend -= 0.2292f / 88f;
-            yoffend -= 0.2292f / 88f;
+            var trim = 0.2292f / (88f * px);
+            xoff += trim;
+            yoff += trim;
+            xoffend -= trim;
+            yoffend -= trim;
         }
         return (new(xoff, yoff), new(xoffend, yoffend));
     }
@@ -342,6 +344,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     {
         var dest = -1;
         var dl = ImGui.GetWindowDrawList();
+        var px = View.Scale;
 
         // 三層：0 房間底圖、1 看過的範圍與走過的路、2 其餘標記。逐格畫的迴圈裡底圖和標記交錯，不分層就會被下一格的底圖蓋住。
         dl.ChannelsSplit(3);
@@ -357,30 +360,31 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
 
                 var pos = ImGui.GetCursorPos();
                 var tile = (byte)State.Rooms[i] & 0xF;
-                var (uv0, uv1) = TileUv(tile, highlight);
+                var (uv0, uv1) = TileUv(tile, highlight, px);
 
                 dl.ChannelsSetCurrent(0);
                 ImGui.SetCursorPos(pos);
-                ImGui.Image(tex.Rooms.Handle, highlight ? new(86) : new(88), uv0, uv1, tile > 0 ? new(1f) : new(0.6f), highlight ? new(0, 0.6f, 0, 1) : default);
+                // 有綠框時 ImGui 1.88 的 Image 外擴固定 2px（框 1px），所以內圖是 88·px−2，格子總寬才剛好 88·px
+                ImGui.Image(tex.Rooms.Handle, new(highlight ? CellPixels * px - 2f : CellPixels * px), uv0, uv1, tile > 0 ? new(1f) : new(0.6f), highlight ? new(0, 0.6f, 0, 1) : default);
 
                 if (i == playerCell)
                 {
                     isValidDestination = false;
-                    ImGui.SetCursorPos(pos + new Vector2(12, 12));
-                    ImGui.Image(tex.Map.Handle, new Vector2(64, 64), new Vector2(0.2424f, 0.4571f), new Vector2(0.4848f, 0.6857f));
+                    ImGui.SetCursorPos(pos + new Vector2(12f * px));
+                    ImGui.Image(tex.Map.Handle, new Vector2(64f * px), new Vector2(0.2424f, 0.4571f), new Vector2(0.4848f, 0.6857f));
                 }
                 dl.ChannelsSetCurrent(2);
 
                 if (State.Rooms[i].HasFlag(RoomFlags.Passage))
                 {
-                    ImGui.SetCursorPos(pos + new Vector2(28, 44));
-                    ImGui.Image(tex.Passage.Handle, new Vector2(32, 32));
+                    ImGui.SetCursorPos(pos + new Vector2(28f, 44f) * px);
+                    ImGui.Image(tex.Passage.Handle, new Vector2(32f * px));
                 }
 
                 if (State.Rooms[i].HasFlag(RoomFlags.Return))
                 {
-                    ImGui.SetCursorPos(pos + new Vector2(28, 44));
-                    ImGui.Image(tex.Return.Handle, new Vector2(32, 32));
+                    ImGui.SetCursorPos(pos + new Vector2(28f, 44f) * px);
+                    ImGui.Image(tex.Return.Handle, new Vector2(32f * px));
                 }
 
                 ImGui.SetCursorPos(pos);
@@ -391,27 +395,27 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 //   半透明 ＋ 角標問號 ＝ 遊戲的寶箱清單說這間有，但實體還沒串流進來 → 不知道確切位置
                 //   實心 ＋ 白外框     ＝ ObjectTable 裡真的看到實體了
                 // 🔴「不知道」本身必須在格子上看得見，不能只寫進 tooltip。
-                DrawChests(i, cellScreen, 1f, chestCounts, located, tex);
+                DrawChests(i, cellScreen, px, chestCounts, located, tex);
 
                 // ── 埋藏的寶藏 ────────────────────────────────────────────────
                 // 刻意不走寶箱那條管線：它不在遊戲的深牢寶箱清單裡，混進去會讓
                 // 「地圖說有幾個」與「看到幾個」對不起來（同一個理由寫在 ChestSlotForOID 上）。
                 // 形狀也刻意用菱形而不是另一個方形圖示 —— 銅銀金三個已經都是方的了。
-                var hoardTooltip = DrawHoards(i, cellScreen, 1f);
+                var hoardTooltip = DrawHoards(i, cellScreen, px);
 
                 // ── 房間裡的敵人數 ────────────────────────────────────────────
                 // 🔴 只畫正向標記。沒有數字的格子**不代表清空了**（可能只是不在串流範圍內），
                 //    所以絕不畫「0」，也不畫任何「這裡沒有」的記號 —— 那會是謊話。
-                var enemies = DrawEnemyCount(i, cellScreen, 1f);
+                var enemies = DrawEnemyCount(i, cellScreen, px);
 
                 if (i == playerCell && !precisePlayer)
                 {
-                    ImGui.SetCursorPos(pos + new Vector2(44, 44));
-                    DrawPlayer(ImGui.GetCursorScreenPos(), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale);
+                    ImGui.SetCursorPos(pos + new Vector2(CellHalfPixels * px));
+                    DrawPlayer(ImGui.GetCursorScreenPos(), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * px);
                 }
 
                 ImGui.SetCursorPos(pos);
-                ImGui.Dummy(new(88, 88));
+                ImGui.Dummy(new(CellPixels * px));
                 if (ImGui.IsItemHovered())
                 {
                     var tip = RoomTooltip(i, chestCounts, located, hoardTooltip, enemies, isValidDestination, HoveredMobTooltip(overlay, ImGui.GetMousePos()));
@@ -434,7 +438,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 DrawMobs(dl, overlay);
             }
             if (precisePlayer)
-                DrawPlayer(View.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale);
+                DrawPlayer(View.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * px);
         }
         finally
         {
@@ -476,10 +480,10 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 var cellScreen = view.ToScreen(new Vector2(i % 5 * CellPixels, i / 5 * CellPixels));
                 var tile = (byte)State.Rooms[i] & 0xF;
                 var highlight = CurrentDestination > 0 && CurrentDestination == i;
-                var (uv0, uv1) = TileUv(tile, false);
+                var (uv0, uv1) = TileUv(tile, false, view.Scale);
                 dl.AddImage(tex.Rooms.Handle, cellScreen, cellScreen + new Vector2(cell), uv0, uv1, ImGui.GetColorU32(tile > 0 ? new Vector4(1f) : new Vector4(0.6f)));
                 if (highlight)
-                    dl.AddRect(cellScreen, cellScreen + new Vector2(cell), ImGui.GetColorU32(new Vector4(0, 0.6f, 0, 1)), 0f, ImDrawFlags.None, 2f);
+                    dl.AddRect(cellScreen, cellScreen + new Vector2(cell), ImGui.GetColorU32(new Vector4(0, 0.6f, 0, 1)), 0f, ImDrawFlags.None, 2f * view.Scale);
                 if (i == playerCell)
                     dl.AddImage(tex.Map.Handle, cellScreen + new Vector2(12f * view.Zoom), cellScreen + new Vector2(76f * view.Zoom), new Vector2(0.2424f, 0.4571f), new Vector2(0.4848f, 0.6857f));
             }
@@ -506,13 +510,13 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             }
 
             DrawMobs(dl, overlay);
-            DrawPlayer(view.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale);
+            DrawPlayer(view.ToScreen(playerGrid), Player.Rotation, tex.Map.Handle, Config.PlayerMarkerScale * view.Scale);
         }
         finally
         {
             dl.PopClipRect();
         }
-        dl.AddRect(min, max, ColorRadarBorder);
+        dl.AddRect(min, max, ColorRadarBorder, 0f, ImDrawFlags.None, view.Scale);
 
         var dest = -1;
         if (hoveredRoom >= 0)
@@ -536,11 +540,12 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         if (enemies <= 0)
             return 0;
         // 左下角：上排是寶箱、中間是玩家箭頭與寶箱點位、(28,44) 是通道石／回歸點，左下是唯一還空著的角落
-        var at = cellScreen + new Vector2(4f, CellPixels * zoom - 20f);
+        var px = View.Scale;
+        var at = cellScreen + new Vector2(4f * px, CellPixels * zoom - 20f * px);
         // 通道石還沒開的時候找剩下的怪最有價值；開了之後淡化，避免全程視覺噪音
         var color = State.PassageActive ? ColorEnemyCountDim : ColorEnemyCount;
         var dl = ImGui.GetWindowDrawList();
-        dl.AddText(at + new Vector2(1f), ColorCountShadow, $"x{enemies}");
+        dl.AddText(at + new Vector2(px), ColorCountShadow, $"x{enemies}");
         dl.AddText(at, color, $"x{enemies}");
         return enemies;
     }
@@ -620,8 +625,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         var from = 0;
         while (MinimapGeometry.NextTrailRun(grid, overlay.TrailBreak.AsSpan(0, n), ref from, out var start, out var count))
         {
-            dl.AddPolyline(ref pts[start], count, ColorShadow, ImDrawFlags.None, 3f);
-            dl.AddPolyline(ref pts[start], count, ColorTrail, ImDrawFlags.None, 1.5f);
+            dl.AddPolyline(ref pts[start], count, ColorShadow, ImDrawFlags.None, 3f * view.Scale);
+            dl.AddPolyline(ref pts[start], count, ColorTrail, ImDrawFlags.None, 1.5f * view.Scale);
         }
     }
 
@@ -630,6 +635,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         if (!Config.MinimapShowMobs)
             return;
         var view = View;
+        var px = view.Scale;
+        var r = MobRadius * px;
         var mobs = overlay.Mobs;
         var count = mobs.Count;
         for (var i = 0; i < count; ++i)
@@ -643,17 +650,17 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
 
             if (m.Aggro == MobAggroKind.Sight)
             {
-                var tip = c + MinimapGeometry.FacingOnMap(m.FacingRad) * (MobRadius + 6f);
-                dl.AddLine(c, tip, ColorShadow, 3.5f);
-                dl.AddLine(c, tip, col, 1.6f);
+                var tip = c + MinimapGeometry.FacingOnMap(m.FacingRad) * (r + 6f * px);
+                dl.AddLine(c, tip, ColorShadow, 3.5f * px);
+                dl.AddLine(c, tip, col, 1.6f * px);
             }
-            dl.AddCircleFilled(c, MobRadius + 1.5f, ColorShadow);
-            dl.AddCircleFilled(c, MobRadius, col);
+            dl.AddCircleFilled(c, r + 1.5f * px, ColorShadow);
+            dl.AddCircleFilled(c, r, col);
             if (m.Engagement != MobEngagement.Idle)
             {
-                var thick = m.Engagement == MobEngagement.TargetingYou ? 2.4f : 1.2f;
-                dl.AddCircle(c, MobRadius + 3f, ColorShadow, 0, thick + 1.5f);
-                dl.AddCircle(c, MobRadius + 3f, ColorMobRing, 0, thick);
+                var thick = (m.Engagement == MobEngagement.TargetingYou ? 2.4f : 1.2f) * px;
+                dl.AddCircle(c, r + 3f * px, ColorShadow, 0, thick + 1.5f * px);
+                dl.AddCircle(c, r + 3f * px, ColorMobRing, 0, thick);
             }
         }
     }
@@ -673,7 +680,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             return null;
         var view = View;
         var best = -1;
-        var bestSq = (MobRadius + 3f) * (MobRadius + 3f);
+        var hit = (MobRadius + 3f) * view.Scale;
+        var bestSq = hit * hit;
         var mobs = overlay.Mobs;
         for (var i = 0; i < mobs.Count; ++i)
         {
@@ -716,6 +724,8 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     private void DrawChests(int room, Vector2 cellScreen, float zoom, int[] chestCounts, int[] located, in Textures tex)
     {
         var dl = ImGui.GetWindowDrawList();
+        var px = View.Scale;
+        var icon = SpotIconSize * px;
 
         // ① 已找到實體位置的：直接畫在格子裡的真實點位上
         if (ChestSpots != null)
@@ -727,13 +737,13 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 if (s.Room != room)
                     continue;
 
-                var screen = cellScreen + (new Vector2(CellHalfPixels, CellHalfPixels) + s.CellOffset) * zoom - new Vector2(SpotIconSize * 0.5f);
+                var screen = cellScreen + (new Vector2(CellHalfPixels, CellHalfPixels) + s.CellOffset) * zoom - new Vector2(icon * 0.5f);
                 if (s.Slot == UnknownChestSlot)
-                    dl.AddText(screen + new Vector2(SpotIconSize * 0.25f, 0f), ColorUnknown, "?");
+                    dl.AddText(screen + new Vector2(icon * 0.25f, 0f), ColorUnknown, "?");
                 else
-                    dl.AddImage(SlotTexture(s.Slot, tex).Handle, screen, screen + new Vector2(SpotIconSize));
+                    dl.AddImage(SlotTexture(s.Slot, tex).Handle, screen, screen + new Vector2(icon));
                 // NecroLens 風格：有外框、不疊顏色
-                dl.AddRect(screen - new Vector2(1f), screen + new Vector2(SpotIconSize + 1f), ColorConfirmedOutline, 3f);
+                dl.AddRect(screen - new Vector2(px), screen + new Vector2(icon + px), ColorConfirmedOutline, 3f * px);
             }
         }
 
@@ -750,19 +760,19 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         }
 
         // 一格 88px。三種以內用 28px 一階（圖示 26px），出現未知型別而變成四種時縮到 21px 一階。
-        var step = count > 3 ? 21f : 28f;
-        var size = step - 2f;
+        var step = (count > 3 ? 21f : 28f) * px;
+        var size = step - 2f * px;
 
         for (var e = 0; e < count; ++e)
         {
             var (slot, total, locatedCount, remaining) = pending[e];
 
-            var screen = cellScreen + new Vector2(2f + e * step, 2f);
+            var screen = cellScreen + new Vector2(2f * px + e * step, 2f * px);
 
             if (slot == UnknownChestSlot)
             {
                 // 沒有對應圖示的型別：畫框加問號。🔴 不要因為「不認得」就不畫。
-                dl.AddRect(screen, screen + new Vector2(size), ColorUnknown, 3f);
+                dl.AddRect(screen, screen + new Vector2(size), ColorUnknown, 3f * px);
                 dl.AddText(screen + new Vector2(size * 0.28f, size * 0.1f), ColorUnknown, "?");
             }
             else
@@ -772,13 +782,13 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             }
 
             // 🔴 位置不明的角標問號：這是「不知道」本身，一定要留在格子上，不能只寫進 tooltip
-            dl.AddText(screen + new Vector2(size - 8f, -4f), ColorUnknown, "?");
+            dl.AddText(screen + new Vector2(size - 8f * px, -4f * px), ColorUnknown, "?");
 
             if (remaining > 1)
             {
                 // 帶一格陰影，免得白字落在金寶箱圖示上看不見
-                var at = screen + new Vector2(size - 9f, size - 16f);
-                dl.AddText(at + new Vector2(1f), ColorCountShadow, $"{remaining}");
+                var at = screen + new Vector2(size - 9f * px, size - 16f * px);
+                dl.AddText(at + new Vector2(px), ColorCountShadow, $"{remaining}");
                 dl.AddText(at, ColorCount, $"{remaining}");
             }
         }
@@ -853,7 +863,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             // 與 DrawChests 同一套換算
             var center = cellScreen + (new Vector2(CellHalfPixels, CellHalfPixels) + s.CellOffset) * zoom;
 
-            const float r = HoardMarkerRadius;
+            var r = HoardMarkerRadius * View.Scale;
 
             // 菱形四角
             var top = new Vector2(center.X, center.Y - r);
@@ -862,11 +872,11 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
             var left = new Vector2(center.X - r, center.Y);
 
             // NecroLens 風格：先深色外框再本體，不疊半透明色塊。
-            dl.AddQuad(top, right, bottom, left, ColorCountShadow, 3f);
+            dl.AddQuad(top, right, bottom, left, ColorCountShadow, 3f * View.Scale);
             if (s.Kind == HoardKind.Revealed)
                 dl.AddQuadFilled(top, right, bottom, left, ColorHoard);
             else
-                dl.AddQuad(top, right, bottom, left, ColorHoard, 1.6f);
+                dl.AddQuad(top, right, bottom, left, ColorHoard, 1.6f * View.Scale);
 
             // 🔴 一格裡混著兩態時，tooltip 要講最有把握的那一個，不是第一個碰到的
             if (best == null || s.Kind > best)

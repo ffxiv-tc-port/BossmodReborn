@@ -986,6 +986,7 @@ public abstract partial class AutoClear
     private void DrawHoardWalkMarkersCore(ImDrawListPtr dl, MinimapView view)
     {
         const float limit = Minimap.CellHalfPixels - 6f;
+        var px = view.Scale;
         var points = CollectionsMarshal.AsSpan(_hwPoints);
         for (var i = 0; i < points.Length; ++i)
         {
@@ -998,19 +999,19 @@ public abstract partial class AutoClear
             switch (p.State)
             {
                 case HoardWalkPointState.Checked:
-                    dl.AddCircleFilled(at, 4f, Colors.Shadows);
-                    dl.AddCircleFilled(at, 3f, ColorHoardWalkChecked);
+                    dl.AddCircleFilled(at, 4f * px, Colors.Shadows);
+                    dl.AddCircleFilled(at, 3f * px, ColorHoardWalkChecked);
                     break;
                 case HoardWalkPointState.Skipped or HoardWalkPointState.GaveUp:
-                    const float x = 3.5f;
-                    dl.AddLine(at + new Vector2(-x, -x), at + new Vector2(x, x), Colors.Shadows, 3f);
-                    dl.AddLine(at + new Vector2(-x, x), at + new Vector2(x, -x), Colors.Shadows, 3f);
-                    dl.AddLine(at + new Vector2(-x, -x), at + new Vector2(x, x), ColorHoardWalkChecked, 1.5f);
-                    dl.AddLine(at + new Vector2(-x, x), at + new Vector2(x, -x), ColorHoardWalkChecked, 1.5f);
+                    var x = 3.5f * px;
+                    dl.AddLine(at + new Vector2(-x, -x), at + new Vector2(x, x), Colors.Shadows, 3f * px);
+                    dl.AddLine(at + new Vector2(-x, x), at + new Vector2(x, -x), Colors.Shadows, 3f * px);
+                    dl.AddLine(at + new Vector2(-x, -x), at + new Vector2(x, x), ColorHoardWalkChecked, 1.5f * px);
+                    dl.AddLine(at + new Vector2(-x, x), at + new Vector2(x, -x), ColorHoardWalkChecked, 1.5f * px);
                     break;
                 default:
-                    dl.AddCircle(at, 4.5f, Colors.Shadows, 0, 3f);
-                    dl.AddCircle(at, 4.5f, ColorHoard, 0, 1.6f);
+                    dl.AddCircle(at, 4.5f * px, Colors.Shadows, 0, 3f * px);
+                    dl.AddCircle(at, 4.5f * px, ColorHoard, 0, 1.6f * px);
                     break;
             }
         }
@@ -1025,8 +1026,8 @@ public abstract partial class AutoClear
                 continue;
             var d = p.Pos - center;
             var at = view.ToScreen(MinimapGeometry.GridPoint(p.Room, MinimapGeometry.CellOffset(d.X, d.Z, limit, out _)));
-            dl.AddCircle(at, 8f, Colors.Shadows, 0, 3.5f);
-            dl.AddCircle(at, 8f, ColorHoardWalkTarget, 0, 2f);
+            dl.AddCircle(at, 8f * px, Colors.Shadows, 0, 3.5f * px);
+            dl.AddCircle(at, 8f * px, ColorHoardWalkTarget, 0, 2f * px);
         }
     }
 }

@@ -36,6 +36,12 @@ public static class MinimapGeometry
         return Vector2.Clamp(off, new Vector2(-limit), new Vector2(limit));
     }
 
+    /// <summary>
+    /// 整張小地圖跟著字級縮放的倍率（出廠字級 16px＝1，GetFontSize 已含 GlobalScale）。取整到格子是整數像素，
+    /// 否則 ImGui 換行時的取整會讓逐格排版和 <see cref="MinimapView"/> 的換算差出一兩像素、點擊對不上格子。
+    /// </summary>
+    public static float PixelScale(float fontSize) => MathF.Max(1f, MathF.Round(CellPixels * fontSize / 16f)) / CellPixels;
+
     /// <summary>房號＋格內偏移→網格像素。房號＝5×row+col。</summary>
     public static Vector2 GridPoint(int room, Vector2 cellOffset)
         => new Vector2(room % GridCells * CellPixels + CellHalfPixels, room / GridCells * CellPixels + CellHalfPixels) + cellOffset;
@@ -82,16 +88,24 @@ public static class MinimapGeometry
 }
 
 /// <summary>
-/// 網格像素→螢幕座標。整張地圖模式＝縮放 1、原點對齊；雷達模式＝以 <see cref="Focus"/> 為中心放大。
+/// 網格像素→螢幕座標。整張地圖模式＝原點對齊；雷達模式＝以 <see cref="Focus"/> 為中心放大。
 /// </summary>
-public readonly record struct MinimapView(Vector2 Origin, Vector2 Size, Vector2 Focus, float Zoom)
+/// <param name="Zoom">網格像素→螢幕像素的倍率（已含 <paramref name="Scale"/>）。</param>
+/// <param name="Scale">字級倍率：圖示、線寬、文字偏移乘它；雷達放大不影響它。</param>
+public readonly record struct MinimapView(Vector2 Origin, Vector2 Size, Vector2 Focus, float Zoom, float Scale)
 {
-    public static MinimapView Whole(Vector2 origin)
-        => new(origin, new Vector2(MinimapGeometry.GridPixels), new Vector2(MinimapGeometry.GridPixels * 0.5f), 1f);
+    public static MinimapView Whole(Vector2 origin, float scale)
+    {
+        scale = scale > 0f ? scale : 1f;
+        return new(origin, new Vector2(MinimapGeometry.GridPixels * scale), new Vector2(MinimapGeometry.GridPixels * 0.5f), scale, scale);
+    }
 
     /// <param name="visibleRooms">視窗寬度內要看得到幾格房間（2..5）。</param>
-    public static MinimapView Radar(Vector2 origin, Vector2 focus, float visibleRooms)
-        => new(origin, new Vector2(MinimapGeometry.GridPixels), focus, MinimapGeometry.GridCells / Math.Clamp(visibleRooms, 2f, 5f));
+    public static MinimapView Radar(Vector2 origin, Vector2 focus, float visibleRooms, float scale)
+    {
+        scale = scale > 0f ? scale : 1f;
+        return new(origin, new Vector2(MinimapGeometry.GridPixels * scale), focus, scale * MinimapGeometry.GridCells / Math.Clamp(visibleRooms, 2f, 5f), scale);
+    }
 
     public Vector2 ToScreen(Vector2 grid) => Origin + Size * 0.5f + (grid - Focus) * Zoom;
 
