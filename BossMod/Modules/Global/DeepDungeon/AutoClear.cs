@@ -5726,11 +5726,13 @@ public abstract partial class AutoClear : ZoneModule
             return;
         }
         var now = World.CurrentTime;
-        if (coffer.InstanceID != _farCofferId || (player.Position - _farCofferPos).LengthSq() >= StuckMoveThreshold * StuckMoveThreshold)
+        if (_farCofferId == 0 || (player.Position - _farCofferPos).LengthSq() >= StuckMoveThreshold * StuckMoveThreshold)
         {
             (_farCofferId, _farCofferPos, _farCofferSince) = (coffer.InstanceID, player.Position, now);
             return;
         }
+        // 目標在兩個都在視窗外的寶箱之間來回換＝同一個死結，不重新計時（否則每次換目標都歸零、永遠到不了門檻）。
+        _farCofferId = coffer.InstanceID;
         var stalled = (now - _farCofferSince).TotalSeconds;
         var dist = player.DistanceToHitbox(coffer);
         if (!_farCofferGuided.Contains(coffer.InstanceID))
