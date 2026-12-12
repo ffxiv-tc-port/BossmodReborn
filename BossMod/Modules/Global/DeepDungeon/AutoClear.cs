@@ -2890,6 +2890,9 @@ public abstract partial class AutoClear : ZoneModule
         var progressionOn = Config.DeepProgression;
         if (!(timedOn || progressionOn) || !Config.AllowPomander || Palace.Floor == 0 || BetweenFloors || _chestPomanderPending)
             return;
+        // 換層傳送還在讀取（BetweenAreas 也算 InCutscene）時遊戲不收魔陶器：送了不會用掉、卻會吃掉重試次數，等讀完再送。
+        if (World.Party.Members[PartyState.PlayerSlot].InCutscene)
+            return;
         if (Config.PomanderTimedUseSoloOnly && InParty())
             return;
 
