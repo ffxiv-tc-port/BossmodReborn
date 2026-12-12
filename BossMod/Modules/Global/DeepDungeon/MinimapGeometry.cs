@@ -108,6 +108,13 @@ public static class MinimapGeometry
         return byOpener ? openerRoom : nearestRoom;
     }
 
+    /// <summary>金／銀寶箱（寶箱型別槽 1／2）收到的 EObj 動畫是不是「開了」。</summary>
+    /// <remarks>
+    /// 契約：開出東西的那一刻送一次 (0x10, 0x20)，同時變成不可選取、約 5 秒後消失；魔陶器已滿放回寶箱時不送、箱子照舊可開。
+    /// 刻意不收銅寶箱（槽 0）：它是 Treasure 類，有自己的開寶箱封包與已開位元。
+    /// </remarks>
+    public static bool IsCofferOpenAnimation(int slot, ushort p1, ushort p2) => slot is 1 or 2 && p1 == 0x10 && p2 == 0x20;
+
     /// <summary>
     /// 存在的房間中心（NaN 不算）外擴 <paramref name="margin"/> 碼的外框；一間都沒有回 false。
     /// </summary>

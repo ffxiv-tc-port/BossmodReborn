@@ -104,10 +104,11 @@ public abstract partial class AutoClear : ZoneModule
 
     private readonly Dictionary<ulong, PomanderID> _chestContentsGold = [];
     private readonly Dictionary<ulong, int> _chestContentsSilver = [];
-    // 不變式：_openedChests＝開寶箱封包與 Treasure.Flags 已開位元任一判已開（只增不減，換層才清）；
-    // _flagOnlyOpenedChests ⊆ _openedChests，是「只有已開位元、還沒收到封包」的那些，只供診斷與避免小地圖重複扣格。
+    // 不變式：_openedChests＝開寶箱封包、Treasure.Flags 已開位元、金／銀寶箱開箱動畫任一判已開（只增不減，換層才清）；
+    // _flagOnlyOpenedChests、_animOpenedChests ⊆ _openedChests，是「還沒收到封包」就先扣過小地圖的那些，只供診斷與避免重複扣格。
     private readonly HashSet<ulong> _openedChests = [];
     private readonly HashSet<ulong> _flagOnlyOpenedChests = [];
+    private readonly HashSet<ulong> _animOpenedChests = [];
     private bool _flagOnlySkipLogged;
     private readonly HashSet<ulong> _fakeExits = [];
     private PomanderID? _lastChestContentsGold;
@@ -435,11 +436,12 @@ public abstract partial class AutoClear : ZoneModule
 
     private void OnOpenTreasure(Actor chest)
     {
-        // 已開位元先到過的箱已經扣過小地圖那一格，封包晚到不再扣第二次。
+        // 已開位元或開箱動畫先到過的箱已經扣過小地圖那一格，封包晚到不再扣第二次。
         var countedByFlag = _flagOnlyOpenedChests.Remove(chest.InstanceID);
+        var countedByAnim = _animOpenedChests.Remove(chest.InstanceID);
         _openedChests.Add(chest.InstanceID);
-        if (!countedByFlag)
-            ForgetOpenedChest(chest, true);
+        if (!countedByFlag && !countedByAnim)
+            ForgetOpenedChest(chest, ChestOpenSignal.Packet);
     }
 
     private void OnTreasureFlagOpened(Actor chest)
@@ -447,8 +449,19 @@ public abstract partial class AutoClear : ZoneModule
         if (!_openedChests.Add(chest.InstanceID))
             return;
         _flagOnlyOpenedChests.Add(chest.InstanceID);
-        ForgetOpenedChest(chest, false);
+        ForgetOpenedChest(chest, ChestOpenSignal.Flag);
     }
+
+    // 金／銀寶箱是 EObj，上面兩條都不會觸發；判準見 MinimapGeometry.IsCofferOpenAnimation。
+    private void OnCofferOpenAnimation(Actor chest)
+    {
+        if (!_openedChests.Add(chest.InstanceID))
+            return;
+        _animOpenedChests.Add(chest.InstanceID);
+        ForgetOpenedChest(chest, ChestOpenSignal.Animation);
+    }
+
+    private enum ChestOpenSignal : byte { Packet, Flag, Animation }
 
     // 每次進入只記第一筆：要的是「已開位元在深層迷宮的語意」的實機證據，不是每個箱都記。
     private void LogFlagOnlySkip(Actor player, Actor chest)
@@ -466,7 +479,7 @@ public abstract partial class AutoClear : ZoneModule
     /// 沒有才退回最近房間中心，而且 🔴 <b>只有座標校驗通過時才退</b>——閘門沒過時用那份座標去<b>刪</b>標記，
     /// 扣錯格子會把另一個還沒開的箱從小地圖上抹掉。<b>殘留一個開過的標記可以接受，該有的箱消失不行。</b>
     /// </remarks>
-    private void ForgetOpenedChest(Actor chest, bool byPacket)
+    private void ForgetOpenedChest(Actor chest, ChestOpenSignal signal)
     {
         var slot = ChestSlotForOID(chest.OID);
         if (slot < 0)
@@ -477,7 +490,7 @@ public abstract partial class AutoClear : ZoneModule
         var room = MinimapGeometry.OpenedChestRoom(openerRoom, nearest, out var byOpener);
         if (room >= 0)
             ++_chestOpened[room * Minimap.ChestTypeSlots + slot];
-        LogOpenedChest(chest, slot, byPacket, opener, openerRoom, openerDistance, nearest, coordsOk, room, byOpener);
+        LogOpenedChest(chest, slot, signal, opener, openerRoom, openerDistance, nearest, coordsOk, room, byOpener);
     }
 
     /// <summary>算開箱者的距離上限（碼，中心到中心）：伸手開箱的距離約 3 碼，房間半寬遠大於此。</summary>
@@ -508,13 +521,14 @@ public abstract partial class AutoClear : ZoneModule
     }
 
     // 每個判已開的箱一行（一層頂多十來行）：小地圖「?」沒消時，一看就知道扣到哪一格、靠的是哪條路
-    private void LogOpenedChest(Actor chest, int slot, bool byPacket, Actor? opener, int openerRoom, float openerDistance, int nearest, bool coordsOk, int room, bool byOpener)
+    private void LogOpenedChest(Actor chest, int slot, ChestOpenSignal signal, Actor? opener, int openerRoom, float openerDistance, int nearest, bool coordsOk, int room, bool byOpener)
     {
         var p = chest.Position;
         var who = opener == null ? $"無（{ChestOpenerRange:f0}y 內沒有隊員）"
             : $"{(opener.InstanceID == World.Party.Player()?.InstanceID ? "本人" : "隊友")}（距箱 {openerDistance:f1}y、遊戲房號 {openerRoom}）";
         var near = nearest >= 0 && RoomCenters[nearest] is WPos c ? $"{nearest}（距 {(c - p).Length():f1}y）" : coordsOk ? "-1（超出容許誤差）" : "不算（座標校驗未通過）";
         var basis = room < 0 ? "不扣" : byOpener ? "開箱者房號" : "最近中心";
+        var by = signal switch { ChestOpenSignal.Packet => "開寶箱封包", ChestOpenSignal.Flag => "已開位元", _ => "開箱動畫（金／銀寶箱）" };
         var sb = new System.Text.StringBuilder();
         for (var r = 0; r < DeepDungeonState.NumRooms; ++r)
         {
@@ -524,7 +538,7 @@ public abstract partial class AutoClear : ZoneModule
         }
         Service.Logger.Information(
             $"[DD] 開過的寶箱歸格：樓層 {Palace.Floor}、{Minimap.SlotDiagName(slot)}寶箱、實體 {chest.InstanceID:X8}、箱子 ({p.X:f1}, {p.Z:f1})、" +
-            $"判已開靠 {(byPacket ? "開寶箱封包" : "已開位元")}、開箱者 {who}、最近中心 {near}、扣在 {room}（依據 {basis}）；" +
+            $"判已開靠 {by}、開箱者 {who}、最近中心 {near}、扣在 {room}（依據 {basis}）；" +
             $"本層這型別各格 看過/開過：{(sb.Length > 0 ? sb.ToString() : "無")}");
     }
 
@@ -594,6 +608,8 @@ public abstract partial class AutoClear : ZoneModule
         // fake beacon deactivation; accompanied by system log #9217 but it does not indicate a specific actor
         if (actor.OID == (uint)OID.BeaconHoH && p1 == 0x0400 && p2 == 0x0800)
             _fakeExits.Add(actor.InstanceID);
+        else if (MinimapGeometry.IsCofferOpenAnimation(ChestSlotForOID(actor.OID), p1, p2))
+            OnCofferOpenAnimation(actor);
     }
 
     protected virtual void OnChangeFloors() { }
@@ -665,6 +681,7 @@ public abstract partial class AutoClear : ZoneModule
         FlushAggroFloorState();
         _openedChests.Clear();
         _flagOnlyOpenedChests.Clear();
+        _animOpenedChests.Clear();
         _fakeExits.Clear();
         _unreachableCoffers.Clear();
         _cofferProgressId = 0;
