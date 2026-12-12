@@ -2731,6 +2731,9 @@ public abstract partial class AutoClear : ZoneModule
     /// <summary>連續幾次送出後數量都沒掉就放棄（本層內不再嘗試該項目）。</summary>
     private const int SpecialItemMaxAttempts = 3;
 
+    /// <summary>換層讀取中（BetweenAreas 也算 InCutscene）遊戲靜默不收魔陶器：送了不會用掉、卻會吃掉重試次數 ⇒ 會計重試的送出點一律先判這個。</summary>
+    private bool PlayerLoadingOrInEvent => World.Party.Members[PartyState.PlayerSlot].InCutscene;
+
     private PomanderID _pomanderAttemptKind;
     private int _pomanderAttempts;
     private DateTime _pomanderNextAttempt;
@@ -2890,8 +2893,7 @@ public abstract partial class AutoClear : ZoneModule
         var progressionOn = Config.DeepProgression;
         if (!(timedOn || progressionOn) || !Config.AllowPomander || Palace.Floor == 0 || BetweenFloors || _chestPomanderPending)
             return;
-        // 換層傳送還在讀取（BetweenAreas 也算 InCutscene）時遊戲不收魔陶器：送了不會用掉、卻會吃掉重試次數，等讀完再送。
-        if (World.Party.Members[PartyState.PlayerSlot].InCutscene)
+        if (PlayerLoadingOrInEvent)
             return;
         if (Config.PomanderTimedUseSoloOnly && InParty())
             return;
@@ -3181,7 +3183,7 @@ public abstract partial class AutoClear : ZoneModule
             _witchingUsedThisSwarm = false;
 
         // 與金寶箱騰位置、依時機使用兩條不搶同一幀；手動用過魔陶器 10 秒內不動
-        if (_chestPomanderPending || _timedPushedThisFrame)
+        if (_chestPomanderPending || _timedPushedThisFrame || PlayerLoadingOrInEvent)
             return;
         var manual = ActionManagerEx.LastManualPomanderUseTick;
         if (manual != 0 && Environment.TickCount64 - manual < TimedManualPauseMs)

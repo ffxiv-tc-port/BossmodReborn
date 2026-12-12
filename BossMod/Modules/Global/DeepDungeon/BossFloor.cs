@@ -103,7 +103,7 @@ public abstract partial class AutoClear
             return;
         if (!BossFloorPomanderFloorOk(Palace.DungeonId, Palace.Floor))
             return;
-        if (player.IsDead || InParty())
+        if (player.IsDead || InParty() || PlayerLoadingOrInEvent)
             return;
 
         var boss = FindBossFloorBoss();
