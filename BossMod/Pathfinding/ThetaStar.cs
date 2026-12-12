@@ -30,6 +30,7 @@ public sealed class ThetaStar
     }
 
     private const float Epsilon = 1e-5f;
+    private const float ExactStartOutsideAllZonesG = float.MaxValue * 0.5f; // 有限、比任何生效時間都晚、減掉路程不溢位
 
     private Map _map = new();
     private Node[] _nodes = [];
@@ -45,6 +46,8 @@ public sealed class ThetaStar
     private Score _startScore;
     // 起點格不可通行但旁邊有可通行格（擊退撞牆後站在場地邊界格）：搜尋把起點當成 maxG＝_startMaxG 的可通行格，見 Start。
     private bool _virtualStart;
+    // 起點格被危險區擦到、但玩家精確位置不在那個區裡：起點改用精確位置的 maxG，見 Start 的 exactStartMaxG。
+    private bool _exactStart;
 
     private int _bestIndex; // node with best score
     private int _fallbackIndex; // best 'fallback' node: node that we don't necessarily want to go to, but might want to move closer to it (to the parent)
@@ -86,6 +89,9 @@ public sealed class ThetaStar
     /// <summary>這一次搜尋的起點格不可通行，改用鄰格的最小 maxG 當起點的危險期限（見 <see cref="Start"/>）。</summary>
     public bool StartFromNeighbourMaxG => _virtualStart;
 
+    /// <summary>這一次搜尋的起點改用玩家精確位置的 maxG（起點格本身的值較早，見 <see cref="Start(Map, WPos, float, float)"/>）。</summary>
+    public bool StartFromExactPosition => _exactStart;
+
     public ref Node NodeByIndex(int index) => ref _nodes[index];
     public WPos CellCenter(int index) => _map.GridToWorld(index % _map.Width, index / _map.Width, 0.5f, 0.5f);
 
@@ -98,7 +104,11 @@ public sealed class ThetaStar
     /// 唯一的生產呼叫點 <c>NavigationDecision.Build</c> 已經夾限（見那裡的 <c>NominalPlayerSpeed</c>），
     /// <b>新增呼叫點時要自己保證這件事</b>。
     /// </remarks>
-    public void Start(Map map, WPos startPos, float gMultiplier)
+    public void Start(Map map, WPos startPos, float gMultiplier) => Start(map, startPos, gMultiplier, float.NaN);
+
+    /// <param name="exactStartMaxG">玩家精確位置的 maxG（與光柵化同口徑；NaN＝不提供）。只在起點格可通行、在視窗內、
+    /// 且這個值比起點格的值晚時採用：格子被危險區擦到不代表人在區裡，否則起點會被當成「已經不安全」而改選穿過該區的近路。</param>
+    public void Start(Map map, WPos startPos, float gMultiplier, float exactStartMaxG)
     {
         _map = map;
         var numPixels = map.Width * map.Height;
@@ -128,6 +138,15 @@ public sealed class ThetaStar
             _startMaxG = neighbourMaxG;
             _virtualStart = true;
         }
+        _exactStart = false;
+        // 精確位置不在任何區裡、四周卻沒有乾淨格＝站在比一格還窄的縫裡，刻意照舊（當成在區裡、離開它）。
+        if (!_virtualStart && _startMaxG >= 0f && start == unclamped && exactStartMaxG > _startMaxG
+            && (exactStartMaxG != float.MaxValue || HasCleanNeighbour(start.x, start.y)))
+        {
+            // 在區外時刻意不當成安全格（安全起點不會穿過被擦到的格子離開）：仍是半安全、照舊走到乾淨格，只是比任何危險區都晚。
+            _startMaxG = exactStartMaxG == float.MaxValue ? ExactStartOutsideAllZonesG : exactStartMaxG;
+            _exactStart = true;
+        }
         //if (_startMaxG < 0)
         //    _startMaxG = float.MaxValue; // TODO: this is a hack that allows navigating outside the obstacles, reconsider...
         _startScore = CalculateScore(_startMaxG, _startMaxG, _startMaxG, StartNodeIndex);
@@ -149,6 +168,15 @@ public sealed class ThetaStar
             Score = _startScore,
         };
         AddToOpen(StartNodeIndex);
+    }
+
+    private bool HasCleanNeighbour(int x, int y)
+    {
+        for (var ny = Math.Max(0, y - 1); ny <= Math.Min(_map.Height - 1, y + 1); ++ny)
+            for (var nx = Math.Max(0, x - 1); nx <= Math.Min(_map.Width - 1, x + 1); ++nx)
+                if (_map.PixelMaxG[_map.GridToIndex(nx, ny)] == float.MaxValue)
+                    return true;
+        return false;
     }
 
     private bool TryMinPassableNeighbourMaxG(int x, int y, out float minG)
@@ -379,6 +407,8 @@ public sealed class ThetaStar
         {
             var cell = y * _map.Width + x;
             var maxG = _map.PixelMaxG[cell];
+            if (_exactStart && cell == StartNodeIndex)
+                maxG = _startMaxG;
 
             // If this pixel is considered impassable
             if (maxG < 0f)
@@ -440,7 +470,7 @@ public sealed class ThetaStar
         var destPixG = _map.PixelMaxG[nodeIndex];
         var parentPixG = _map.PixelMaxG[parentIndex];
         // 只替換「從起點出發」那一側：走回起點格照舊被下一行擋掉，起點的父節點鏈因此永遠不變。
-        if (_virtualStart && parentIndex == StartNodeIndex)
+        if ((_virtualStart || _exactStart) && parentIndex == StartNodeIndex)
             parentPixG = _startMaxG;
         if (destPixG < 0f && parentPixG >= 0f)
             return; // impassable

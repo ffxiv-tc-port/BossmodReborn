@@ -326,14 +326,18 @@ public struct NavigationDecision
         //    快照拿到之後、閘門判斷之前若剛好被清掉，就會出現「快照裡明明有目標區、卻整段不 rasterize」
         //    ⇒ 權重場全平 ⇒ Destination 為 null ⇒ 角色不走、也不畫任何標線，而且完全不報錯。
         var flattened = false;
+        var exactStartG = float.NaN;
         if (localForbiddenZones.Length != 0)
         {
-            var fullyBlocked = RasterizeForbiddenZones(ctx.Map, localForbiddenZones, now, ref ctx.Scratch, ref ctx.ZonesScratch, activationTimeCushion);
+            var fullyBlocked = RasterizeForbiddenZones(ctx.Map, localForbiddenZones, now, ref ctx.Scratch, ref ctx.ZonesScratch, activationTimeCushion, playerPosition, out var pointG);
             // 「全部視為立即生效」＝把每格的生效時間壓成 0（與先壓時間再光柵化逐位元相同）。
             // 全圖被蓋滿時刻意不壓：壓平後「最晚才被打」就是全部危險格，會被一起當成安全格而整幀不閃。
             flattened = avoidFutureAOEs && !fullyBlocked;
             if (flattened)
                 FlattenActivationTimes(ctx.Map);
+            // 全圖蓋滿時刻意不提供：第 4 段放回的格子不是真的安全，精確位置的值跟它們比沒有意義。
+            if (!fullyBlocked)
+                exactStartG = flattened && pointG != float.MaxValue ? 0f : pointG;
         }
         // WorldToGrid 不做夾限，玩家在格線外時 x/y 會是負數，GridToIndex 因此算出負的索引（只檢查上界的守衛擋不住）。
         // 實際發生條件：AIHints.Clear() 把 PathfindMapCenter 歸零，而只有 CalculateAutoHints 會重設它；
@@ -385,7 +389,7 @@ public struct NavigationDecision
             }
         }
         // execute pathfinding
-        ctx.ThetaStar.Start(ctx.Map, playerPosition, 1.0f / effectiveSpeed);
+        ctx.ThetaStar.Start(ctx.Map, playerPosition, 1.0f / effectiveSpeed, exactStartG);
         var bestNodeIndex = ctx.ThetaStar.Execute();
         ref var bestNode = ref ctx.ThetaStar.NodeByIndex(bestNodeIndex);
         var waypoints = GetFirstWaypoints(ctx.ThetaStar, ctx.Map, bestNodeIndex, playerPosition);
@@ -413,6 +417,9 @@ public struct NavigationDecision
         var startMaxG = playerInWindow ? ctx.Map.PixelMaxG[playerCell] : float.MaxValue;
         var startHit = !flattened && startMaxG >= 0f && startMaxG != float.MaxValue;
         var pathLeeway = startHit ? LeewayAlongPath(ctx.ThetaStar, ctx.Map, bestNodeIndex) : float.NaN;
+        // 起點改用精確位置只換路線；發布的餘裕刻意仍不超過起點格的值（急迫、詠唱讓位照舊以格子為準）。
+        if (startHit && ctx.ThetaStar.StartFromExactPosition)
+            pathLeeway = Math.Min(pathLeeway, startMaxG);
         // 腳下會被打時，急迫門檻與詠唱打斷看的餘裕也用整條路的值（與上面發布給詠唱讓位的同一個數），不讓終點那一段的無限大蓋掉。
         // 腳下安全時刻意不動：那時移動是為了站位，換成路上的餘裕會讓 AI 為了站位打斷詠唱。
         if (startHit)
@@ -740,6 +747,11 @@ public struct NavigationDecision
     /// <param name="zonesScratch">分群後的危險區暫存（只增不減、同一個 Context 一份）；用完前段清空，不留委派參照。</param>
     public static bool RasterizeForbiddenZones(Map map, (Func<WPos, float> shapeDistance, DateTime activation, ulong source)[] zones, DateTime current, ref float[] scratch,
         ref (Func<WPos, float> shapeDistance, float g)[] zonesScratch, float activationTimeCushion = ActivationTimeCushion)
+        => RasterizeForbiddenZones(map, zones, current, ref scratch, ref zonesScratch, activationTimeCushion, default, out _);
+
+    /// <param name="pointG">在 <paramref name="point"/> 精確位置（不加格子緩衝）的 G，與格子同一份分群口徑；沒有危險區蓋住＝<c>float.MaxValue</c>。</param>
+    private static bool RasterizeForbiddenZones(Map map, (Func<WPos, float> shapeDistance, DateTime activation, ulong source)[] zones, DateTime current, ref float[] scratch,
+        ref (Func<WPos, float> shapeDistance, float g)[] zonesScratch, float activationTimeCushion, WPos point, out float pointG)
     {
         // 1) Cluster activation times
         // very slight difference in activation times cause issues for pathfinding - cluster them together
@@ -760,6 +772,7 @@ public struct NavigationDecision
             }
             zonesFixed[i] = (zone.shapeDistance, clusterG);
         }
+        pointG = CalculateMaxG(new ReadOnlySpan<(Func<WPos, float> shapeDistance, float g)>(zonesFixed, 0, lenZonesFixed), point);
 
         var width = map.Width;
         var height = map.Height;
