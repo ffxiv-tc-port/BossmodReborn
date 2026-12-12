@@ -6243,7 +6243,7 @@ public abstract partial class AutoClear : ZoneModule
                         $"[DD] 仇恨迴避進圈：樓層 {Palace.Floor}，趕路中進入了「{a.Name}」" +
                         $"（OID {a.OID:X}）的{shapeName}（距離 {pickedDist[i]:f1}y、" +
                         $"半徑 hitbox+{effRadius:f1}y{(isMimic ? "，死者宮殿擬態怪加成" : "")}）。" +
-                        $"上一幀這個形狀：{_aggroDrawPrev.Describe(a.InstanceID)}；設定邊距 {Config.AggroAvoidMargin:f1}y{(marginRelaxed ? "（放寬中）" : "")}。" +
+                        $"上一幀這個形狀：{_aggroDrawPrev.Describe(a.InstanceID)}；設定邊距 {Config.AggroAvoidMargin:f1}y{(marginRelaxed ? "（放寬中）" : "")}；{AggroMoverText(now)}。" +
                         (shrinkInside ? "本幀起改成只禁止往更深處走（可以往外）。" : "本幀起這個形狀被跳過（安全裝置 #1）。"));
                 }
                 if (!shrinkInside && cover == AggroDraw.Drawn)

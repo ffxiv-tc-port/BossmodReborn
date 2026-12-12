@@ -332,8 +332,8 @@ public abstract partial class AutoClear
         Service.Logger.Information(
             $"[DD] 被發現：樓層 {Palace.Floor}，「{a.Name}」（NameID {a.NameID}、OID {a.OID:X}、{AggroKindNames[AggroKindIndex(kind)]}{(isMimic ? "、擬態怪" : "")}）" +
             $"中心距−hitbox {off.Length() - a.HitboxRadius:f1}y、在牠面向 {facing:f0}° 方向；怪 {motion}；玩家速度 {speed}；" +
-            $"上一幀這隻的形狀：{_aggroDrawCur.Describe(a.InstanceID)}；上一幀正走去 {_aggroGoalPrev}（被蓋住的寶箱／光點 {_aggroCoveredCur.Count} 個）；" +
-            $"離上次脫戰 {sinceCombat}；變身中 {(transformed ? "是" : "否")}；15y 內 3 秒內有別的怪剛發現玩家 {(linked ? "是" : "否")}。");
+            $"上一幀這隻的形狀：{_aggroDrawCur.Describe(a.InstanceID)}；上一幀正走去 {_aggroGoalPrev}（被蓋住的寶箱／光點 {_aggroCoveredPrev.Count} 個）；" +
+            $"{AggroMoverText(now)}；離上次脫戰 {sinceCombat}；變身中 {(transformed ? "是" : "否")}；15y 內 3 秒內有別的怪剛發現玩家 {(linked ? "是" : "否")}。");
     }
 
     #endregion
@@ -501,6 +501,10 @@ public abstract partial class AutoClear
     private string AggroNavDestText(DateTime now)
         => Autorotation.MiscAI.NormalMovement.Instance == null ? "自動移動模組不在（判斷不了）"
             : Autorotation.MiscAI.NormalMovement.NoDestinationSince is DateTime s ? $"已 {(now - s).TotalSeconds:f1} 秒算不出" : "有";
+
+    /// <summary>被發現／進圈行用：尋路算不算得出目的地、移動此刻由誰在下指令（上一幀的結果）。</summary>
+    private string AggroMoverText(DateTime now)
+        => $"尋路目的地 {AggroNavDestText(now)}、移動由{(Autorotation.MiscAI.NormalMovement.OwnsMovement ? "自動移動模組" : "AI 自動走位")}下指令";
 
     #endregion
 }
