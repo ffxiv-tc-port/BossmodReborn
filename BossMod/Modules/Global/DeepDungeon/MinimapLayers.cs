@@ -253,29 +253,39 @@ public abstract partial class AutoClear
         _terrainTexture = null;
         var n = data.Width * data.Height;
         var walk = ArrayPool<byte>.Shared.Rent(n);
+        var work = ArrayPool<byte>.Shared.Rent(n);
         var queue = ArrayPool<int>.Shared.Rent(n);
+        var dist = ArrayPool<int>.Shared.Rent(n);
         try
         {
-            _connStatus = ComputeConnectivity(entry, data, walk.AsSpan(0, n), queue.AsSpan(0, n), out var seals, out var room, out var result);
+            _connStatus = ComputeConnectivity(entry, data, walk.AsSpan(0, n), work.AsSpan(0, n), queue.AsSpan(0, n), dist.AsSpan(0, n),
+                out var seals, out var room, out var result, out var moved, out var stayed, out var trimOn);
             var applied = _connStatus == RadarConnectivity.Applied;
             _terrainTexture = BuildTerrainTexture(entry, data, applied ? walk.AsSpan(0, n) : default, applied);
             var kept = 0;
             if (applied)
                 foreach (var v in walk.AsSpan(0, n))
                     kept += v;
-            Service.Logger.Information($"[DD] 雷達地形連通：樓層 {Palace.Floor}、版面 {FaceName()}、{_connStatus}（{result}，房號 {room}）、封口 {seals}、保留可走像素 {(applied ? kept.ToString() : "-")}／{n}");
+            Service.Logger.Information($"[DD] 雷達地形連通：樓層 {Palace.Floor}、版面 {FaceName()}、{_connStatus}（{result}，房號 {room}）、封口 {seals}（補封：{(trimOn ? $"移到門口 {moved}、維持原樣 {stayed}" : $"維持原樣 {stayed}（此迷宮未啟用收口）")}）、保留可走像素 {(applied ? kept.ToString() : "-")}／{n}");
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(walk);
+            ArrayPool<byte>.Shared.Return(work);
             ArrayPool<int>.Shared.Return(queue);
+            ArrayPool<int>.Shared.Return(dist);
         }
     }
 
-    private RadarConnectivity ComputeConnectivity(ObstacleMapDatabase.Entry entry, Bitmap data, Span<byte> walk, Span<int> queue, out int sealCount, out int room, out TerrainConnectivity.Result result)
+    // 補封的口（沒記自己門口的那一側）收到房間的門口只在雷達做；AutoClear 動態牆照舊用 CollectSeals 的原位置。
+    // 只在死者宮殿收：天之御柱、正統優雷卡校準時有少數口會切進房間，沒錄影能驗之前照畫殘段
+    private RadarConnectivity ComputeConnectivity(ObstacleMapDatabase.Entry entry, Bitmap data, Span<byte> walk, Span<byte> work, Span<int> queue, Span<int> dist,
+        out int sealCount, out int room, out TerrainConnectivity.Result result, out int moved, out int stayed, out bool trimOn)
     {
         sealCount = 0;
         room = -1;
+        moved = stayed = 0;
+        trimOn = Palace.DungeonId == DeepDungeonState.DungeonType.POTD;
         result = TerrainConnectivity.Result.Ok;
         if (_hallMode)
             return RadarConnectivity.Hall;
@@ -286,10 +296,21 @@ public abstract partial class AutoClear
         Span<Vector2> centers = stackalloc Vector2[DeepDungeonState.NumRooms];
         Span<TerrainConnectivity.Door> doors = stackalloc TerrainConnectivity.Door[DeepDungeonState.NumRooms * 4];
         Span<TerrainConnectivity.Seal> seals = stackalloc TerrainConnectivity.Seal[DeepDungeonState.NumRooms * 4];
+        Span<TerrainConnectivity.SealSource> sources = stackalloc TerrainConnectivity.SealSource[DeepDungeonState.NumRooms * 4];
         FillSealInputs(face, rooms, centers, doors);
-        sealCount = TerrainConnectivity.CollectSeals(rooms, doors, centers, seals);
-        result = TerrainConnectivity.Compute(data.Pixels, data.Width, data.Height, data.BytesPerRow, new(entry.Origin.X, entry.Origin.Z), data.PixelSize,
-            seals[..sealCount], rooms, centers, walk, queue, out room);
+        sealCount = TerrainConnectivity.CollectSeals(rooms, doors, centers, seals, true, out _, out _, sources);
+        var origin = new Vector2(entry.Origin.X, entry.Origin.Z);
+        if (trimOn)
+        {
+            result = TerrainConnectivity.ComputeTrimmed(data.Pixels, data.Width, data.Height, data.BytesPerRow, origin, data.PixelSize,
+                seals[..sealCount], sources[..sealCount], rooms, centers, walk, work, queue, dist, out room, out moved, out stayed);
+        }
+        else
+        {
+            result = TerrainConnectivity.Compute(data.Pixels, data.Width, data.Height, data.BytesPerRow, origin, data.PixelSize, seals[..sealCount], rooms, centers, walk, queue, out room);
+            foreach (var src in sources[..sealCount])
+                stayed += src.Fallback ? 1 : 0;
+        }
         return result switch
         {
             TerrainConnectivity.Result.Ok => RadarConnectivity.Applied,
