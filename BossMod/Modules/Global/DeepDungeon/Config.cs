@@ -241,10 +241,10 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertyDisplay("Open gold coffers")]
     public bool GoldCoffer = true;
     // ⚠️ tooltip 寫的是 OpenSilver（AutoClear.cs）真正的判斷式，不是概略描述：
-    //    HP <= 70% 直接 false（爆炸銀箱打 70% 最大 HP）；武器+防具 < 198 才無條件 true；
+    //    HP <= 75% 直接 false（爆炸銀箱打約 70% 最大 HP，多留 5%）；武器+防具 < 198 才無條件 true；
     //    到 198 之後死者宮殿一律 false，天之逆焰／厄運迷宮則放寬成「樓層 >= 7」。
     [PropertyDisplay("Open silver coffers",
-        tooltip: "Ticking this is necessary but not sufficient - silver coffers can explode for 70% of your max HP, so they are also skipped when:\n- your current HP is at or below 70% of maximum;\n- your weapon + armour levels add up to 198 or more, AND you are in Palace of the Dead (there is nothing left to gain there).\n\nIn Heaven-on-High and Eureka Orthos, once you are at 198 they are only opened from floor 7 onwards, where magicite/demiclones start dropping.")]
+        tooltip: "Ticking this is necessary but not sufficient - silver coffers can explode for about 70% of your max HP, so they are also skipped when:\n- your current HP is at or below 75% of maximum (5% to spare);\n- your weapon + armour levels add up to 198 or more, AND you are in Palace of the Dead (there is nothing left to gain there).\n\nIn Heaven-on-High and Eureka Orthos, once you are at 198 they are only opened from floor 7 onwards, where magicite/demiclones start dropping.")]
     public bool SilverCoffer = true;
     [PropertyDisplay("Open bronze coffers")]
     public bool BronzeCoffer = true;

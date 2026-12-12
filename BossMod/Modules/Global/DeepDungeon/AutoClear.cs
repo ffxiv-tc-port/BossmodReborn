@@ -741,6 +741,9 @@ public abstract partial class AutoClear : ZoneModule
 
     private enum SilverState : byte { No, LowHP, Open }
 
+    /// <summary>銀寶箱爆炸一下扣最大 HP 約 70%：HP 要高於這個百分比才開，爆了至少剩約 5%。</summary>
+    private const int SilverMinHPPercent = 75;
+
     /// <summary>LowHP＝除了血量以外都會開（喝藥判斷模組拿它當血量閘門）。</summary>
     private SilverState SilverCofferState()
     {
@@ -752,8 +755,7 @@ public abstract partial class AutoClear : ZoneModule
         if (World.Party.Player() is not { } player)
             return SilverState.No;
 
-        // explosive silver chests deal 70% max hp damage
-        var lowHP = player.HPMP.CurHP <= player.HPMP.MaxHP * 0.7f;
+        var lowHP = player.HPMP.CurHP <= player.HPMP.MaxHP * (SilverMinHPPercent / 100f);
 
         // upgrade weapon if desired
         var wanted = Palace.Progress.WeaponLevel + Palace.Progress.ArmorLevel < 198 || Palace.DungeonId switch
@@ -3452,10 +3454,10 @@ public abstract partial class AutoClear : ZoneModule
             if (oid == (uint)OID.GoldCoffer && OpenGold && goldBlock != GoldBlock.None && a.IsTargetable && (blockedGold?.DistanceToHitbox(player) ?? float.MaxValue) > a.DistanceToHitbox(player))
                 blockedGold = a;
             if (silverLowHP && oid == (uint)OID.SilverCoffer && a.IsTargetable)
-                MarkHPGate(HPGate.Silver, 70);
+                MarkHPGate(HPGate.Silver, SilverMinHPPercent);
             if (a.IsTargetable && (
                 oid == (uint)OID.GoldCoffer && OpenGold && goldBlock == GoldBlock.None ||
-                oid == (uint)OID.SilverCoffer && OpenSilver && player.HPMP.CurHP > player.HPMP.MaxHP * 0.7f ||
+                oid == (uint)OID.SilverCoffer && OpenSilver && player.HPMP.CurHP > player.HPMP.MaxHP * (SilverMinHPPercent / 100f) ||
                 isBronze && OpenBronze && bronzeBlock == BronzeBlock.None ||
                 // ⚠️ 埋藏的寶藏要有自己的開關：否則銅銀金三個框全關也照樣處理
                 oid == (uint)OID.BandedCoffer && Config.BandedCoffer
