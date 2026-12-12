@@ -97,6 +97,24 @@ sealed class Prisons(BossModule module) : BossComponent(module)
 
     private void UpdateArena() => Arena.Bounds = borders.Count == 0 ? D112FourHeadsmen.DefaultBounds : new ArenaBoundsComplex(D112FourHeadsmen.DefaultRect, [.. D112FourHeadsmen.Differences, .. borders]);
 
+    // 場地上的牢籠只是 0.25 碼寬的環，閃避時尋路會越過去；離中心超過 8 碼＝「提早離開」，被拉回、束縛、受傷加重。
+    // 所以被鎖在牢籠裡的人另給「圈外禁止」，留 0.5 碼餘裕。
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (_cell.AssignedBoss[slot] is not Actor boss)
+            return;
+        var count = borders.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var center = borders[i].Center;
+            if (center.InCircle(boss.Position, 2f))
+            {
+                hints.AddForbiddenZone(ShapeDistance.InvertedCircle(center, 7.5f));
+                return;
+            }
+        }
+    }
+
     // 在 Update 切而不是在畫雷達時切：AI 的尋路視窗取自模組場地，雷達沒畫時也要跟著換。
     // 雷達的 pcSlot 實機恆為 PartyState.PlayerSlot，這裡直接用它。
     public override void Update()
