@@ -231,9 +231,10 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
     private const uint ColorPlayerRim = 0xD0000000u;
     private const uint ColorPlayerDot = 0xFF301010u;
 
-    // 未啟用石塚的墊底圓片：遊戲的未啟用圖是暗藍色，墊淺灰圓片＋深色外圈才看得到；已啟用的發光圖不墊，兩態一眼分得出。
-    private const uint ColorCairnClosedBackdrop = 0xE0EBEBEBu;
-    private const uint ColorCairnClosedRim = 0xC0000000u;
+    // 未啟用石塚的外圈：暗藍圖在深色地形上看不清，只畫淺藍邊線＋深色外暈、不填色（填色會蓋住地形與重疊的寶箱）；
+    // 淺藍和灰色牆線分得開。已啟用的發光圖不加圈，兩態一眼分得出。
+    private const uint ColorCairnClosedRing = 0xE6F0D2AAu;
+    private const uint ColorCairnClosedHalo = 0xC0000000u;
 
     /// <summary>陷阱菱形半徑、雷達上石塚圖示邊長（出廠字級下的像素）。</summary>
     private const float TrapMarkerRadius = 5f, CairnIconSize = 24f;
@@ -690,6 +691,7 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                     passageSeen = true;
             }
 
+            // 石塚（房間框與實際位置兩種）全部先畫完再畫寶箱：相鄰房間的框會重疊，同一圈迴圈裡畫會被下一間的石塚蓋住
             for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
             {
                 var c = overlay.RoomCentersWorld[i];
@@ -698,13 +700,21 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 var cellScreen = view.ToScreen(c) - box * 0.5f;
                 if (CurrentDestination > 0 && CurrentDestination == i)
                     dl.AddRect(cellScreen, cellScreen + box, ImGui.GetColorU32(new Vector4(0, 0.6f, 0, 1)), 0f, ImDrawFlags.None, 2f * px);
-                // 物件表裡看過石塚就畫在實際位置（下面）；沒看過才畫在房間框裡、淡色＝位置不確定
+                // 物件表裡看過石塚就畫在實際位置（DrawCairns）；沒看過才畫在房間框裡、淡色＝位置不確定
                 var iconAt = cellScreen + new Vector2(28f, 44f) * px;
                 if (State.Rooms[i].HasFlag(RoomFlags.Passage) && !passageSeen)
                     DrawCairnIcon(dl, tex.Passage, tex.PassageActive, iconAt, 32f * px, ColorRoomLevelFaint);
                 if (State.Rooms[i].HasFlag(RoomFlags.Return) && !returnSeen)
                     DrawCairnIcon(dl, tex.Return, tex.ReturnActive, iconAt, 32f * px, ColorRoomLevelFaint);
+            }
+            DrawCairns(dl, overlay, view, tex);
 
+            for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
+            {
+                var c = overlay.RoomCentersWorld[i];
+                if (!float.IsFinite(c.X) || !float.IsFinite(c.Y))
+                    continue;
+                var cellScreen = view.ToScreen(c) - box * 0.5f;
                 DrawChests(i, cellScreen, px, chestCounts, located, tex);
                 var hoardTooltip = DrawHoards(i, cellScreen, px);
                 var enemies = DrawEnemyCount(i, cellScreen, px);
@@ -715,7 +725,6 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
                 }
             }
 
-            DrawCairns(dl, overlay, view, tex);
             DrawMobs(dl, overlay);
             DrawPlayer(view.ToScreen(overlay.PlayerWorld), Player.Rotation, Config.PlayerMarkerScale * px);
         }
@@ -1014,16 +1023,18 @@ public sealed record class Minimap(DeepDungeonState State, Actor Player, int Cur
         }
     }
 
-    /// <summary>石塚圖示；未啟用的底下先墊圓片（理由見 <see cref="ColorCairnClosedBackdrop"/>）。墊片透明度跟著 <paramref name="tint"/> 走，淡色＝位置不確定的慣例不變。</summary>
+    /// <summary>石塚圖示；未啟用的外面加一圈邊線（理由見 <see cref="ColorCairnClosedRing"/>）。邊線透明度跟著 <paramref name="tint"/> 走，淡色＝位置不確定的慣例不變。</summary>
+    /// <remarks>呼叫端要在寶箱之前畫：石塚不可蓋住寶箱圖示與「?」。</remarks>
     private static void DrawCairnIcon(ImDrawListPtr dl, Dalamud.Interface.Textures.TextureWraps.IDalamudTextureWrap icon, bool active, Vector2 min, float size, uint tint = 0xFFFFFFFFu)
     {
         if (!active)
         {
             var center = min + new Vector2(size * 0.5f);
-            var r = size * 0.42f;
+            var r = size * 0.5f;
+            var w = MathF.Max(1f, size / 16f);
             var alpha = (tint >> 24) / 255f;
-            dl.AddCircleFilled(center, r + MathF.Max(1f, size / 24f), ScaleAlpha(ColorCairnClosedRim, alpha));
-            dl.AddCircleFilled(center, r, ScaleAlpha(ColorCairnClosedBackdrop, alpha));
+            dl.AddCircle(center, r, ScaleAlpha(ColorCairnClosedHalo, alpha), 0, w * 2.2f);
+            dl.AddCircle(center, r, ScaleAlpha(ColorCairnClosedRing, alpha), 0, w);
         }
         dl.AddImage(icon.Handle, min, min + new Vector2(size), default, Vector2.One, tint);
     }
