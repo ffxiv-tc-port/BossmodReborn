@@ -420,8 +420,12 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
 
     // 排隊時驗的是排的那一招的冷卻；按鈕換出別的主冷卻組（例：單鍵替換在 GCD 與能力技之間改主意）時退回排的那一招，
     // 否則不是被拒絕到過期，就是 Pop 把 GCD 項當成已放出。任一邊沒有技能定義時判不了，照舊用換出來的。
+    // 例外：換出來的是 PvP 共通緊急技（外部循環插件臨時換上的保命鍵）就照換出來的送，與不經佇列直接按的結果相同。
     private static bool CooldownGroupChanged(ActionID queued, ActionID adjusted)
-        => adjusted != queued && ActionDefinitions.Instance[queued] is { } q && ActionDefinitions.Instance[adjusted] is { } a && q.MainCooldownGroup != a.MainCooldownGroup;
+        => adjusted != queued && !IsPvPEmergency(adjusted) && ActionDefinitions.Instance[queued] is { } q && ActionDefinitions.Instance[adjusted] is { } a && q.MainCooldownGroup != a.MainCooldownGroup;
+
+    private static bool IsPvPEmergency(ActionID action)
+        => action.Type == ActionType.Spell && (ClassShared.AID)action.ID is ClassShared.AID.GuardPvP or ClassShared.AID.PurifyPvP or ClassShared.AID.RecuperatePvP or ClassShared.AID.ElixirPvP;
 
     private ActionID _groupFallbackAction, _groupFallbackAdjusted;
     private DateTime _groupFallbackLogTime;

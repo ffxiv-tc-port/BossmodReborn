@@ -231,10 +231,40 @@ public sealed class PredictiveMitigation(RotationModuleManager manager, Actor pl
         _ => ""
     };
 
+    // 目前區域是不是 PvP 區（TerritoryType.IsPvpZone，與 Dalamud ClientState.IsPvP 同一欄）；只在框架執行緒的 Execute 讀寫。
+    // static：掛預設與不掛預設兩條路的實例共用，「每個區域記一次」才不會因實例重建而重記。
+    private static ushort _pvpZoneId = ushort.MaxValue;
+    private static bool _pvpZone;
+    private static bool _pvpZoneLogged;
+
+    private bool InPvPZone()
+    {
+        var zone = World.CurrentZone;
+        if (zone != _pvpZoneId)
+        {
+            _pvpZoneId = zone;
+            _pvpZone = Service.LuminaRow<Lumina.Excel.Sheets.TerritoryType>(zone)?.IsPvpZone ?? false;
+            _pvpZoneLogged = false;
+        }
+        return _pvpZone;
+    }
+
     public override void Execute(StrategyValues strategy, Actor? primaryTarget, float estimatedAnimLockDelay, bool isMoving)
     {
+        var pvp = InPvPZone(); // 放在戰鬥判斷前：脫戰的幀也追蹤換區
         if (Player.IsDeadOrDestroyed || !Player.InCombat)
             return;
+
+        // 推的全是 PvE 技能：遊戲會拒用，但外部循環插件可能把被拒的請求換鍵成防禦／自癒，等於沒按鍵就自動施放。
+        if (pvp)
+        {
+            if (!_pvpZoneLogged)
+            {
+                _pvpZoneLogged = true;
+                Service.Logger.Information($"[PredMit] PvP 區域（{World.CurrentZone}）不推預測減傷。");
+            }
+            return;
+        }
 
         var im = Imminent();
         var tankbusterIn = im.Tankbuster;
