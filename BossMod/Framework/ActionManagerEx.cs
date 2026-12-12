@@ -79,6 +79,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
     private readonly ChanneledMovementTweak _channelTweak = new();
     private readonly DashInterceptTweak _dashIntercept;
     private readonly DashDodgeTweak _dashDodge;
+    private readonly LongLockHintTweak _lockHint;
 
     private readonly HookAddress<ActionManager.Delegates.Update> _updateHook;
     private readonly HookAddress<ActionManager.Delegates.UseAction> _useActionHook;
@@ -137,6 +138,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
         _slidecastMarkerTweak = new(_castTimeTweak); // shares the reduction record, so the drawn window always matches the one CalculateDesiredOrientation uses
         _dashIntercept = new(ws);
         _dashDodge = new(ws, (action, target) => GetActionStatus(action, target), DashPathBlocked, DashDodgeTweak.VnavNearestPoint);
+        _lockHint = new(ws, hints);
 
         Service.Log($"[AMEx] ActionManager singleton address = 0x{(ulong)_inst:X}");
         _updateHook = new(ActionManager.Addresses.Update, UpdateDetour);
@@ -176,6 +178,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
         _castTimeTweak.Dispose();
         _queueWindowTweak.Dispose();
         _lineOfSightTweak.Dispose();
+        _lockHint.Dispose();
     }
 
     // ImGui overlay on top of the player's own cast bar; no-op unless explicitly enabled, and it neither reads nor writes any BossMod state
@@ -200,6 +203,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
             _movement.ExternalHoldActive, _movement.PauseKeyHeld, _aiConfig.PauseKeyYieldsToDanger) : null;
         LogCastHazardStill(stillReason);
         _manualQueue.UpdateCastHazard(aiHolds && stillReason == null); // 會呼叫模組的形狀函式，排最後：擲例外不影響上面兩項
+        _lockHint.Update(); // 只提示；與上一行同樣呼叫形狀函式，上一行擲例外時這一幀跳過、請求過期就作廢
     }
 
     private readonly AI.AIConfig _aiConfig = Service.Config.Get<AI.AIConfig>();

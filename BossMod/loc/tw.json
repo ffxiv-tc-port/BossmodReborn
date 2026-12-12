@@ -1157,6 +1157,12 @@
   "Only while BossMod's AI is enabled. Uses the same \"walking would be too late\" check and the same margin slider as the dash dodge above: when no dash can be used (or the dash dodge is off), BossMod uses Sprint instead. No target is needed.\n\nNever fires in PvP, while Sprint is already active, while you steer manually, while vnavmesh is walking a route, while mounted or casting, with a knockback pending, or while the escape hatch key is held.\n\nWorks even with \"Forbid actions\" on, because it is a dodge, not part of the rotation. The AI may therefore use up Sprint's cooldown before you get to press it yourself.": {
     "message": "只在 BossMod 的 AI 啟用時生效。和上面的位移閃避用同一個「走路來不及」判定與同一個餘裕門檻：沒有能放的位移技（或位移閃避關著）時，BossMod 會改用衝刺。不需要目標。\n\nPvP 中、身上已有衝刺狀態、您正在手動移動、vnavmesh 正在走路線、騎乘中、詠唱中、身上有待生效的擊退，或按住逃生鍵（「詠唱期間允許移動需按住的按鍵」）時一律不放。\n\n即使開了「禁止技能」也會生效，因為這是閃避，不是輸出循環的一部分。所以您自己想按衝刺時，冷卻可能已經被 AI 用掉。"
   },
+  "Warn when a long animation lock would leave you unable to dodge (read tooltip!)": {
+    "message": "長動作鎖會躲不開時提示（請看說明！）"
+  },
+  "When an action that keeps you from moving for a long time goes off - limit breaks: the cast plus up to about 8 seconds of animation lock - BossMod checks the danger zones it already knows about. If standing where you are for that whole time would leave you inside one that goes off before you could walk out, it prints one line in chat. For actions with a cast bar you can still cancel by moving during the cast.\n\nOnly a warning: the action is never blocked, delayed or changed, no matter who pressed it (you, another plugin or BossMod's own rotation). Nothing is printed without a known danger zone, or when the zone has no known timing. Lock lengths come from BossMod's own action table; only actions with at least 3 seconds of lock are checked.": {
+    "message": "放出後很久不能移動的技能（極限技：詠唱加上最多約 8 秒的動作鎖）放出時，BossMod 會檢查它已知的危險區：如果在原地站完這段時間，會在走得出去之前被其中一個打到，就在聊天欄提示一行。有詠唱條的技能仍可在詠唱中移動來取消。\n\n只是提示：不論是誰按的（您、其他插件或 BossMod 自己的循環），技能都不會被擋下、延後或改變。沒有已知危險區、或危險區的生效時間未知時不會提示。動作鎖長度取自 BossMod 自己的技能表，只檢查動作鎖 3 秒以上的技能。"
+  },
   "Auto misdirection: prevent movement under misdirection if angle between normal movement and misdirected is greater than this threshold (set to 180 to disable).": {
     "message": "自動誤導：若正常移動方向與誤導方向的夾角大於此閾值則禁止移動（設為 180 停用）。"
   },

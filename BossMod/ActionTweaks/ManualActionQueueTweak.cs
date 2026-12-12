@@ -202,7 +202,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         }
     }
 
-    private static float LockAfterUse(ActionID action) => action == RageAction ? RageLockSeconds : 0f;
+    internal static float LockAfterUse(ActionID action) => action == RageAction ? RageLockSeconds : 0f;
 
     /// <summary>詠唱讓位的判準（與 Push 退回一般佇列同一條）：有詠唱時間、且唸完會晚於這一幀的讓位期限。期限 MaxValue＝讓位沒在算。</summary>
     public static bool IsCastYieldHeld(DateTime now, float castTime, DateTime castDeadline)

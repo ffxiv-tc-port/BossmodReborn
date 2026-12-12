@@ -130,6 +130,10 @@ public sealed class ActionTweaksConfig : ConfigNode
     [PropertyDisplay("Sprint when walking out would be too late (read tooltip!)", tooltip: "Only while BossMod's AI is enabled. Uses the same \"walking would be too late\" check and the same margin slider as the dash dodge above: when no dash can be used (or the dash dodge is off), BossMod uses Sprint instead. No target is needed.\n\nNever fires in PvP, while Sprint is already active, while you steer manually, while vnavmesh is walking a route, while mounted or casting, with a knockback pending, or while the escape hatch key is held.\n\nWorks even with \"Forbid actions\" on, because it is a dodge, not part of the rotation. The AI may therefore use up Sprint's cooldown before you get to press it yourself.")]
     public bool DashDodgeSprint = true;
 
+    // 預設開：只發提示、不擋技能；既有存檔沒有這個鍵，也會拿到開。
+    [PropertyDisplay("Warn when a long animation lock would leave you unable to dodge (read tooltip!)", tooltip: "When an action that keeps you from moving for a long time goes off - limit breaks: the cast plus up to about 8 seconds of animation lock - BossMod checks the danger zones it already knows about. If standing where you are for that whole time would leave you inside one that goes off before you could walk out, it prints one line in chat. For actions with a cast bar you can still cancel by moving during the cast.\n\nOnly a warning: the action is never blocked, delayed or changed, no matter who pressed it (you, another plugin or BossMod's own rotation). Nothing is printed without a known danger zone, or when the zone has no known timing. Lock lengths come from BossMod's own action table; only actions with at least 3 seconds of lock are checked.")]
+    public bool LongLockHazardHint = true;
+
     [PropertyDisplay("Automatically manage auto attacks", tooltip: "This setting prevents starting autos early during countdown, starts them automatically at pull, when switching targets and when using any actions that don't explicitly cancel autos.")]
     public bool AutoAutos = false;
 
