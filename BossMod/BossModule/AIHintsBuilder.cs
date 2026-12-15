@@ -135,7 +135,7 @@ public sealed class AIHintsBuilder : IDisposable
         hints.Clear();
         hints.SeverityObserver = _severityObserver;
         if (moveImminent || player?.PendingKnockbacks.Count > 0)
-            hints.MaxCastTime = 0;
+            hints.LimitMaxCastTime(0, AIHints.CastLimitSource.Hazard);
         if (player != null)
         {
             var playerAssignment = _config[_ws.Party.Members[playerSlot].ContentId];

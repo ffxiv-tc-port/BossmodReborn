@@ -206,6 +206,8 @@ sealed class IPCProvider : IDisposable
         Register("Hints.NextHighRaidwideIn", () => IpcFrameworkGate.Get("Hints.NextHighRaidwideIn", nextHighRaidwideIn, float.MaxValue));
 
         Register("Hints.MaxCastTime", () => hints.MaxCastTime);
+        // 0＝沒有限制、1＝危險算出的（有任何一個就是 1）、2＝只有預設策略寫的（例 Cast=FinishInstants 每幀寫 0）；語意見 AIHints.CastLimitSource
+        Register("Hints.MaxCastTimeSource", () => (int)hints.MaxCastTimeSource);
 
         // 上游把「取消詠唱」的成因拆成 Mechanic／Other 兩個欄位，我方樹仍是單一 AIHints.ForceCancelCast。
         // 這裡把上游的四個名字全部註冊，Mechanic 與 Other 回同一個 bool：對呼叫端只會偏保守（該取消時一定為 true），不會漏報。

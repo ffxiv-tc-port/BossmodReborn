@@ -466,7 +466,7 @@ public sealed class NormalMovement : RotationModule
         var castStrategy = castOpt.As<CastStrategy>();
         if (castStrategy is CastStrategy.FinishInstants or CastStrategy.DropInstants)
         {
-            Hints.MaxCastTime = 0;
+            Hints.LimitMaxCastTime(0, AIHints.CastLimitSource.Strategy);
             Hints.ForceCancelCast |= castStrategy == CastStrategy.DropInstants;
         }
 
@@ -702,7 +702,8 @@ public sealed class NormalMovement : RotationModule
             CastStrategy.Greedy => float.MaxValue,
             _ => 0,
         };
-        Hints.MaxCastTime = Math.Max(0, Math.Min(Hints.MaxCastTime, maxCastTime));
+        // Leeway 是尋路算出的危險餘裕＝危險類；其餘是預設裡寫死的策略
+        Hints.LimitMaxCastTime(maxCastTime, castStrategy == CastStrategy.Leeway ? AIHints.CastLimitSource.Hazard : AIHints.CastLimitSource.Strategy);
         Hints.ForceCancelCast |= castStrategy == CastStrategy.DropMove;
         if (castStrategy is CastStrategy.Leeway && Player.CastInfo is { } castInfo)
         {

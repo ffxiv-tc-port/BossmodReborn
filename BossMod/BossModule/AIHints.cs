@@ -209,6 +209,19 @@ public sealed class AIHints
     // maximal time we can spend casting before we need to move
     // this is used by the action queue to skip casts that we won't be able to finish and execute lower-priority fallback actions instead
     public float MaxCastTime = float.MaxValue;
+    // 這一幀誰限制了 MaxCastTime（IPC Hints.MaxCastTimeSource 照值回傳，已出貨的值不可改語意）：只要有危險類寫入就是 Hazard，
+    // 只有策略類寫入才是 Strategy ⇒ 呼叫端看到 Strategy 可以確定沒有危險在限制詠唱。
+    public enum CastLimitSource { None = 0, Hazard = 1, Strategy = 2 }
+    public CastLimitSource MaxCastTimeSource;
+
+    /// <summary>MaxCastTime 只降不升、不低於 0（與各寫入點原本的式子逐值相同），並記下來源；seconds 為 float.MaxValue＝沒有限制、不記來源。</summary>
+    public void LimitMaxCastTime(float seconds, CastLimitSource source)
+    {
+        MaxCastTime = Math.Max(0, Math.Min(MaxCastTime, seconds));
+        if (seconds != float.MaxValue && (source == CastLimitSource.Hazard || MaxCastTimeSource == CastLimitSource.None))
+            MaxCastTimeSource = source;
+    }
+
     public bool ForceCancelCast;
 
     // actions that we want to be executed, gathered from various sources (manual input, autorotation, planner, ai, modules, etc.)
@@ -275,6 +288,7 @@ public sealed class AIHints
         PredictedDamage.Clear();
         ShouldCleanse.Reset();
         MaxCastTime = float.MaxValue;
+        MaxCastTimeSource = CastLimitSource.None;
         ForceCancelCast = false;
         ActionsToExecute.Clear();
         StatusesToCancel.Clear();

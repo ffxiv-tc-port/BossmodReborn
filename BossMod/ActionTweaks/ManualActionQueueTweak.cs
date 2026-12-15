@@ -957,7 +957,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
             _castHazardLatched = true;
         }
         if (_castDeadline != DateTime.MaxValue)
-            hints.MaxCastTime = Math.Min(hints.MaxCastTime, Math.Max(0f, (float)(_castDeadline - now).TotalSeconds));
+            hints.LimitMaxCastTime((float)(_castDeadline - now).TotalSeconds, AIHints.CastLimitSource.Hazard);
     }
 
     // 只取消技能的詠唱（坐騎、道具不碰）；刻意不取消傳送 5／返回 6／新月島亞返回 41343：別的插件會自動重試、取消會跟它來回，

@@ -495,7 +495,7 @@ public sealed class DeepDungeonAI : AIBase
         // 施法職業在退避途中只出瞬發。讀條時 AI 完全不移動
         // （NavigationDecision 跳過目標區、AIController 禁移動），不設這個的話風箏窗口只剩 GCD 間隙。
         if (OptedIn(strategy, Track.KiteInstantOnly))
-            Hints.MaxCastTime = 0;
+            Hints.LimitMaxCastTime(0, AIHints.CastLimitSource.Strategy);
 
         // 退避途中允許衝刺。目的是多拉一點喘息距離、少挨幾下，不是逃脫。
         if (OptedIn(strategy, Track.KiteSprint))
