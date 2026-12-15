@@ -38,13 +38,27 @@ class Douse(BossModule module) : Components.VoidzoneAtCastTarget(module, 8f, (ui
 }
 class DousePuddle(BossModule module) : BossComponent(module)
 {
-    private readonly Actor[] puddles = Douse.GetVoidzones(module);
+    // 水窪在戰鬥中才生成，元件建立時還沒有 ⇒ 每幀 Update 重收，不可在建構時取快照
+    private readonly List<Actor> puddles = new(4);
+
+    public override void Update()
+    {
+        puddles.Clear();
+        var enemies = Module.Enemies((uint)OID.Voidzone);
+        var count = enemies.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var z = enemies[i];
+            if (z.EventState != 7)
+                puddles.Add(z);
+        }
+    }
 
     private bool BossInPuddle
     {
         get
         {
-            var len = puddles.Length;
+            var len = puddles.Count;
             for (var i = 0; i < len; ++i)
             {
                 if (Module.PrimaryActor.Position.InCircle(puddles[i].Position, 8f + Module.PrimaryActor.HitboxRadius))
@@ -76,7 +90,7 @@ class DousePuddle(BossModule module) : BossComponent(module)
             // yulunggu tank distance seems to be around 2-2.5y, but from testing, 3y minimum is needed to move it out of the puddle, either because of rasterization shenanigans or netcode
             var effTankDist = Module.PrimaryActor.HitboxRadius + tankDist + 1;
 
-            var len = puddles.Length;
+            var len = puddles.Count;
             var puddlez = new Func<WPos, float>[len];
             for (var i = 0; i < len; ++i)
                 puddlez[i] = ShapeDistance.Circle(puddles[i].Position, effPuddleSize + effTankDist);
