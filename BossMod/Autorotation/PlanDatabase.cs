@@ -1,4 +1,5 @@
-﻿using System.IO;
+﻿using Dalamud.Utility;
+using System.IO;
 using System.Text.Json;
 
 namespace BossMod.Autorotation;
@@ -103,6 +104,10 @@ public sealed class PlanDatabase
             catch (Exception ex)
             {
                 Service.Log($"Failed to parse plan database '{_manifestPath}': {ex}");
+                // 計畫本身是各自的檔、不受影響；清單檔記的是排序與目前選用哪一份，下次改計畫時會整份覆寫
+                var saved = UnreadableFileBackup.Backup(_manifestPath.FullName, out var backup, out var error) != UnreadableFileBackup.Result.Failed;
+                Service.Logger?.Information($"[Autorotation] 冷卻計畫清單 {_manifestPath.Name} 讀不進來（{ex.GetType().Name}: {ex.Message}），這次的計畫排序與選用狀態用預設；"
+                    + (saved ? $"原檔已另存為 {backup}。" : $"另存原檔失敗: {error}，存檔前會再試一次，另存不成就不覆寫。"));
             }
         }
 
@@ -122,8 +127,22 @@ public sealed class PlanDatabase
         ListModifed.Fire(encounter, cls);
         try
         {
-            using var fstream = new FileStream(_manifestPath.FullName, FileMode.Create, FileAccess.Write, FileShare.Read);
-            using var jwriter = Serialization.WriteJson(fstream);
+            UnreadableFileBackup.RequireBackup(_manifestPath.FullName);
+            FilesystemUtil.WriteAllBytesSafe(_manifestPath.FullName, SerializeManifest());
+            Service.Log($"Manifest saved successfully to '{_manifestPath.FullName}'");
+        }
+        catch (Exception ex)
+        {
+            LogSaveFailed(_manifestPath.Name, ex);
+        }
+    }
+
+    // 先序列化完整內容再原子換名：序列化中途擲例外時原檔不動（原本 FileMode.Create 會先截空）
+    private byte[] SerializeManifest()
+    {
+        using var ms = new MemoryStream();
+        using (var jwriter = Serialization.WriteJson(ms))
+        {
             jwriter.WriteStartObject();
             jwriter.WriteNumber("version", 0);
             jwriter.WriteStartObject("payload");
@@ -150,13 +169,12 @@ public sealed class PlanDatabase
             }
             jwriter.WriteEndObject();
             jwriter.WriteEndObject();
-            Service.Log($"Manifest saved successfully to '{_manifestPath.FullName}'");
         }
-        catch (Exception ex)
-        {
-            Service.Log($"Failed to write manifest to '{_manifestPath.FullName}': {ex}");
-        }
+        return ms.ToArray();
     }
+
+    private static void LogSaveFailed(string file, Exception ex)
+        => Service.Logger?.Warning($"[Autorotation] 冷卻計畫 {file} 存檔失敗，這次的改動沒有存進去，原檔仍是上一份完整內容。{ex.GetType().Name}: {ex.Message}");
 
     // either existing or modified should be non-null
     public void ModifyPlan(Plan? existing, Plan? modified)
@@ -208,7 +226,7 @@ public sealed class PlanDatabase
         }
         catch (Exception ex)
         {
-            Service.Log($"Failed to write database to '{filename}': {ex}");
+            LogSaveFailed(Path.GetFileName(filename), ex);
         }
     }
 

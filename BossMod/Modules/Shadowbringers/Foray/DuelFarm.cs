@@ -1,4 +1,4 @@
-﻿using ImGuiNET;
+﻿using Dalamud.Bindings.ImGui;
 using System.Reflection;
 
 namespace BossMod.Shadowbringers.Foray;
@@ -38,9 +38,20 @@ public abstract class DuelFarm<Duel> : ZoneModule where Duel : struct, Enum
 
     private readonly EventSubscriptions _subscriptions;
 
-    private static DuelAttribute? GetAttr(Enum nm) => nm.GetType().GetField(nm.ToString())?.GetCustomAttribute<DuelAttribute>();
-    private static uint GetFateID(Enum nm) => GetAttr(nm)?.FateID ?? 0;
-    private static uint GetPrepID(Enum nm) => GetAttr(nm)?.PrepNameID ?? 0;
+    // 每幀都會查；反射結果按列舉值快取一次，查詢不配置。
+    private static readonly Dictionary<Duel, DuelAttribute?> _attrCache = BuildAttrCache();
+
+    private static Dictionary<Duel, DuelAttribute?> BuildAttrCache()
+    {
+        var cache = new Dictionary<Duel, DuelAttribute?>();
+        foreach (var f in typeof(Duel).GetFields(BindingFlags.Public | BindingFlags.Static))
+            cache.TryAdd((Duel)f.GetValue(null)!, f.GetCustomAttribute<DuelAttribute>());
+        return cache;
+    }
+
+    private static DuelAttribute? GetAttr(Duel nm) => _attrCache.GetValueOrDefault(nm);
+    private static uint GetFateID(Duel nm) => GetAttr(nm)?.FateID ?? 0;
+    private static uint GetPrepID(Duel nm) => GetAttr(nm)?.PrepNameID ?? 0;
 
     protected abstract Duel FarmTarget { get; set; }
 
@@ -122,11 +133,11 @@ public abstract class DuelFarm<Duel> : ZoneModule where Duel : struct, Enum
 
         var modified = false;
 
-        ImGui.SetNextItemWidth(200);
-        modified |= ImGui.DragFloat("Max distance to look for new mobs", ref globalConfig.MaxPullDistance, 1, 20, 120);
-        ImGui.SetNextItemWidth(200);
-        modified |= ImGui.DragInt("Max mobs to pull (set to 0 for no limit)", ref globalConfig.MaxPullCount, 1, 0, 30);
-        modified |= ImGui.Checkbox("Assist mode (only attack mobs that are already in combat)", ref globalConfig.AssistMode);
+        ImGui.SetNextItemWidth(UiScale.Px(200));
+        modified |= ImGui.DragFloat(Loc.T("Max distance to look for new mobs") + "###MaxPullDistance", ref globalConfig.MaxPullDistance, 1, 20, 120);
+        ImGui.SetNextItemWidth(UiScale.Px(200));
+        modified |= ImGui.DragInt(Loc.T("Max mobs to pull (set to 0 for no limit)") + "###MaxPullCount", ref globalConfig.MaxPullCount, 1, 0, 30);
+        modified |= ImGui.Checkbox(Loc.T("Assist mode (only attack mobs that are already in combat)") + "###AssistMode", ref globalConfig.AssistMode);
 
         if (modified)
             globalConfig.Modified.Fire();

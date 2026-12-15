@@ -23,6 +23,13 @@ public sealed class PropertyDisplayAttribute(string label, uint color = 0, strin
     public bool Separator { get; } = separator;
 }
 
+// 子設定：依附的 bool 欄位（同一個設定類別）關著時，這一項縮排並停用；說明圖示照樣可以 hover
+[AttributeUsage(AttributeTargets.Field)]
+public sealed class PropertyDependsOnAttribute(string field) : Attribute
+{
+    public string Field { get; } = field;
+}
+
 // attribute that specifies combobox should be used for displaying int/bool property
 [AttributeUsage(AttributeTargets.Field)]
 public sealed class PropertyComboAttribute(string[] values) : Attribute
@@ -58,6 +65,17 @@ public abstract class ConfigNode
     [JsonIgnore]
     public Event Modified = new();
 
+    /// <summary>
+    /// 畫在所有設定項<b>之前</b>的內容；預設什麼都不畫。
+    /// </summary>
+    /// <remarks>
+    /// 存在的理由是 <see cref="DrawCustom"/> 在屬性迴圈<b>之後</b>才被呼叫，
+    /// 只能把東西放在頁面底部。前置條件（「這一整頁的選項需要先滿足 X 才會動作」）
+    /// 放在所有選項下面等於沒說 —— 使用者是先看到選項才捲到底的。
+    /// <para>⚠️ 預設空實作，對沒有覆寫的設定節點零影響。</para>
+    /// </remarks>
+    public virtual void DrawHeader(UITree tree, WorldState ws) { }
+
     // draw custom contents; override this for complex config nodes
     public virtual void DrawCustom(UITree tree, WorldState ws) { }
 
@@ -84,9 +102,15 @@ public abstract class ConfigNode
         return _fieldsCache[t] = discoveredFields[..index];
     }
 
+    /// <summary>上一次 <see cref="Deserialize"/> 讀不懂而留原值的欄位（「欄位名: 原因」）；null＝全部讀進來。</summary>
+    /// <remarks>刻意記錄而不拋出：覆寫 Deserialize 的節點在 base 之後的修正（陣列補長度、舊鍵換算）要照樣跑。</remarks>
+    [JsonIgnore]
+    internal List<string>? DeserializeFieldErrors;
+
     // deserialize fields from json; default implementation should work fine for most cases
     public virtual void Deserialize(JsonElement j, JsonSerializerOptions ser)
     {
+        DeserializeFieldErrors = null;
         var type = GetType();
         foreach (var jfield in j.EnumerateObject())
         {
@@ -98,10 +122,18 @@ public abstract class ConfigNode
                 if (field.GetCustomAttribute<JsonIgnoreAttribute>() != null)
                     continue;
 
-                var value = jfield.Value.Deserialize(field.FieldType, ser);
-                if (value != null)
+                // 逐欄隔離：一個欄位的值讀不懂只影響它自己，排在後面的欄位照常讀
+                try
                 {
-                    field.SetValue(this, value);
+                    var value = jfield.Value.Deserialize(field.FieldType, ser);
+                    if (value != null)
+                    {
+                        field.SetValue(this, value);
+                    }
+                }
+                catch (JsonException ex)
+                {
+                    (DeserializeFieldErrors ??= []).Add($"{jfield.Name}: {ex.Message}");
                 }
             }
         }

@@ -31,28 +31,78 @@ public sealed class ConfigRoot
 
     public void LoadFromFile(FileInfo file)
     {
+        // 版本轉換會 MoveTo 改掉 file 的路徑 ⇒ 先抄下原檔路徑
+        var path = file.FullName;
         try
         {
             var data = ConfigConverter.Schema.Load(file);
             using var json = data.document;
             var ser = Serialization.BuildSerializationOptions();
+            var failedNodes = 0;
             foreach (var jconfig in data.payload.EnumerateObject())
             {
-                var type = Type.GetType(jconfig.Name);
-                var node = type != null ? _nodes.GetValueOrDefault(type) : null;
-                node?.Deserialize(jconfig.Value, ser);
+                // 逐節點隔離：一個節點讀到一半擲例外，只有它中斷處之後的欄位留預設值，其他節點照常讀
+                try
+                {
+                    var type = Type.GetType(jconfig.Name);
+                    var node = type != null ? _nodes.GetValueOrDefault(type) : null;
+                    node?.Deserialize(jconfig.Value, ser);
+                    if (node?.DeserializeFieldErrors is { Count: > 0 } fieldErrors)
+                    {
+                        ++failedNodes;
+                        Service.Logger?.Warning($"[Config] 設定節點 {jconfig.Name} 有 {fieldErrors.Count} 個欄位讀不懂，這些欄位用預設值，其他欄位照常讀取：{string.Join("；", fieldErrors)}");
+                    }
+                }
+                catch (Exception e)
+                {
+                    ++failedNodes;
+                    Service.Logger?.Warning($"[Config] 設定節點 {jconfig.Name} 讀到一半失敗：這個節點中斷處之後的欄位用預設值，其他節點照常讀取。{e.GetType().Name}: {e.Message}");
+                }
             }
+            if (failedNodes != 0)
+                BackupUnreadable(path, $"有 {failedNodes} 個設定節點沒有完整讀進來");
         }
         catch (Exception e)
         {
-            Service.Log($"Failed to load config from {file.FullName}: {e}");
+            // 全新安裝（沒有設定檔）照舊只記 Debug；檔案在卻讀不了＝使用者設定會回預設，要看得到
+            if (File.Exists(path))
+            {
+                Service.Logger?.Warning($"Failed to load config from {path}: {e}");
+                BackupUnreadable(path, "設定檔讀取失敗");
+            }
+            else
+                Service.Log($"Failed to load config from {path}: {e}");
         }
     }
 
-    public void SaveToFile(FileInfo file)
+    // 讀檔失敗後下一次存檔會以預設值覆蓋原檔 ⇒ 先複製一份；複製失敗不影響載入，存檔前會再補（RequireBackup）
+    private static void BackupUnreadable(string path, string reason)
     {
+        var name = Path.GetFileName(path);
+        var after = $"之後下一次存檔（改任何設定時）就會用目前的值整份覆寫 {name}。";
+        switch (UnreadableFileBackup.Backup(path, out var backup, out var error))
+        {
+            case UnreadableFileBackup.Result.Created:
+                Service.Logger?.Warning($"[Config] {reason}，原檔已另存為 {backup}。{after}");
+                break;
+            case UnreadableFileBackup.Result.AlreadyBackedUp:
+                Service.Logger?.Warning($"[Config] {reason}，相同內容先前已另存為 {backup}，這次不再另存。{after}");
+                break;
+            default:
+                Service.Logger?.Warning($"[Config] {reason}，另存原檔也失敗: {error}。之後存檔前會再試一次，另存不成就不覆寫 {name}。");
+                break;
+        }
+    }
+
+    public void SaveToFile(FileInfo file) => TrySaveToFile(file);
+
+    // 回傳是否寫成功；失敗記 Warning（型別與訊息），完整堆疊留 Debug
+    public bool TrySaveToFile(FileInfo file)
+    {
+        string? tmp = null;
         try
         {
+            UnreadableFileBackup.RequireBackup(file.FullName);
             var ser = Serialization.BuildSerializationOptions();
             var serializedNodes = new ConcurrentDictionary<Type, string>();
 
@@ -65,26 +115,41 @@ public sealed class ConfigRoot
                 serializedNodes[entry.Key] = Encoding.UTF8.GetString(ms.ToArray());
             });
 
-            using var stream = new FileStream(file.FullName, FileMode.Create, FileAccess.Write, FileShare.None);
-            using var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true });
-
-            writer.WriteStartObject();
-            writer.WriteNumber("Version", ConfigConverter.Schema.CurrentVersion);
-            writer.WritePropertyName("Payload");
-            writer.WriteStartObject();
-
-            foreach (var (t, jsonStr) in serializedNodes)
+            // 先寫完整的暫存檔、落盤後再一次換名蓋過原檔：寫到一半崩潰時原檔仍完整
+            tmp = file.FullName + ".tmp";
+            using (var stream = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                writer.WritePropertyName(t.FullName!);
-                writer.WriteRawValue(jsonStr);
-            }
+                using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true }))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteNumber("Version", ConfigConverter.Schema.CurrentVersion);
+                    writer.WritePropertyName("Payload");
+                    writer.WriteStartObject();
 
-            writer.WriteEndObject();
-            writer.WriteEndObject();
+                    foreach (var (t, jsonStr) in serializedNodes)
+                    {
+                        writer.WritePropertyName(t.FullName!);
+                        writer.WriteRawValue(jsonStr);
+                    }
+
+                    writer.WriteEndObject();
+                    writer.WriteEndObject();
+                }
+                stream.Flush(true);
+            }
+            File.Move(tmp, file.FullName, true);
+            tmp = null;
+            return true;
         }
         catch (Exception e)
         {
+            Service.Logger?.Warning($"[Config] 設定存檔失敗（{e.GetType().Name}: {e.Message}）");
             Service.Log($"Failed to save config to {file.FullName}: {e}");
+            if (tmp != null)
+            {
+                try { File.Delete(tmp); } catch { }
+            }
+            return false;
         }
     }
 
@@ -100,10 +165,19 @@ public sealed class ConfigRoot
         }
         else
         {
+            // 名稱完全相同（不分大小寫）就只取那一個，不因為它同時是別的名稱的子字串而回「Ambiguous」
             List<ConfigNode> matchingNodes = [];
             foreach (var (t, n) in _nodes)
+            {
+                if (string.Equals(t.Name, args[0], StringComparison.CurrentCultureIgnoreCase))
+                {
+                    matchingNodes.Clear();
+                    matchingNodes.Add(n);
+                    break;
+                }
                 if (t.Name.Contains(args[0], StringComparison.CurrentCultureIgnoreCase))
                     matchingNodes.Add(n);
+            }
             if (matchingNodes.Count == 0)
             {
                 result.Add("Config type not found. Valid types:");
@@ -127,8 +201,16 @@ public sealed class ConfigRoot
             {
                 List<FieldInfo> matchingFields = [];
                 foreach (var f in matchingNodes[0].GetType().GetFields().Where(f => f.GetCustomAttribute<PropertyDisplayAttribute>() != null))
+                {
+                    if (string.Equals(f.Name, args[1], StringComparison.CurrentCultureIgnoreCase))
+                    {
+                        matchingFields.Clear();
+                        matchingFields.Add(f);
+                        break;
+                    }
                     if (f.Name.Contains(args[1], StringComparison.CurrentCultureIgnoreCase))
                         matchingFields.Add(f);
+                }
                 if (matchingFields.Count == 0)
                 {
                     result.Add($"Field not found {args[1]}, Valid fields:");

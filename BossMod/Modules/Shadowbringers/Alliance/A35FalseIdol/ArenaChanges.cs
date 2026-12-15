@@ -6,8 +6,18 @@ sealed class ArenaChanges(BossModule module) : Components.GenericAOEs(module)
     private static readonly AOEShapeCircle circleDistortion = new(6f), circleShockWave = new(7f);
     private static readonly AOEShapeRect rect = new(3f, 25f);
     public readonly Polygon[] Towers = new Polygon[2];
+    // Red-girl strip state comes from EnvControl 0x01 (on 0x20001000, off 0x08000001), not from the current bounds:
+    // inferring it from bounds picks the strip variant whenever bounds is towers/plain square.
+    private bool redGirls;
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(AOEs);
+
+    // Strip-cut bounds are centred at z -698.5; the plain square and its holes at the arena centre.
+    private void SetArena(ArenaBounds bounds)
+    {
+        Arena.Bounds = bounds;
+        Arena.Center = bounds is ArenaBoundsComplex complex ? complex.Center : A35FalseIdol.ArenaCenter;
+    }
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
@@ -31,12 +41,12 @@ sealed class ArenaChanges(BossModule module) : Components.GenericAOEs(module)
             if (Towers[0] == default)
             {
                 Towers[0] = new Polygon(caster.Position, 7.5f, 20);
-                Arena.Bounds = new ArenaBoundsComplex(A35FalseIdol.BaseSquare, [Towers[0]]);
+                SetArena(new ArenaBoundsComplex(A35FalseIdol.BaseSquare, [Towers[0]]));
             }
             else
             {
                 Towers[1] = Towers[0] with { Center = caster.Position };
-                Arena.Bounds = new ArenaBoundsComplex(A35FalseIdol.BaseSquare, Towers);
+                SetArena(new ArenaBoundsComplex(A35FalseIdol.BaseSquare, Towers));
                 Array.Clear(Towers);
             }
             if (AOEs.Count != 0)
@@ -46,7 +56,7 @@ sealed class ArenaChanges(BossModule module) : Components.GenericAOEs(module)
         }
         else if (id == (uint)AID.Towerfall)
         {
-            Arena.Bounds = A35FalseIdol.ArenaP2;
+            SetArena(A35FalseIdol.ArenaP2);
         }
     }
 
@@ -58,36 +68,22 @@ sealed class ArenaChanges(BossModule module) : Components.GenericAOEs(module)
             {
                 case 0x02000100u:
                     AOEs.Clear();
-                    if (Arena.Bounds == A35FalseIdol.ArenaP2)
-                    {
-                        Arena.Bounds = A35FalseIdol.DistortionArena;
-                    }
-                    else
-                    {
-                        Arena.Bounds = A35FalseIdol.RedGirlsDistortionArena;
-                    }
+                    SetArena(redGirls ? A35FalseIdol.RedGirlsDistortionArena : A35FalseIdol.DistortionArena);
                     break;
                 case 0x00800001u:
-                    if (Arena.Bounds == A35FalseIdol.DistortionArena)
-                    {
-                        Arena.Bounds = A35FalseIdol.ArenaP2;
-                    }
-                    else
-                    {
-                        Arena.Bounds = A35FalseIdol.RedGirlsArena;
-                    }
+                    SetArena(redGirls ? A35FalseIdol.RedGirlsArena : A35FalseIdol.ArenaP2);
                     break;
                 case 0x08000001u:
-                    Arena.Bounds = A35FalseIdol.ArenaP2;
-                    Arena.Center = A35FalseIdol.ArenaCenter;
+                    redGirls = false;
+                    SetArena(A35FalseIdol.ArenaP2);
                     break;
                 case 0x80004000u:
                     AOEs.Add(new(rect, new(-700f, -725f), default, WorldState.FutureTime(10d)));
                     break;
                 case 0x20001000u:
                     AOEs.Clear();
-                    Arena.Bounds = A35FalseIdol.RedGirlsArena;
-                    Arena.Center = A35FalseIdol.RedGirlsArena.Center;
+                    redGirls = true;
+                    SetArena(A35FalseIdol.RedGirlsArena);
                     break;
             }
         }

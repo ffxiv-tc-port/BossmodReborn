@@ -6,10 +6,15 @@ public sealed class ActorState : IEnumerable<Actor>
 {
     public readonly Dictionary<ulong, Actor> Actors = [];
 
-    public IEnumerator<Actor> GetEnumerator() => Actors.Values.GetEnumerator();
+    // foreach 走這個公開的結構列舉器（不裝箱、每次 foreach 不配置）；LINQ 等走介面的呼叫照舊。順序與介面版相同（同一個字典的 Values）。
+    public Dictionary<ulong, Actor>.ValueCollection.Enumerator GetEnumerator() => Actors.Values.GetEnumerator();
+    IEnumerator<Actor> IEnumerable<Actor>.GetEnumerator() => Actors.Values.GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => Actors.Values.GetEnumerator();
 
     public const uint StatusIDDirectionalDisregard = 3808u;
+
+    /// <summary>待生效效果（傷害、治療、狀態）沒等到確認時，從收到招式效果起保留的秒數。</summary>
+    public const double PendingEffectLifetime = 3d;
 
     public Actor? Find(ulong instanceID) => instanceID is not 0u and not 0xE0000000 ? Actors.GetValueOrDefault(instanceID) : null;
 
@@ -17,6 +22,7 @@ public sealed class ActorState : IEnumerable<Actor>
     // in addition to worldstate's modification event, extra event with actor pointer is dispatched for all actor events
     public abstract record class Operation(ulong InstanceID) : WorldState.Operation
     {
+        public ulong InstanceID { get; private protected set; } = InstanceID; // 可寫只為了 OpMove.Refill
         protected abstract void ExecActor(WorldState ws, Actor actor);
         protected override void Exec(WorldState ws)
         {
@@ -36,6 +42,8 @@ public sealed class ActorState : IEnumerable<Actor>
                 ops.Add(new OpDead(instanceID, true));
             if (act.InCombat)
                 ops.Add(new OpCombat(instanceID, true));
+            if (act.IsTreasureFlagOpened)
+                ops.Add(new OpTreasureFlagOpened(instanceID));
             if (act.ModelState != default)
                 ops.Add(new OpModelState(instanceID, act.ModelState));
             if (act.EventState != default)
@@ -77,13 +85,13 @@ public sealed class ActorState : IEnumerable<Actor>
             var castinfo = act.CastInfo;
             if (castinfo != null)
                 act.CastInfo!.ElapsedTime = Math.Min(castinfo.ElapsedTime + frame.Duration, castinfo.AdjustedTotalTime);
-            RemovePendingEffects(act, (in p) => p.Expiration < ts);
+            RemoveExpiredPendingEffects(act, ts);
         }
     }
 
     private void AddPendingEffects(Actor source, ActorCastEvent ev, DateTime timestamp)
     {
-        var expiration = timestamp.AddSeconds(3d);
+        var expiration = timestamp.AddSeconds(PendingEffectLifetime);
         var count = ev.Targets.Count;
         for (var i = 0; i < count; ++i)
         {
@@ -140,6 +148,91 @@ public sealed class ActorState : IEnumerable<Actor>
         target.PendingDispels.RemoveAll(e => predicate(e.Effect));
         target.PendingKnockbacks.RemoveAll(e => predicate(e));
     }
+
+    // Tick 每幀對每個 actor 都呼叫，走 RemovePendingEffects 每次要配 1 個閉包＋5 個委派；這裡是不配置的版本。
+    // 結果與 RemovePendingEffects(target, (in p) => p.Expiration < ts) 逐項相同，五個清單的處理順序也相同。
+    private static void RemoveExpiredPendingEffects(Actor target, DateTime ts)
+    {
+        RemoveExpired<PendingEffectDelta, DeltaExpiration>(target.PendingHPDifferences, ts);
+        RemoveExpired<PendingEffectDelta, DeltaExpiration>(target.PendingMPDifferences, ts);
+        RemoveExpired<PendingEffectStatusExtra, StatusExtraExpiration>(target.PendingStatuses, ts);
+        RemoveExpired<PendingEffectStatus, StatusExpiration>(target.PendingDispels, ts);
+        RemoveExpired<PendingEffect, KnockbackExpiration>(target.PendingKnockbacks, ts);
+    }
+
+    // 與 List<T>.RemoveAll 同語意：依索引順序逐項判斷、留下的項維持原相對順序、沒刪到東西時不動 list（version 也不變）。
+    private static void RemoveExpired<T, TExpiration>(List<T> list, DateTime ts) where TExpiration : struct, IPendingExpiration<T>
+    {
+        var items = CollectionsMarshal.AsSpan(list);
+        var kept = 0;
+        for (var i = 0; i < items.Length; ++i)
+        {
+            if (TExpiration.Of(in items[i]) < ts)
+                continue;
+            if (kept != i)
+                items[kept] = items[i];
+            ++kept;
+        }
+        if (kept != items.Length)
+            list.RemoveRange(kept, items.Length - kept);
+    }
+
+    // OpEffectResult 每次確認都走：與 RemovePendingEffects(target, (in p) => p.GlobalSequence == seq && p.TargetIndex == targetIndex) 逐項相同、處理順序相同，不配置。
+    private static void RemoveConfirmedPendingEffects(Actor target, uint seq, int targetIndex)
+    {
+        RemoveConfirmed<PendingEffectDelta, DeltaHeader>(target.PendingHPDifferences, seq, targetIndex);
+        RemoveConfirmed<PendingEffectDelta, DeltaHeader>(target.PendingMPDifferences, seq, targetIndex);
+        RemoveConfirmed<PendingEffectStatusExtra, StatusExtraHeader>(target.PendingStatuses, seq, targetIndex);
+        RemoveConfirmed<PendingEffectStatus, StatusHeader>(target.PendingDispels, seq, targetIndex);
+        RemoveConfirmed<PendingEffect, KnockbackHeader>(target.PendingKnockbacks, seq, targetIndex);
+    }
+
+    // 與 RemoveExpired 同一套就地壓縮（＝List<T>.RemoveAll 的語意），只是判斷換成序號與目標索引。
+    private static void RemoveConfirmed<T, THeader>(List<T> list, uint seq, int targetIndex) where THeader : struct, IPendingHeader<T>
+    {
+        var items = CollectionsMarshal.AsSpan(list);
+        var kept = 0;
+        for (var i = 0; i < items.Length; ++i)
+        {
+            var h = THeader.Of(in items[i]);
+            if (h.GlobalSequence == seq && h.TargetIndex == targetIndex)
+                continue;
+            if (kept != i)
+                items[kept] = items[i];
+            ++kept;
+        }
+        if (kept != items.Length)
+            list.RemoveRange(kept, items.Length - kept);
+    }
+
+    // 與 RemoveAll(s => s.StatusId == statusId && s.Effect.SourceInstanceId == sourceId) 同語意（同一套就地壓縮），不配置委派。
+    private static void RemovePendingStatus(List<PendingEffectStatusExtra> list, uint statusId, ulong sourceId)
+    {
+        var items = CollectionsMarshal.AsSpan(list);
+        var kept = 0;
+        for (var i = 0; i < items.Length; ++i)
+        {
+            if (items[i].StatusId == statusId && items[i].Effect.SourceInstanceId == sourceId)
+                continue;
+            if (kept != i)
+                items[kept] = items[i];
+            ++kept;
+        }
+        if (kept != items.Length)
+            list.RemoveRange(kept, items.Length - kept);
+    }
+
+    private interface IPendingHeader<T> { static abstract PendingEffect Of(in T item); }
+    private readonly struct DeltaHeader : IPendingHeader<PendingEffectDelta> { public static PendingEffect Of(in PendingEffectDelta item) => item.Effect; }
+    private readonly struct StatusExtraHeader : IPendingHeader<PendingEffectStatusExtra> { public static PendingEffect Of(in PendingEffectStatusExtra item) => item.Effect; }
+    private readonly struct StatusHeader : IPendingHeader<PendingEffectStatus> { public static PendingEffect Of(in PendingEffectStatus item) => item.Effect; }
+    private readonly struct KnockbackHeader : IPendingHeader<PendingEffect> { public static PendingEffect Of(in PendingEffect item) => item; }
+
+    private interface IPendingExpiration<T> { static abstract DateTime Of(in T item); }
+    private readonly struct DeltaExpiration : IPendingExpiration<PendingEffectDelta> { public static DateTime Of(in PendingEffectDelta item) => item.Effect.Expiration; }
+    private readonly struct StatusExtraExpiration : IPendingExpiration<PendingEffectStatusExtra> { public static DateTime Of(in PendingEffectStatusExtra item) => item.Effect.Expiration; }
+    private readonly struct StatusExpiration : IPendingExpiration<PendingEffectStatus> { public static DateTime Of(in PendingEffectStatus item) => item.Effect.Expiration; }
+    private readonly struct KnockbackExpiration : IPendingExpiration<PendingEffect> { public static DateTime Of(in PendingEffect item) => item.Expiration; }
 
     // implementation of operations
     public Event<Actor> Added = new();
@@ -243,6 +336,17 @@ public sealed class ActorState : IEnumerable<Actor>
     public Event<Actor> Moved = new();
     public sealed record class OpMove(ulong InstanceID, Vector4 PosRot) : Operation(InstanceID)
     {
+        public Vector4 PosRot { get; private set; } = PosRot;
+
+        // 契約同 WorldState.OpFrameStart.Refill：只給即時同步路徑重填同一個實例，收到它的訂閱者當場用完、不留著；重播路徑每筆仍各自新建。
+        internal OpMove Refill(ulong instanceID, Vector4 posRot)
+        {
+            Timestamp = default;
+            InstanceID = instanceID;
+            PosRot = posRot;
+            return this;
+        }
+
         protected override void ExecActor(WorldState ws, Actor actor)
         {
             actor.PosRot = PosRot;
@@ -463,7 +567,7 @@ public sealed class ActorState : IEnumerable<Actor>
     {
         protected override void ExecActor(WorldState ws, Actor actor)
         {
-            ws.Actors.RemovePendingEffects(actor, (in PendingEffect p) => p.GlobalSequence == Seq && p.TargetIndex == TargetIndex);
+            RemoveConfirmedPendingEffects(actor, Seq, TargetIndex);
             ws.Actors.EffectResult.Fire(actor, Seq, TargetIndex);
         }
         public override void Write(ReplayRecorder.Output output) => output.EmitFourCC("ER  "u8).EmitActor(InstanceID).Emit(Seq).Emit(TargetIndex);
@@ -484,7 +588,7 @@ public sealed class ActorState : IEnumerable<Actor>
                     actor.Omnidirectional = false;
             }
             actor.Statuses[Index] = Value;
-            actor.PendingStatuses.RemoveAll(s => s.StatusId == Value.ID && s.Effect.SourceInstanceId == Value.SourceID);
+            RemovePendingStatus(actor.PendingStatuses, Value.ID, Value.SourceID);
             if (Value.ID != default)
             {
                 ws.Actors.StatusGain.Fire(actor, Index);
@@ -512,14 +616,14 @@ public sealed class ActorState : IEnumerable<Actor>
             var prevIdx = prev.TargetIndex;
             if (prevSeq != 0 && (prevSeq != Value.GlobalSequence || prevIdx != Value.TargetIndex))
             {
-                if (prev.Effects.Any(eff => eff.Type is >= ActionEffectType.Knockback and <= ActionEffectType.AttractCustom3))
-                    actor.PendingKnockbacks.RemoveAll(e => e.GlobalSequence == prevSeq && e.TargetIndex == prevIdx);
+                if (prev.Effects.AnyOfType(ActionEffectType.Knockback, ActionEffectType.AttractCustom3))
+                    RemoveConfirmed<PendingEffect, KnockbackHeader>(actor.PendingKnockbacks, prevSeq, prevIdx);
                 ws.Actors.IncomingEffectRemove.Fire(actor, Index);
             }
             actor.IncomingEffects[Index] = Value;
             if (Value.GlobalSequence != 0)
             {
-                if (prev.Effects.Any(eff => eff.Type is >= ActionEffectType.Knockback and <= ActionEffectType.AttractCustom3))
+                if (prev.Effects.AnyOfType(ActionEffectType.Knockback, ActionEffectType.AttractCustom3))
                     actor.PendingKnockbacks.Add(new(Value.GlobalSequence, Value.TargetIndex, Value.SourceInstanceId, ws.FutureTime(3d))); // note: sometimes effect can never be applied (eg if source dies shortly after actioneffect), so we need a timeout
                 ws.Actors.IncomingEffectAdd.Fire(actor, Index);
             }
@@ -577,5 +681,19 @@ public sealed class ActorState : IEnumerable<Actor>
     {
         protected override void ExecActor(WorldState ws, Actor actor) => ws.Actors.EventOpenTreasure.Fire(actor);
         public override void Write(ReplayRecorder.Output output) => output.EmitFourCC("OPNT"u8).EmitActor(InstanceID);
+    }
+
+    // 和 EventOpenTreasure（開寶箱封包）分開發：深層迷宮要知道是哪一種訊號先到，才不會把小地圖那一格扣兩次。
+    public Event<Actor> TreasureFlagOpened = new();
+    public sealed record class OpTreasureFlagOpened(ulong InstanceID) : Operation(InstanceID)
+    {
+        protected override void ExecActor(WorldState ws, Actor actor)
+        {
+            if (actor.IsTreasureFlagOpened)
+                return;
+            actor.IsTreasureFlagOpened = true;
+            ws.Actors.TreasureFlagOpened.Fire(actor);
+        }
+        public override void Write(ReplayRecorder.Output output) => output.EmitFourCC("OPNF"u8).EmitActor(InstanceID);
     }
 }

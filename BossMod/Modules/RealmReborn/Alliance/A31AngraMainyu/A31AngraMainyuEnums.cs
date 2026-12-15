@@ -7,24 +7,32 @@ public enum OID : uint
     FinalHourglass = 0xE02, // R1.500, x?
     GrimReaper = 0xE01, // R2.000, x?
     AngraMainyusDaewa = 0xE4E, // R1.800, x?
+    RoulettePointerNE = 0x1E9727, // R2.000
+    RoulettePointerSE = 0x1E9726, // R2.000
+    RoulettePointerSW = 0x1E970C, // R2.000
+    RoulettePointerNW = 0x1E9728, // R2.000
+    DoomPlatformNE = 0x1E9712, // R2.000
+    DoomPlatformNW = 0x1E9711, // R2.000
+    DoomPlatformSE = 0x1E9713, // R2.000
+    DoomPlatformSW = 0x1E9714, // R2.000
 }
 
 public enum AID : uint
 {
     AutoAttack = 3508, // Boss->player, no cast, single-target
     DoubleVision = 3272, // Boss->self, 2.5s cast, range 60 circle
-    IrefulGaze = 3274, // AngraMainyuHelper->self, no cast, ???
-    SullenGaze = 3273, // AngraMainyuHelper->self, no cast, ???
+    IrefulGaze = 3274, // AngraMainyuHelper->self, no cast, range 60 180-degree cone behind boss
+    SullenGaze = 3273, // AngraMainyuHelper->self, no cast, range 60 180-degree cone in front of boss
     Stare = 3280, // Boss->self, no cast, range 60+R width 8 rect
-    Level100Flare1 = 3275, // Boss->location, 4.5s cast, ???
-    Level100Flare2 = 3276, // AngraMainyuHelper->player, no cast, ???
+    Level100Flare1 = 3275, // Boss->location, 4.5s cast, visual only (hits nobody)
+    Level100Flare2 = 3276, // AngraMainyuHelper->player, no cast, range 12 circle centered on icon 44 target, hits only if an even number of players are inside
     MortalGaze1 = 3281, // Boss->self, 3.0s cast, range 60 circle
     MortalGaze2 = 3499, // AngraMainyuHelper->self, 4.5s cast, range 60 circle
     Death = 3279, // GrimReaper->self, no cast, ???
     Thunder = 968, // AngraMainyusDaewa->player, 1.0s cast, single-target
     Paralyze = 1118, // AngraMainyusDaewa->player, 4.0s cast, single-target
-    Level150Death1 = 3277, // Boss->location, 4.5s cast, ???
-    Level150Death2 = 3278, // AngraMainyuHelper->player, no cast, ???
+    Level150Death1 = 3277, // Boss->location, 4.5s cast, visual only (hits nobody)
+    Level150Death2 = 3278, // AngraMainyuHelper->player, no cast, range 12 circle centered on icon 45 target, kills only if the number of players inside is a multiple of 3
     EyesOnMe = 3358, // AngraMainyusDaewa->self, 4.0s cast, range 30+R circle
 }
 
@@ -44,8 +52,8 @@ public enum SID : uint
 
 public enum IconID : uint
 {
-    Icon44 = 44, // player
-    Icon45 = 45, // player
+    Level100Flare = 44, // player, appears with Level100Flare1 cast start
+    Level150Death = 45, // player, appears with Level150Death1 cast start
 }
 
 public enum TetherID : uint

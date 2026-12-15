@@ -5,6 +5,7 @@ sealed class Energy(BossModule module) : Components.GenericAOEs(module)
     private const float Radius = 1f, Length = 3f;
     private static readonly AOEShapeCapsule capsule = new(Radius, Length);
     private readonly List<Actor> _energy = new(26);
+    private readonly List<AOEInstance> _aoes = new(26);
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
@@ -13,13 +14,13 @@ sealed class Energy(BossModule module) : Components.GenericAOEs(module)
         {
             return [];
         }
-        var aoes = new AOEInstance[count];
+        _aoes.Clear();
         for (var i = 0; i < count; ++i)
         {
             var h = _energy[i];
-            aoes[i] = new(capsule, h.Position, h.Rotation);
+            _aoes.Add(new(capsule, h.Position, h.Rotation));
         }
-        return aoes;
+        return CollectionsMarshal.AsSpan(_aoes);
     }
 
     public override void OnActorPlayActionTimelineEvent(Actor actor, ushort id)

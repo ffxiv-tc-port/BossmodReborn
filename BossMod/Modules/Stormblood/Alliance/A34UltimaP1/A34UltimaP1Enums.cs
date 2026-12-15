@@ -15,6 +15,9 @@ public enum OID : uint
     Ramza = 0x2638, // R0.650, x0 (spawn during fight)
     Ruination = 0x263A, // R3.900, x0 (spawn during fight), Part type
     TheThunderGod = 0x262C, // R0.500, x0 (spawn during fight)
+    HammerfallMarker = 0x1EAA61, // R0.500, EventObj, spawns at the Hammerfall impact point when Earth Hammer starts casting
+    ArenaCollision = 0x1EA1A1, // R2.000, EventObj, (600, -600) = Auralight walls, (600, -620) = Ramza's barrier during Ultimate Illusion
+    TowerfallMarker = 0x1EAA62, // R0.500, EventObj, spawns at each Control Tower ~9.4s before Towerfall, rotation = fall direction
 }
 
 public enum AID : uint

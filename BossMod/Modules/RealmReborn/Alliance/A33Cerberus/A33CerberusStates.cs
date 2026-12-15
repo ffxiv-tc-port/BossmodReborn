@@ -5,6 +5,7 @@ class A33CerberusStates : StateMachineBuilder
     public A33CerberusStates(BossModule module) : base(module)
     {
         TrivialPhase()
+            .ActivateOnEnter<PredatorClaws>()
             .ActivateOnEnter<TailBlow>()
             .ActivateOnEnter<Slabber>()
             .ActivateOnEnter<Mini>()
@@ -12,6 +13,11 @@ class A33CerberusStates : StateMachineBuilder
             .ActivateOnEnter<SulphurousBreath2>()
             .ActivateOnEnter<LightningBolt2>()
             .ActivateOnEnter<HoundOutOfHell>()
-            .ActivateOnEnter<Ululation>();
+            .ActivateOnEnter<Ululation>()
+            .ActivateOnEnter<LightningBolt1>()
+            .ActivateOnEnter<SlabberVoidzone>()
+            .ActivateOnEnter<HexEye>()
+            .ActivateOnEnter<BellyArena>()
+            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

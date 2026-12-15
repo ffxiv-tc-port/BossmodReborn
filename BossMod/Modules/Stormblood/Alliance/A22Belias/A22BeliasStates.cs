@@ -6,8 +6,17 @@ class A22BeliasStates : StateMachineBuilder
     {
         TrivialPhase()
             .ActivateOnEnter<TimeEruption>()
-            .ActivateOnEnter<TimeBomb2>()
+            .ActivateOnEnter<TimeBomb>()
             .ActivateOnEnter<Eruption>()
-            .ActivateOnEnter<FireIV>();
+            .ActivateOnEnter<FireIV>()
+            .ActivateOnEnter<PullApart>()
+            .ActivateOnEnter<GigasTethers>()
+            .ActivateOnEnter<Adds>()
+            .ActivateOnEnter<Fire>()
+            .ActivateOnEnter<CrimsonCyclone>()
+            .ActivateOnEnter<CrimsonCycloneBounce>()
+            .ActivateOnEnter<EruptionBait>()
+            .ActivateOnEnter<TheHandOfTime>()
+            .ActivateOnEnter<Hellfire>();
     }
 }

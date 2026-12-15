@@ -6,6 +6,10 @@ class A22GlasyaStates : StateMachineBuilder
     {
         TrivialPhase()
             .ActivateOnEnter<Aura>()
-            .ActivateOnEnter<VileUtterance>();
+            .ActivateOnEnter<VileUtterance>()
+            .ActivateOnEnter<AstralPunch>()
+            .ActivateOnEnter<BloodMoon>()
+            .ActivateOnEnter<ClockworkWrights>()
+            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

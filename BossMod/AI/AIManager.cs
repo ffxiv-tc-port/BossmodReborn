@@ -15,10 +15,30 @@ sealed class AIManager : IDisposable
     public int MasterSlot = PartyState.PlayerSlot; // non-zero means corresponding player is master
     public AIBehaviour? Beh;
     public Preset? AiPreset;
+    private bool _autoEnableAttempted;
+    private TransientConfigOverrides.StringOverride? _appliedPresetOverride;
+    private readonly AIStateLog _stateLog = new(static () => Environment.TickCount64, static msg => Service.Logger?.Information(msg));
+
+    // 狀態 log 的來源標籤（同時是節流的鍵）；別的類別的寫入點用 NoteState 傳自己的常數。
+    internal const string SrcUnknown = "未列管的路徑（設定檔重新載入、反射或其他插件直接改欄位）";
+    internal const string SrcCommandAI = "指令 /bmrai";
+    internal const string SrcCommandCfg = "指令 /bmr cfg";
+    internal const string SrcWindowAI = "AI 視窗";
+    internal const string SrcWindowConfig = "設定視窗";
+    internal const string SrcDtr = "伺服器資訊欄點擊";
+    internal const string SrcIpcSetEnabled = "IPC BossMod.AI.SetEnabled";
+    internal const string SrcIpcSetPreset = "IPC BossMod.AI.SetPreset";
+    internal const string SrcIpcConfiguration = "IPC BossMod.Configuration";
+    internal const string SrcIpcTransientPreset = "IPC 暫時覆寫 AI 預設（SetTransientString／ClearTransient／ClearAllTransient／擁有者卸載）";
+    private const string SrcAutoEnable = "登入後自動開啟（Enable AI automatically when the plugin loads）";
+    private const string SrcMasterGone = "跟隨對象不在隊伍資料裡，自動關閉";
 
     public WorldState WorldState => Autorot.Bossmods.WorldState;
     public float ForceMovementIn => Beh?.ForceMovementIn ?? float.MaxValue;
     public string GetAIPreset => AiPreset?.Name ?? string.Empty;
+
+    /// <summary>AI 目前是否在運作。判的條件與 /bmrai toggle、AI 視窗標題完全相同（Beh != null）。</summary>
+    public bool IsEnabled => Beh != null;
 
     public AIManager(RotationModuleManager autorot, ActionManagerEx amex, MovementOverride movement)
     {
@@ -27,7 +47,13 @@ sealed class AIManager : IDisposable
         Autorot = autorot;
         Controller = new(autorot.WorldState, amex, movement);
         Service.CommandManager.AddHandler("/bmrai", new Dalamud.Game.Command.CommandInfo(OnCommand) { HelpMessage = "Toggle AI mode" });
+        // the plugin instance (and this manager) survives character switches and full relogs
+        // within the same game client session - re-arm the one-shot auto-enable attempt on
+        // every new character login, not just once for the plugin's entire lifetime
+        Service.ClientState.Login += OnLogin;
     }
+
+    private void OnLogin() => _autoEnableAttempted = false;
 
     public void SetAIPreset(Preset? p)
     {
@@ -38,24 +64,79 @@ sealed class AIManager : IDisposable
 
     public void Dispose()
     {
+        // 卸載不一定在主執行緒，不碰 _stateLog
+        if (Beh != null)
+            Service.Logger?.Information("[BMR AI 狀態] AI 開→關（來源：插件卸載）");
         SwitchToIdle();
         _wndAI.Dispose();
         Service.CommandManager.RemoveHandler("/bmrai");
+        Service.ClientState.Login -= OnLogin;
         Instance = null;
     }
 
+    private AIStateSnapshot CaptureState()
+        => new(Beh != null, Beh != null ? MasterSlot : PartyState.PlayerSlot, _config.ForbidMovement, _config.ForbidAIMovementMounted, _config.ForbidActions, AiPreset?.Name);
+
+    /// <summary>寫入點改完 AI 狀態後呼叫：真的變了才記一行。只在主執行緒呼叫；<paramref name="source"/> 傳上面的常數。</summary>
+    internal void NoteState(string source) => _stateLog.Note(CaptureState(), source);
+
+    private long _aiErrorLoggedAtMs = long.MinValue / 2; // 不用 MinValue：下面相減會溢位
+
+    // AI 的例外原本變成沒人觀察的 Task（GC 時才由 Dalamud 記、無節流）；改成主執行緒每 10 秒至多一行
+    private void ReportAIError(string where, Exception ex)
+    {
+        var now = Environment.TickCount64;
+        if (now - _aiErrorLoggedAtMs < 10_000)
+            return;
+        _aiErrorLoggedAtMs = now;
+        Service.Logger.Error(ex, $"[AI] AIBehaviour.Execute {where}擲出例外（同類失敗每 10 秒最多記一次）");
+    }
+
+    // 設定頁的整數輸入框沒有夾限（0 按「−」＝−1）；讀取處夾到隊伍槽號範圍，不改存檔值
+    private int FollowSlot => Math.Clamp(_config.FollowSlot, 0, PartyState.MaxPartySize - 1);
+
     public void Update()
     {
+        NoteState(SrcUnknown);
+        ApplyTransientAIPresetIfChanged();
+
+        if (!_autoEnableAttempted && _config.AutoEnableOnLoad && Beh == null && WorldState.Party.Player() != null
+            && WorldState.Party.Members[FollowSlot].IsValid())
+        {
+            // deferred to the first tick where party data actually exists (rather than done in the constructor) so this doesn't race plugin load;
+            // only attempted once per login, so it won't fight a player who deliberately switches AI back off afterward.
+            // Player() (world actor) and Members[].IsValid() (party-list network state) are independent data streams that don't necessarily land on
+            // the same tick: gate on both, otherwise the "!Members[MasterSlot].IsValid() -> SwitchToIdle()" check right below undoes this on the
+            // same frame it just enabled AI (and it never retries, since the attempt flag is already set).
+            _autoEnableAttempted = true;
+            SwitchToFollow(FollowSlot);
+            NoteState(SrcAutoEnable);
+        }
+
         if (!WorldState.Party.Members[MasterSlot].IsValid())
+        {
             SwitchToIdle();
+            NoteState(SrcMasterGone);
+        }
 
         var player = WorldState.Party.Player();
         var master = WorldState.Party[MasterSlot];
-        if (Beh != null && player != null && master != null && !WorldState.Party.Members[PartyState.PlayerSlot].InCutscene)
-            _ = Beh.Execute(player, master);
-        else
+        var running = Beh != null && player != null && master != null && !WorldState.Party.Members[PartyState.PlayerSlot].InCutscene;
+        if (running)
+        {
+            var exec = Beh!.Execute(player!, master!);
+            if (exec.IsFaulted)
+                ReportAIError("主執行緒那段", exec.Exception!.InnerException ?? exec.Exception);
+        }
+        if (Beh?.TakeBackgroundError() is { } bgError)
+            ReportAIError("背景尋路後的後半段", bgError);
+        if (!running)
             Controller.Clear();
+        Controller.ArrivalHoldEnabled = _config.ArrivalHold;
+        Controller.ArrivalHoldDistance = _config.ArrivalHoldDistance;
         Controller.Update(player, Autorot.Hints, WorldState.CurrentTime);
+        // 純顯示。呼叫點在自動移動模組（_rotation.Update）之後、疊加層（WindowSystem.Draw）之前；AI 沒在跑就只清掉它留下的舊路線
+        Autorotation.MiscAI.NormalMovement.OfferAIVisualization(running ? Beh?.PathVisualization : null);
     }
 
     public void SwitchToIdle()
@@ -72,19 +153,39 @@ sealed class AIManager : IDisposable
     {
         SwitchToIdle();
         MasterSlot = WorldState.Party[masterSlot]?.Name == null ? 0 : masterSlot;
-        var count = Autorot.Database.Presets.VisiblePresets.Count;
-        Preset? preset = null;
-        for (var i = 0; i < count; ++i)
-        {
-            var p = Autorot.Database.Presets.VisiblePresets[i];
-            if (p.Name == _config.AIAutorotPresetName)
-            {
-                preset = p;
-                break;
-            }
-        }
-        Beh = new AIBehaviour(Controller, Autorot, preset);
+        Beh = new AIBehaviour(Controller, Autorot, FindPreset(_config.AIAutorotPresetNameEffective));
         _wndAI.UpdateTitle();
+    }
+
+    private Preset? FindPreset(string? name)
+    {
+        var presets = Autorot.Database.Presets.AllPresets;
+        var count = presets.Count;
+        for (var i = 0; i < count; ++i)
+            if (string.Equals(presets[i].Name, name, PresetDatabase.NameComparison))
+                return presets[i];
+        return null;
+    }
+
+    /// <summary>
+    /// 其他插件的 AI 預設覆寫（TransientConfigOverrides）有新的一次設定或被清掉時，套到執行中的 AI；不寫設定欄位。
+    /// 只在框架執行緒呼叫。SetAIPreset（使用者在視窗選、舊的 AI.SetPreset）照舊立即生效＝最後寫的為準。
+    /// </summary>
+    internal void ApplyTransientAIPresetIfChanged()
+    {
+        var ov = TransientConfigOverrides.AIAutorotPresetName;
+        if (ReferenceEquals(ov, _appliedPresetOverride))
+            return;
+        _appliedPresetOverride = ov;
+        var name = ov != null ? ov.Value : _config.AIAutorotPresetName;
+        var preset = FindPreset(name);
+        if (!ReferenceEquals(preset, AiPreset))
+            Service.Logger.Information(ov == null
+                ? $"[BMR AI] 暫時覆寫已清除，AI 自動循環預設回到你選的「{preset?.Name ?? "（不選）"}」。"
+                : $"[BMR AI] {ov.Owner} 暫時把 AI 自動循環預設改成「{ov.Value ?? "（不選）"}」{(name != null && preset == null ? "（找不到同名預設，AI 不帶自動循環）" : "")}，不寫進設定檔。");
+        AiPreset = preset;
+        Beh?.AIPreset = preset;
+        NoteState(SrcIpcTransientPreset);
     }
 
     private unsafe int FindPartyMemberSlotFromSender(SeString sender)
@@ -94,7 +195,10 @@ sealed class AIManager : IDisposable
             return -1;
         var group = GroupManager.Instance()->GetGroup();
         var slot = -1;
-        for (var i = 0; i < group->MemberCount; ++i)
+        // MemberCount 是遊戲寫入的 byte，PartyMembers 是 FixedSizeArray8 —— 兩者之間沒有結構
+        // 保證，Count 異常時會索引到陣列外。夾到容量內，越界時安靜少讀。
+        var memberCount = Math.Min((int)group->MemberCount, group->PartyMembers.Length);
+        for (var i = 0; i < memberCount; ++i)
         {
             if (group->PartyMembers[i].HomeWorld == source.World.RowId && group->PartyMembers[i].NameString == source.PlayerName)
             {
@@ -106,6 +210,12 @@ sealed class AIManager : IDisposable
     }
 
     private void OnCommand(string cmd, string message)
+    {
+        OnCommandCore(cmd, message);
+        NoteState(SrcCommandAI);
+    }
+
+    private void OnCommandCore(string cmd, string message)
     {
         var messageData = message.Split(' ');
         if (messageData.Length == 0)
@@ -228,10 +338,15 @@ sealed class AIManager : IDisposable
             _config.Modified.Fire();
     }
 
-    private void EnableConfig(bool enable)
+    /// <summary>
+    /// /bmrai on|off 的實作。BossMod.AI.SetEnabled 這個 IPC 端點也走這裡（不複製邏輯），
+    /// 所以呼叫端拿到的行為與使用者自己打指令逐字相同 —— 包含 SwitchToIdle() 裡的
+    /// Controller.Clear()（把導航目標清成 null，正在走的路一併停下）。
+    /// </summary>
+    internal void EnableConfig(bool enable)
     {
         if (enable)
-            SwitchToFollow(_config.FollowSlot);
+            SwitchToFollow(FollowSlot);
         else
             SwitchToIdle();
     }
@@ -239,7 +354,7 @@ sealed class AIManager : IDisposable
     private void ToggleConfig()
     {
         if (Beh == null)
-            SwitchToFollow(_config.FollowSlot);
+            SwitchToFollow(FollowSlot);
         else
             SwitchToIdle();
     }
@@ -297,7 +412,10 @@ sealed class AIManager : IDisposable
     private void HandleFollowCommand(string[] messageData)
     {
         if (messageData.Length < 2)
+        {
             Service.ChatGui.Print("[AI] Missing follow target.");
+            return;
+        }
 
         if (messageData[1].StartsWith("Slot", StringComparison.OrdinalIgnoreCase) &&
             int.TryParse(messageData[1].AsSpan(4), out var slot) && slot >= 1 && slot <= 8)
@@ -624,18 +742,20 @@ sealed class AIManager : IDisposable
         }
 
         var normalizedInput = userInput.ToUpperInvariant();
-        var preset = Autorot.Database.Presets.VisiblePresets
-            .FirstOrDefault(p => p.Name.Trim().Equals(normalizedInput, StringComparison.OrdinalIgnoreCase))
+        // 🔑 preset 名查找統一走 PresetDatabase.NameComparison（單一真值來源）。.Trim() 是本呼叫點的
+        //    區域輸入正規化（去掉 preset 名頭尾空白），與大小寫敏感度是兩件事——保留在這裡，不提進
+        //    canonical 比較器，以免回頭改動主編輯器／IPC 查重已出貨的語意（讓本來分得開的名字折在一起）。
+        var preset = Autorot.Database.Presets.AllPresets
+            .FirstOrDefault(p => p.Name.Trim().Equals(normalizedInput, PresetDatabase.NameComparison))
             ?? RotationModuleManager.ForceDisable;
 
-        if (preset != null)
-        {
-            Service.Log($"Console: Changed preset from '{Beh?.AIPreset?.Name ?? "<n/a>"}' to '{preset?.Name ?? "<n/a>"}'");
-            SetAIPreset(preset);
-        }
-        else
-        {
-            Service.ChatGui.PrintError($"Failed to find preset '{userInput}'");
-        }
+        // 契約：查表只回資料庫裡的 preset 或 null，ForceDisable 是資料庫外的哨兵 ⇒ 參考相同即「查無此名」。
+        // 行為刻意不改（仍強制停用），只補提示；名字比對是為了使用者真的輸入哨兵名字時不誤報。
+        if (ReferenceEquals(preset, RotationModuleManager.ForceDisable)
+            && !userInput.Equals(RotationModuleManager.ForceDisable.Name, PresetDatabase.NameComparison))
+            Service.ChatGui.PrintError(string.Format(Loc.T("Could not find preset '{0}' - autorotation has been force-disabled instead."), userInput));
+
+        Service.Log($"Console: Changed preset from '{Beh?.AIPreset?.Name ?? "<n/a>"}' to '{preset?.Name ?? "<n/a>"}'");
+        SetAIPreset(preset);
     }
 }

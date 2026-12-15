@@ -57,7 +57,7 @@ sealed class Hints2(BossModule module) : BossComponent(module)
         }
         if (Module.PrimaryActor.FindStatus((uint)SID.CriticalStrikes) != null)
         {
-            hints.Add("Dispel buff!");
+            hints.Add(Loc.T("Dispel buff!"));
         }
     }
 }
@@ -84,7 +84,6 @@ sealed class Stage31Act1States : StateMachineBuilder
             .ActivateOnEnter<MimickedSap>()
             .ActivateOnEnter<MimickedDoomImpending>()
             .ActivateOnEnter<MimickedProteanWave>()
-            .ActivateOnEnter<MimickedFireBlast>()
             .ActivateOnEnter<MimickedImpSong>()
             .ActivateOnEnter<MimickedFireBlast>()
             .ActivateOnEnter<MimickedRawInstinct>()

@@ -57,6 +57,16 @@ public sealed class TrackPartyHealth(WorldState World)
     ];
     private float StatusDuration(DateTime expireAt) => Math.Max((float)(expireAt - World.CurrentTime).TotalSeconds, 0.0f);
 
+    // 與 PendingHPDifferences.Any(p => -p.Value >= act.HPMP.MaxHP) 同值；迴圈寫法免得每個隊員每幀配一個閉包
+    private static bool HasLethalPending(Actor act)
+    {
+        var pending = act.PendingHPDifferences;
+        for (var i = 0; i < pending.Count; ++i)
+            if (-pending[i].Value >= act.HPMP.MaxHP)
+                return true;
+        return false;
+    }
+
     private PartyHealthState CalculatePartyHealthState(Func<Actor, bool> filter)
     {
         int count = 0;
@@ -81,7 +91,7 @@ public sealed class TrackPartyHealth(WorldState World)
                 continue;
 
             // no amount of healing can save player, skip them
-            if (act.PendingHPDifferences.Any(p => -p.Value >= act.HPMP.MaxHP))
+            if (HasLethalPending(act))
                 continue;
 
             count++;

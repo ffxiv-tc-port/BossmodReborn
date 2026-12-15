@@ -22,6 +22,9 @@ public enum AID : uint
     CharybdisVisual = 1751, // Boss->location, 3.0s cast, range 6 circle
     CharybdisAOE = 1752, // Charybdis->location, no cast, range 6 circle
     Shock = 766, // 937->self, no cast, range 6 circle
+    Thunderbolt = 1750, // Boss->self, no cast, range 10+R ?-degree cone
+    WildHorn = 1753, // Boss->self, no cast, range 10+R 120-degree cone
+    Trounce = 1755, // Boss->self, 3.0s cast, range 100+R 60-degree cone
 }
 
 public enum SID : uint

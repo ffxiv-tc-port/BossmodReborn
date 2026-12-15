@@ -124,7 +124,8 @@ class PomPraise(BossModule module) : BossComponent(module)
         {
             var smallMoogles = Module.Enemies(D131ChieftainMoglin.SmallMoogles);
             var count = smallMoogles.Count;
-            var relevantMoogles = new List<Actor>(count);
+            var relevantMoogles = RelevantMoogles;
+            relevantMoogles.Clear();
             for (var i = 0; i < count; ++i)
             {
                 var moogle = smallMoogles[i];
@@ -140,7 +141,6 @@ class PomPraise(BossModule module) : BossComponent(module)
                     }
                 }
             }
-            RelevantMoogles = relevantMoogles;
         }
     }
 
@@ -163,7 +163,7 @@ class PomPraise(BossModule module) : BossComponent(module)
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
         if (RelevantMoogles.Count != 0)
-            hints.Add("Push defeated moogles out of circles!");
+            hints.Add(Loc.T("Push defeated moogles out of circles!"));
     }
 
     public override void DrawArenaForeground(int pcSlot, Actor pc)

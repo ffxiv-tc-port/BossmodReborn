@@ -1,4 +1,5 @@
-﻿using ImGuiNET;
+﻿using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Utility;
 
 namespace BossMod;
 
@@ -54,7 +55,8 @@ public sealed class MiniArena(WPos center, ArenaBounds bounds)
     public float IntersectRayBounds(WPos rayOrigin, WDir rayDir) => _bounds.IntersectRay(rayOrigin - _center, rayDir);
 
     // prepare for drawing - set up internal state, clip rect etc.
-    public void Begin(Angle cameraAzimuth)
+    // background＝false：呼叫端自己畫背景（通用雷達的黑灰地形），不鋪 OpaqueArenaBackground
+    public void Begin(Angle cameraAzimuth, bool background = true)
     {
         var centerOffset = new Vector2(ScreenMarginSize + Config.SlackForRotations * ScreenHalfSize);
         var fullSize = 2f * centerOffset;
@@ -82,7 +84,7 @@ public sealed class MiniArena(WPos center, ArenaBounds bounds)
         var wmax = wmin + ImGui.GetWindowSize();
         ImGui.GetWindowDrawList().PushClipRect(Vector2.Max(cursor, wmin), Vector2.Min(cursor + fullSize, wmax));
 
-        if (Config.OpaqueArenaBackground)
+        if (background && Config.OpaqueArenaBackground)
         {
             Zone(_bounds.ShapeTriangulation, Colors.Background);
         }
@@ -374,10 +376,21 @@ public sealed class MiniArena(WPos center, ArenaBounds bounds)
     public void ZoneCapsule(WPos start, WDir direction, float radius, float length, uint color)
         => Zone(_triCache[TriangulationCache.GetKeyHash(12, start, direction, radius, length)] ??= _bounds.ClipAndTriangulateCapsule(start - Center, direction, radius, length), color);
 
+    // Dalamud's stock default font (Axis 12 pt) in unscaled px; radar font sizes are tuned against it.
+    public const float StockDefaultFontSizePx = 16f;
+
+    // Unscaled px of the user's default font / StockDefaultFontSizePx. Kept current by Plugin from UiBuilder.DefaultFontChanged
+    // instead of read per frame, because IFontSpec lookup allocates when the user never picked a font.
+    public static float DefaultFontSizeRatio { get; set; } = 1f;
+
+    // fontSize is px for the stock default font at global scale 1; it grows with the actual default font px (font size × global scale).
+    // Measure at the same px it is drawn at, otherwise the text is not centred on `center`.
     public void TextScreen(Vector2 center, string text, uint color, float fontSize = 17f)
     {
-        var size = ImGui.CalcTextSize(text) * Config.ArenaScale;
-        ImGui.GetWindowDrawList().AddText(ImGui.GetFont(), fontSize * Config.ArenaScale, center - size * 0.5f, color, text);
+        var font = ImGui.GetFont();
+        var px = fontSize * Config.ArenaScale * Config.RadarTextScale * DefaultFontSizeRatio * ImGuiHelpers.GlobalScale;
+        var size = ImGui.CalcTextSizeA(font, px, float.MaxValue, 0f, text, out _);
+        ImGui.GetWindowDrawList().AddText(font, px, center - size * 0.5f, color, text);
     }
 
     public void TextWorld(WPos center, string text, uint color, float fontSize = 17f)

@@ -60,6 +60,72 @@ class PlainPound(BossModule module) : Components.ConcentricAOEs(module, _shapes)
     }
 }
 
+// 火靈的守護期間首領無敵，怨火／毒火沒打掉約 26 秒後放全場的焦土：可選取的全標限時必殺，毒火一律排在怨火前面。
+// 號令只宣告最前面那一層（有毒火只宣告毒火），分隊在打怨火時毒火一出來就會被叫去轉打。
+// 每層挑一隻當頭（優先度＋1、號令最高）：玩家正在打的 > 上一幀的頭 > 先出生 > 離玩家近，避免每幀換人。
+class SquadronAdds(BossModule module) : BossComponent(module)
+{
+    public const int PriorityNoxius = 3;
+    public const int PriorityDamantus = 1;
+    private readonly Dictionary<ulong, DateTime> _spawnedAt = [];
+    private ulong _lead;
+
+    public override void OnActorCreated(Actor actor)
+    {
+        if (actor.OID is (uint)OID.Damantus or (uint)OID.Noxius)
+            _spawnedAt[actor.InstanceID] = WorldState.CurrentTime;
+    }
+
+    public override void OnActorDestroyed(Actor actor) => _spawnedAt.Remove(actor.InstanceID);
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (Module.PrimaryActor.FindStatus((uint)SID.BurningWard) == null)
+        {
+            _lead = 0;
+            return;
+        }
+        var anyNoxius = false;
+        foreach (var e in hints.PotentialTargets)
+            anyNoxius |= IsAdd(e.Actor) && e.Actor.OID == (uint)OID.Noxius;
+        var tier = anyNoxius ? (uint)OID.Noxius : (uint)OID.Damantus;
+
+        AIHints.Enemy? lead = null;
+        var leadRank = 0;
+        DateTime leadAt = default;
+        var leadDist = float.MaxValue;
+        foreach (var e in hints.PotentialTargets)
+        {
+            if (!IsAdd(e.Actor))
+                continue;
+            e.UrgentKill = true;
+            e.Priority = e.Actor.OID == (uint)OID.Noxius ? PriorityNoxius : PriorityDamantus;
+            if (e.Actor.OID != tier)
+                continue;
+            e.SquadronFocus = 1;
+            var id = e.Actor.InstanceID;
+            var rank = id == actor.TargetID ? 2 : id == _lead ? 1 : 0;
+            var at = _spawnedAt.GetValueOrDefault(id); // 元件啟用前就在場的當作最早
+            var dist = (e.Actor.Position - actor.Position).LengthSq();
+            if (lead == null || rank > leadRank || rank == leadRank && (at < leadAt || at == leadAt && dist < leadDist))
+            {
+                lead = e;
+                leadRank = rank;
+                leadAt = at;
+                leadDist = dist;
+            }
+        }
+        _lead = lead?.Actor.InstanceID ?? 0;
+        if (lead != null)
+        {
+            lead.SquadronFocus = 2;
+            ++lead.Priority;
+        }
+    }
+
+    private static bool IsAdd(Actor a) => a.OID is (uint)OID.Damantus or (uint)OID.Noxius && a.IsTargetable && !a.IsDead;
+}
+
 class D043TangataStates : StateMachineBuilder
 {
     public D043TangataStates(BossModule module) : base(module)
@@ -67,11 +133,12 @@ class D043TangataStates : StateMachineBuilder
         TrivialPhase()
             .ActivateOnEnter<Firewater>()
             .ActivateOnEnter<StraightPunch>()
-            .ActivateOnEnter<PlainPound>();
+            .ActivateOnEnter<PlainPound>()
+            .ActivateOnEnter<SquadronAdds>();
     }
 }
 
-[ModuleInfo(BossModuleInfo.Maturity.Verified, Contributors = "The Combat Reborn Team (Malediktus)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 7, NameID = 1194)]
+[ModuleInfo(BossModuleInfo.Maturity.Verified, Contributors = "The Combat Reborn Team (Malediktus)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 7, NameID = 1197)]
 public class D043Tangata(WorldState ws, Actor primary) : BossModule(ws, primary, arena.Center, arena)
 {
     private static readonly WPos[] vertices = [new(-257.63f, -12.6f), new(-257.26f, -12.03f), new(-254.14f, -9.78f), new(-249.92f, -8.24f), new(-249.31f, -8.36f),
@@ -119,7 +186,7 @@ public class D043Tangata(WorldState ws, Actor primary) : BossModule(ws, primary,
             var e = hints.PotentialTargets[i];
             if (e.Actor.FindStatus(SID.BurningWard) != null)
             {
-                e.Priority = -1;
+                e.Priority = AIHints.Enemy.PriorityInvincible; // 火靈的守護：一切攻擊都無法造成傷害
                 break;
             }
         }

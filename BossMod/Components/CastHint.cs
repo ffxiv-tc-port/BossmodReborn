@@ -12,7 +12,7 @@ public class CastHint(BossModule module, uint aid, string hint, bool showCastTim
     public override void AddGlobalHints(GlobalHints hints)
     {
         if (Active && Hint.Length > 0)
-            hints.Add(ShowCastTimeLeft ? $"{Hint} {Casters[0].CastInfo?.NPCRemainingTime ?? 0:f1}s left" : Hint);
+            hints.Add(ShowCastTimeLeft ? $"{Loc.T(Hint)} {Casters[0].CastInfo?.NPCRemainingTime ?? 0:f1}{Loc.T("CH_SecondsLeft", "s left")}" : Loc.T(Hint));
     }
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
@@ -32,6 +32,8 @@ public class CastHints(BossModule module, uint[] aids, string hint, bool showCas
 {
     private readonly uint[] AIDs = aids;
 
+    public override uint[] HintDamageActions => AIDs;
+
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
         var len = AIDs.Length;
@@ -46,6 +48,21 @@ public class CastHints(BossModule module, uint[] aids, string hint, bool showCas
         for (var i = 0; i < len; ++i)
             if (spell.Action.ID == AIDs[i])
                 Casters.Remove(caster);
+    }
+}
+
+/// <summary>模組宣告「本場眩暈（和／或打斷）保留給這些讀條」：元件啟用期間每幀生效，見 <see cref="AIHints.StunReservedFor"/>。</summary>
+/// <remarks>只做保留、不加旗標：要暈的讀條仍要另外用 <see cref="CastInterruptHint"/> 標記。多個元件同時保留＝取聯集。</remarks>
+public class ControlReservation(BossModule module, uint[] aids, bool stuns = true, bool interrupts = false) : BossComponent(module)
+{
+    private readonly uint[] _aids = aids;
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (stuns)
+            hints.StunReservedFor = hints.StunReservedFor == null ? _aids : [.. hints.StunReservedFor, .. _aids];
+        if (interrupts)
+            hints.InterruptReservedFor = hints.InterruptReservedFor == null ? _aids : [.. hints.InterruptReservedFor, .. _aids];
     }
 }
 

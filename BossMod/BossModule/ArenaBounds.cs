@@ -36,8 +36,83 @@ public abstract record class ArenaBounds(float Radius, float MapResolution, floa
     public abstract WDir ClampToBounds(WDir offset);
 
     // functions for clipping various shapes to bounds; all shapes are expected to be defined relative to bounds center
-    public List<RelTriangle> ClipAndTriangulate(ReadOnlySpan<WDir> poly) => Clipper.Intersect(new PolygonClipper.Operand(poly), _clipOperand).Triangulate();
-    public List<RelTriangle> ClipAndTriangulate(RelSimplifiedComplexPolygon poly) => Clipper.Intersect(new(poly), _clipOperand).Triangulate();
+    // 結果與 Clipper.Intersect(new Operand(poly), _clipOperand).Triangulate() 逐一相同；被裁的形狀用本執行緒的暫存運算元（static，不進 record 的欄位比較）。
+    [ThreadStatic] private static PolygonClipper.Operand? t_subject;
+
+    public List<RelTriangle> ClipAndTriangulate(ReadOnlySpan<WDir> poly)
+    {
+        var subject = t_subject ??= new();
+        subject.Clear();
+        subject.AddContour(poly);
+        return ClipAndTriangulateSubject(subject);
+    }
+
+    public List<RelTriangle> ClipAndTriangulate(RelSimplifiedComplexPolygon poly)
+    {
+        var subject = t_subject ??= new();
+        subject.Clear();
+        subject.AddPolygon(poly);
+        return ClipAndTriangulateSubject(subject);
+    }
+
+    // 圓與環的頂點只由「種類、半徑、誤差」決定（不看實例）：本執行緒記最近用過的幾組，平移進暫存再裁。
+    // 平移與原本的 points[i] += offset 是同一個浮點運算，所以交給裁切的頂點逐位元相同；鍵用 float 的位元（分得出 -0 與 NaN）。
+    [ThreadStatic] private static Dictionary<(int, int, int, int), WDir[]>? t_curves;
+    [ThreadStatic] private static WDir[]? t_shifted;
+    private const int CurveCacheLimit = 64;
+
+    private static WDir[] CachedCurve(int kind, float a, float b, float maxError)
+    {
+        var cache = t_curves ??= [];
+        var key = (kind, BitConverter.SingleToInt32Bits(a), BitConverter.SingleToInt32Bits(b), BitConverter.SingleToInt32Bits(maxError));
+        if (!cache.TryGetValue(key, out var pts))
+        {
+            if (cache.Count >= CurveCacheLimit)
+                cache.Clear();
+            cache[key] = pts = kind == 0 ? CurveApprox.Circle(a, maxError) : CurveApprox.Donut(a, b, maxError);
+        }
+        return pts;
+    }
+
+    // 本執行緒的頂點暫存（只放受管理的 WDir）：裁切會把頂點抄進運算元，回傳後就可以給下一個形狀用
+    private static Span<WDir> ScratchPoints(int len)
+    {
+        var buf = t_shifted;
+        if (buf == null || buf.Length < len)
+            t_shifted = buf = new WDir[Math.Max(len, (buf?.Length ?? 0) * 2)];
+        return buf.AsSpan(0, len);
+    }
+
+    private List<RelTriangle> ClipAndTriangulateShifted(WDir[] points, WDir offset)
+    {
+        var len = points.Length;
+        var shifted = ScratchPoints(len);
+        for (var i = 0; i < len; ++i)
+            shifted[i] = points[i] + offset;
+        return ClipAndTriangulate(shifted);
+    }
+
+    // 三角化快取淘汰下來的結果清單：下一次裁切直接裝進去（清單換一個主人，不會同時有兩個）。本執行緒專用、最多留 FreeResultsLimit 份。
+    [ThreadStatic] private static Stack<List<RelTriangle>>? t_freeResults;
+    private const int FreeResultsLimit = 32;
+
+    internal static void RecycleTriangulation(List<RelTriangle> list)
+    {
+        var free = t_freeResults ??= new();
+        if (free.Count < FreeResultsLimit)
+        {
+            list.Clear();
+            free.Push(list);
+        }
+    }
+
+    private List<RelTriangle> ClipAndTriangulateSubject(PolygonClipper.Operand subject)
+    {
+        List<RelTriangle> result = t_freeResults is { Count: > 0 } free ? free.Pop() : [];
+        Clipper.IntersectAndTriangulate(subject, _clipOperand, result);
+        subject.Clear();
+        return result;
+    }
 
     public List<RelTriangle> ClipAndTriangulateCone(WDir centerOffset, float innerRadius, float outerRadius, Angle centerDirection, Angle halfAngle)
     {
@@ -47,13 +122,22 @@ public abstract record class ArenaBounds(float Radius, float MapResolution, floa
 
         var fullCircle = halfAngle.Rad >= MathF.PI;
         var donut = innerRadius != 0;
-        var points = (donut, fullCircle) switch
+        if (fullCircle)
+            return ClipAndTriangulateShifted(donut ? CachedCurve(1, innerRadius, outerRadius, MaxApproxError) : CachedCurve(0, outerRadius, 0f, MaxApproxError), centerOffset);
+        var angleStart = centerDirection - halfAngle;
+        var angleEnd = centerDirection + halfAngle;
+        var maxError = MaxApproxError;
+        Span<WDir> points;
+        if (donut)
         {
-            (false, false) => CurveApprox.CircleSector(outerRadius, centerDirection - halfAngle, centerDirection + halfAngle, MaxApproxError),
-            (false, true) => CurveApprox.Circle(outerRadius, MaxApproxError),
-            (true, false) => CurveApprox.DonutSector(innerRadius, outerRadius, centerDirection - halfAngle, centerDirection + halfAngle, MaxApproxError),
-            (true, true) => CurveApprox.Donut(innerRadius, outerRadius, MaxApproxError),
-        };
+            points = ScratchPoints(CurveApprox.DonutSectorCount(innerRadius, outerRadius, angleStart, angleEnd, maxError));
+            points = points[..CurveApprox.DonutSectorInto(points, innerRadius, outerRadius, angleStart, angleEnd, maxError)];
+        }
+        else
+        {
+            points = ScratchPoints(CurveApprox.CircleSectorCount(outerRadius, angleStart, angleEnd, maxError));
+            points = points[..CurveApprox.CircleSectorInto(points, outerRadius, angleStart, angleEnd, maxError)];
+        }
         var len = points.Length;
         var offset = centerOffset;
         for (var i = 0; i < len; ++i)
@@ -64,20 +148,13 @@ public abstract record class ArenaBounds(float Radius, float MapResolution, floa
     }
 
     public List<RelTriangle> ClipAndTriangulateCircle(WDir centerOffset, float radius)
-    {
-        var points = CurveApprox.Circle(radius, MaxApproxError);
-        var len = points.Length;
-        var offset = centerOffset;
-        for (var i = 0; i < len; ++i)
-        {
-            points[i] += offset;
-        }
-        return ClipAndTriangulate(points);
-    }
+        => ClipAndTriangulateShifted(CachedCurve(0, radius, 0f, MaxApproxError), centerOffset);
 
     public List<RelTriangle> ClipAndTriangulateCapsule(WDir centerOffset, WDir direction, float radius, float length)
     {
-        var points = CurveApprox.Capsule(direction, length, radius, MaxApproxError);
+        var maxError = MaxApproxError;
+        var points = ScratchPoints(CurveApprox.CapsuleCount(direction, radius, maxError));
+        points = points[..CurveApprox.CapsuleInto(points, direction, length, radius, maxError)];
         var len = points.Length;
         var offset = centerOffset;
         for (var i = 0; i < len; ++i)
@@ -90,16 +167,7 @@ public abstract record class ArenaBounds(float Radius, float MapResolution, floa
     public List<RelTriangle> ClipAndTriangulateDonut(WDir centerOffset, float innerRadius, float outerRadius)
     {
         if (innerRadius < outerRadius && innerRadius >= 0f)
-        {
-            var points = CurveApprox.Donut(innerRadius, outerRadius, MaxApproxError);
-            var len = points.Length;
-            var offset = centerOffset;
-            for (var i = 0; i < len; ++i)
-            {
-                points[i] += offset;
-            }
-            return ClipAndTriangulate(points);
-        }
+            return ClipAndTriangulateShifted(CachedCurve(1, innerRadius, outerRadius, MaxApproxError), centerOffset);
         return [];
     }
 

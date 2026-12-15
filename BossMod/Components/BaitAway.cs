@@ -3,7 +3,7 @@
 // generic component for mechanics that require baiting some aoe (by proximity, by tether, etc) away from raid
 // some players can be marked as 'forbidden' - if any of them is baiting, they are warned
 // otherwise we show own bait as as outline (and warn if player is clipping someone) and other baits as filled (and warn if player is being clipped)
-public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysDrawOtherBaits = true, bool centerAtTarget = false, bool tankbuster = false, bool onlyShowOutlines = false, AIHints.PredictedDamageType damageType = AIHints.PredictedDamageType.None) : CastCounter(module, aid)
+public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysDrawOtherBaits = true, bool centerAtTarget = false, bool tankbuster = false, bool onlyShowOutlines = false, AIHints.PredictedDamageType? damageType = null) : CastCounter(module, aid)
 {
     public struct Bait(Actor source, Actor target, AOEShape shape, DateTime activation = default, BitMask forbidden = default, Angle? customRotation = null, int maxCasts = 1)
     {
@@ -30,7 +30,10 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
     public PlayerPriority BaiterPriority = PlayerPriority.Interesting;
     public BitMask ForbiddenPlayers; // these players should avoid baiting
     public List<Bait> CurrentBaits = [];
-    public AIHints.PredictedDamageType DamageType = damageType;
+    // damageType 沒給（null）時：tankbuster 誘導預告成死刑，否則不預告；明寫的照明寫。
+    public AIHints.PredictedDamageType DamageType = damageType ?? (tankbuster ? AIHints.PredictedDamageType.Tankbuster : AIHints.PredictedDamageType.None);
+    // 誘導只打被點名的人（與被波及的），不是全體傷害：危險度表沒列就當低（DamageSeverityTable.Get）
+    protected virtual bool PredictedAsSpread => !tankbuster && DamageType == AIHints.PredictedDamageType.Raidwide;
     public const string BaitAwayHint = "Bait away from raid!";
 
     public List<Bait> ActiveBaits
@@ -101,6 +104,48 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
         return activeBaitsNotOnTarget;
     }
 
+    // 以下四支對應 ActiveBaits 的篩選條件、ActiveBaits.Count != 0、ActiveBaitsOn(...).Count != 0、PlayersClippedBy(...).Count != 0，條件逐字相同、不配置清單。
+    protected bool IsActiveBait(ref readonly Bait bait) => !bait.Source.IsDead && (AllowDeadTargets || !bait.Target.IsDead);
+
+    protected bool AnyActiveBait()
+    {
+        var baits = CollectionsMarshal.AsSpan(CurrentBaits);
+        var len = baits.Length;
+        for (var i = 0; i < len; ++i)
+        {
+            if (IsActiveBait(ref baits[i]))
+                return true;
+        }
+        return false;
+    }
+
+    public bool HasActiveBaitOn(Actor target)
+    {
+        var baits = CollectionsMarshal.AsSpan(CurrentBaits);
+        var len = baits.Length;
+        var id = target.InstanceID;
+        for (var i = 0; i < len; ++i)
+        {
+            ref var bait = ref baits[i];
+            if (!bait.Source.IsDead && bait.Target.InstanceID == id)
+                return true;
+        }
+        return false;
+    }
+
+    protected bool AnyPlayerClippedBy(ref readonly Bait bait)
+    {
+        var actors = Raid.WithoutSlot();
+        var len = actors.Length;
+        for (var i = 0; i < len; ++i)
+        {
+            var actor = actors[i];
+            if (actor.InstanceID != bait.Target.InstanceID && bait.Shape.Check(actor.Position, BaitOrigin(bait), bait.Rotation))
+                return true;
+        }
+        return false;
+    }
+
     public WPos BaitOrigin(Bait bait) => (CenterAtTarget ? bait.Target : bait.Source).Position;
     public bool IsClippedBy(Actor actor, Bait bait) => bait.Shape.Check(actor.Position, BaitOrigin(bait), bait.Rotation);
     public List<Actor> PlayersClippedBy(ref readonly Bait bait)
@@ -121,17 +166,15 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
 
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
-        if (!EnableHints)
+        if (!EnableHints || !AnyActiveBait())
             return;
-        var baits = CollectionsMarshal.AsSpan(ActiveBaits);
+        var baits = CollectionsMarshal.AsSpan(CurrentBaits);
         var count = baits.Length;
-        if (count == 0)
-            return;
         if (ForbiddenPlayers[slot])
         {
-            if (ActiveBaitsOn(actor).Count != 0)
+            if (HasActiveBaitOn(actor))
             {
-                hints.Add("Avoid baiting!");
+                hints.Add(Loc.T("Avoid baiting!"));
             }
         }
         else
@@ -140,12 +183,11 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
             for (var i = 0; i < count; ++i)
             {
                 ref var bait = ref baits[i];
-                if (bait.Target.InstanceID != id)
+                if (!IsActiveBait(ref bait) || bait.Target.InstanceID != id)
                     continue;
-                var clippedPlayers = PlayersClippedBy(ref bait);
-                if (clippedPlayers.Count != 0)
+                if (AnyPlayerClippedBy(ref bait))
                 {
-                    hints.Add(BaitAwayHint);
+                    hints.Add(Loc.T(BaitAwayHint));
                     break;
                 }
             }
@@ -157,11 +199,11 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
             for (var i = 0; i < count; ++i)
             {
                 ref var bait = ref baits[i];
-                if (bait.Target.InstanceID == id)
+                if (!IsActiveBait(ref bait) || bait.Target.InstanceID == id)
                     continue;
                 if (IsClippedBy(actor, bait))
                 {
-                    hints.Add("GTFO from baited aoe!");
+                    hints.Add(Loc.T("GTFO from baited aoe!"));
                     break;
                 }
             }
@@ -170,16 +212,14 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
-        var baits = CollectionsMarshal.AsSpan(ActiveBaits);
+        var baits = CollectionsMarshal.AsSpan(CurrentBaits);
         var count = baits.Length;
-        if (count == 0)
-        {
-            return;
-        }
         BitMask predictedDamage = default;
         for (var i = 0; i < count; ++i)
         {
             ref var bait = ref baits[i];
+            if (!IsActiveBait(ref bait))
+                continue;
             if (bait.Target != actor)
             {
                 hints.AddForbiddenZone(bait.Shape, BaitOrigin(bait), bait.Rotation, bait.Activation);
@@ -195,7 +235,9 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
         }
         if (predictedDamage != default)
         {
-            hints.AddPredictedDamage(predictedDamage, CurrentBaits.Ref(0).Activation, DamageType);
+            var spread = PredictedAsSpread;
+            var source = spread || tankbuster || DamageType == AIHints.PredictedDamageType.Tankbuster ? WatchedAction : 0u;
+            hints.AddPredictedDamage(predictedDamage, CurrentBaits.Ref(0).Activation, DamageType, source, spread);
         }
     }
 
@@ -229,7 +271,7 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
         }
     }
 
-    public override PlayerPriority CalcPriority(int pcSlot, Actor pc, int playerSlot, Actor player, ref uint customColor) => ActiveBaitsOn(player).Count != 0 ? BaiterPriority : PlayerPriority.Irrelevant;
+    public override PlayerPriority CalcPriority(int pcSlot, Actor pc, int playerSlot, Actor player, ref uint customColor) => HasActiveBaitOn(player) ? BaiterPriority : PlayerPriority.Irrelevant;
 
     public override void DrawArenaBackground(int pcSlot, Actor pc)
     {
@@ -267,7 +309,7 @@ public class GenericBaitAway(BossModule module, uint aid = default, bool alwaysD
     public override void AddGlobalHints(GlobalHints hints)
     {
         if (tankbuster && CurrentBaits.Count != 0)
-            hints.Add("Tankbuster cleave");
+            hints.Add(Loc.T("Tankbuster cleave"));
     }
 }
 
@@ -306,12 +348,13 @@ public class BaitAwayTethers(BossModule module, AOEShape shape, uint tetherID, u
         base.DrawArenaForeground(pcSlot, pc);
         if (DrawTethers)
         {
-            var baits = ActiveBaits;
-            var count = baits.Count;
+            var baits = CollectionsMarshal.AsSpan(CurrentBaits);
+            var count = baits.Length;
             for (var i = 0; i < count; ++i)
             {
-                var b = baits[i];
-                Arena.AddLine(b.Source.Position, b.Target.Position);
+                ref var b = ref baits[i];
+                if (IsActiveBait(ref b))
+                    Arena.AddLine(b.Source.Position, b.Target.Position);
             }
         }
     }
@@ -381,9 +424,9 @@ public class BaitAwayTethers(BossModule module, AOEShape shape, uint tetherID, u
 }
 
 // component for mechanics requiring icon targets to bait their aoe away from raid
-public class BaitAwayIcon(BossModule module, AOEShape shape, uint iconID, uint aid = default, double activationDelay = 5.1d, bool centerAtTarget = false, Actor? source = null, bool tankbuster = false, AIHints.PredictedDamageType damageType = AIHints.PredictedDamageType.Raidwide) : GenericBaitAway(module, aid, centerAtTarget: centerAtTarget, tankbuster: tankbuster, damageType: damageType)
+public class BaitAwayIcon(BossModule module, AOEShape shape, uint iconID, uint aid = default, double activationDelay = 5.1d, bool centerAtTarget = false, Actor? source = null, bool tankbuster = false, AIHints.PredictedDamageType? damageType = null) : GenericBaitAway(module, aid, centerAtTarget: centerAtTarget, tankbuster: tankbuster, damageType: damageType ?? (tankbuster ? AIHints.PredictedDamageType.Tankbuster : AIHints.PredictedDamageType.Raidwide))
 {
-    public BaitAwayIcon(BossModule module, float radius, uint iconID, uint aid = default, double activationDelay = 5.1d, bool centerAtTarget = true, Actor? source = null, bool tankbuster = false, AIHints.PredictedDamageType damageType = AIHints.PredictedDamageType.Raidwide) : this(module, new AOEShapeCircle(radius), iconID, aid, activationDelay, centerAtTarget, source, tankbuster, damageType) { }
+    public BaitAwayIcon(BossModule module, float radius, uint iconID, uint aid = default, double activationDelay = 5.1d, bool centerAtTarget = true, Actor? source = null, bool tankbuster = false, AIHints.PredictedDamageType? damageType = null) : this(module, new AOEShapeCircle(radius), iconID, aid, activationDelay, centerAtTarget, source, tankbuster, damageType) { }
 
     public AOEShape Shape = shape;
     public uint IID = iconID;
@@ -423,9 +466,9 @@ public class BaitAwayIcon(BossModule module, AOEShape shape, uint iconID, uint a
 }
 
 // component for mechanics requiring cast targets to gtfo from raid (aoe tankbusters etc)
-public class BaitAwayCast(BossModule module, uint aid, AOEShape shape, bool centerAtTarget = false, bool endsOnCastEvent = false, bool tankbuster = false, AIHints.PredictedDamageType damageType = AIHints.PredictedDamageType.Raidwide) : GenericBaitAway(module, aid, centerAtTarget: centerAtTarget, tankbuster: tankbuster, damageType: damageType)
+public class BaitAwayCast(BossModule module, uint aid, AOEShape shape, bool centerAtTarget = false, bool endsOnCastEvent = false, bool tankbuster = false, AIHints.PredictedDamageType? damageType = null) : GenericBaitAway(module, aid, centerAtTarget: centerAtTarget, tankbuster: tankbuster, damageType: damageType ?? (tankbuster ? AIHints.PredictedDamageType.Tankbuster : AIHints.PredictedDamageType.Raidwide))
 {
-    public BaitAwayCast(BossModule module, uint aid, float radius, bool centerAtTarget = true, bool endsOnCastEvent = false, bool tankbuster = false, AIHints.PredictedDamageType damageType = AIHints.PredictedDamageType.Raidwide) : this(module, aid, new AOEShapeCircle(radius), centerAtTarget, endsOnCastEvent, tankbuster, damageType: damageType) { }
+    public BaitAwayCast(BossModule module, uint aid, float radius, bool centerAtTarget = true, bool endsOnCastEvent = false, bool tankbuster = false, AIHints.PredictedDamageType? damageType = null) : this(module, aid, new AOEShapeCircle(radius), centerAtTarget, endsOnCastEvent, tankbuster, damageType: damageType) { }
 
     public AOEShape Shape = shape;
     public bool EndsOnCastEvent = endsOnCastEvent;
@@ -472,6 +515,23 @@ public class BaitAwayCast(BossModule module, uint aid, AOEShape shape, bool cent
                 {
                     CurrentBaits.RemoveAt(i);
                     return;
+                }
+            }
+        }
+    }
+
+    // the cast event never arrives if the caster dies/despawns or the target dies mid-cast
+    public override void Update()
+    {
+        if (EndsOnCastEvent)
+        {
+            var count = CurrentBaits.Count - 1;
+            for (var i = count; i >= 0; --i)
+            {
+                ref var b = ref CurrentBaits.Ref(i);
+                if (b.Source.IsDeadOrDestroyed || b.Target.IsDead)
+                {
+                    CurrentBaits.RemoveAt(i);
                 }
             }
         }
@@ -576,7 +636,7 @@ public class BaitAwayChargeTether(BossModule module, float halfWidth, float acti
 
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
-        if (ActiveBaits.Count == 0)
+        if (!AnyActiveBait())
             return;
         base.AddHints(slot, actor, hints);
         var count = CurrentBaits.Count;
@@ -588,9 +648,9 @@ public class BaitAwayChargeTether(BossModule module, float halfWidth, float acti
             {
                 continue;
             }
-            if (PlayersClippedBy(ref b).Count != 0)
+            if (AnyPlayerClippedBy(ref b))
             {
-                hints.Add(BaitAwayHint);
+                hints.Add(Loc.T(BaitAwayHint));
                 return;
             }
         }

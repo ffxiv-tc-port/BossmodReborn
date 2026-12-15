@@ -27,6 +27,36 @@ class Trounce(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Troun
 class EclipticMeteor(BossModule module) : Components.RaidwideCast(module, (uint)AID.EclipticMeteor, "Kill him before he kills you! 80% max HP damage incoming!");
 class Thunderbolt(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Thunderbolt, new AOEShapeCone(16.6f, 60f.Degrees()));
 
+// 15% 以下黃道隕石不停循環：判定間隔 10.1～10.2 秒、首發最早在過 15% 後 7.6 秒判定（錄影 3 次嘗試共 7 發，間隔不會越來越密）。
+// 讀條中由 EclipticMeteor 預告；這裡補讀條之間與首發讀條前的空檔，讓喝藥可以在上一發打到後就開始規劃下一發。
+class EclipticMeteorLoop : BossComponent
+{
+    private const float IntervalSeconds = 10.1f;
+    private const float FirstHitSeconds = 7.6f;
+    private readonly DateTime _enteredAt;
+    private DateTime _lastResolve;
+
+    public EclipticMeteorLoop(BossModule module) : base(module)
+    {
+        _enteredAt = WorldState.CurrentTime;
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.EclipticMeteor)
+            _lastResolve = WorldState.CurrentTime;
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (Module.PrimaryActor.CastInfo?.Action.ID == (uint)AID.EclipticMeteor)
+            return;
+        var next = _lastResolve != default ? _lastResolve.AddSeconds(IntervalSeconds) : _enteredAt.AddSeconds(FirstHitSeconds);
+        if (next >= WorldState.CurrentTime)
+            hints.AddPredictedDamage(Raid.WithSlot().Mask(), next, AIHints.PredictedDamageType.Raidwide, (uint)AID.EclipticMeteor);
+    }
+}
+
 class EncounterHints : BossComponent
 {
     private int NumCast;
@@ -55,34 +85,34 @@ class EncounterHints : BossComponent
         switch (NumCast)
         {
             case 0:
-                hints.Add("Thunderbolt -> Charybdis x2 -> Thunderbolt -> Trounce from South Wall.");
+                hints.Add(Loc.T("Thunderbolt -> Charybdis x2 -> Thunderbolt -> Trounce from South Wall."));
                 break;
             case 1:
-                hints.Add("Charybdis x2 -> Thunderbolt -> Trounce from South Wall.");
+                hints.Add(Loc.T("Charybdis x2 -> Thunderbolt -> Trounce from South Wall."));
                 break;
             case 2:
-                hints.Add("Charybdis x1 -> Thunderbolt -> Trounce from South Wall!");
+                hints.Add(Loc.T("Charybdis x1 -> Thunderbolt -> Trounce from South Wall!"));
                 break;
             case 3:
-                hints.Add("Thunderbolt -> Trounce from South Wall!");
+                hints.Add(Loc.T("Thunderbolt -> Trounce from South Wall!"));
                 break;
             case 4:
-                hints.Add("Boss is running to the South wall to cast Trounce!");
+                hints.Add(Loc.T("Boss is running to the South wall to cast Trounce!"));
                 break;
             case 5:
-                hints.Add("Charybdis x2 -> Thunderbolt -> Charybdis -> Trounce from North Wall.");
+                hints.Add(Loc.T("Charybdis x2 -> Thunderbolt -> Charybdis -> Trounce from North Wall."));
                 break;
             case 6:
-                hints.Add("Charybdis x1 -> Thunderbolt -> Charybdis -> Trounce from North Wall.");
+                hints.Add(Loc.T("Charybdis x1 -> Thunderbolt -> Charybdis -> Trounce from North Wall."));
                 break;
             case 7:
-                hints.Add("Thunderbolt -> Charybdis -> Trounce from North Wall!");
+                hints.Add(Loc.T("Thunderbolt -> Charybdis -> Trounce from North Wall!"));
                 break;
             case 8:
-                hints.Add("Charybdis -> Trounce from North Wall!");
+                hints.Add(Loc.T("Charybdis -> Trounce from North Wall!"));
                 break;
             case 9:
-                hints.Add("Boss is running to the North wall to cast Trounce!");
+                hints.Add(Loc.T("Boss is running to the North wall to cast Trounce!"));
                 break;
         }
     }
@@ -99,7 +129,7 @@ class Hints(BossModule module) : BossComponent(module)
 class ManualBurst(BossModule module) : BossComponent(module)
 {
     private float HPRatio => Module.PrimaryActor.HPMP.CurHP / (float)Module.PrimaryActor.HPMP.MaxHP;
-    private bool Hold => HPRatio is > 0.15f and < 0.158f;
+    private bool Hold => DD180BurstHold.Holds(HPRatio);
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
@@ -110,7 +140,7 @@ class ManualBurst(BossModule module) : BossComponent(module)
     public override void AddGlobalHints(GlobalHints hints)
     {
         if (HPRatio is > 0.15f and < 0.20f)
-            hints.Add("Autorotation will not attack if boss HP is between 15 and 16% - press buttons manually when ready to start burst");
+            hints.Add(Loc.T("Autorotation will not attack if boss HP is between 15 and 16.5% - press buttons manually when ready to start burst"));
     }
 }
 
@@ -136,6 +166,7 @@ class DD180DendainsonneStates : StateMachineBuilder
             .Raw.Update = () => Module.PrimaryActor.IsDestroyed || Module.PrimaryActor.HPMP.CurHP <= Breakpoint4;
         DeathPhase(4, StateCommon("Enrage", 60f))
             .ActivateOnEnter<EclipticMeteor>()
+            .ActivateOnEnter<EclipticMeteorLoop>()
             .DeactivateOnEnter<EncounterHints>();
     }
 

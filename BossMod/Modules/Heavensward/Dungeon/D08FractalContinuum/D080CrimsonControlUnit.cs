@@ -83,7 +83,7 @@ public class D080CrimsonControlUnit(WorldState ws, Actor primary) : BossModule(w
     private static readonly uint[] trash = [(uint)OID.ImmortalizedDeathClaw, (uint)OID.RetooledEnforcementDroid, (uint)OID.ClockworkPredator, (uint)OID.ClockworkReservoir,
     (uint)OID.ImmortalizedInterceptorDrone];
 
-    public override bool CheckReset() => !Raid.Player()!.Position.InSquare(Arena.Center, 70f);
+    public override bool CheckReset() => Raid.Player() is Actor player && !player.Position.InSquare(Arena.Center, 70f);
 
     protected override bool CheckPull()
     {

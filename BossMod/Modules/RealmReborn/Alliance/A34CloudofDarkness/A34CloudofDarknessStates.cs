@@ -6,7 +6,13 @@ class A34CloudofDarknessStates : StateMachineBuilder
     {
         TrivialPhase()
             .ActivateOnEnter<FeintParticleBeam>()
+            .ActivateOnEnter<FeintParticleBeamFirst>()
             .ActivateOnEnter<ZeroFormParticleBeam>()
-            .ActivateOnEnter<ParticleBeam2>();
+            .ActivateOnEnter<ParticleBeam2>()
+            .ActivateOnEnter<ParticleBeamTowers>()
+            .ActivateOnEnter<HyperchargedClouds>()
+            .ActivateOnEnter<Shadowlurkers>()
+            .ActivateOnEnter<Adds>()
+            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

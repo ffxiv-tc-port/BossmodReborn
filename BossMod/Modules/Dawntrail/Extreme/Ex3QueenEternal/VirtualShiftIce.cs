@@ -3,7 +3,7 @@
 sealed class VirtualShiftIce(BossModule module) : Components.GenericAOEs(module, default, "GTFO from broken bridge!")
 {
     private readonly List<AOEInstance> _unsafeBridges = new(4);
-    private readonly List<Rectangle> _destroyedBridges = [new(new(95f, 96f), 3f, 2f), new(new(95f, 104f), 3f, 2f), new(new(105f, 96f), 3f, 2f), new(new(95f, 104f), 3f, 2f)];
+    private readonly List<Rectangle> _destroyedBridges = [new(new(95f, 96f), 3f, 2f), new(new(95f, 104f), 3f, 2f), new(new(105f, 96f), 3f, 2f), new(new(105f, 104f), 3f, 2f)];
 
     private static readonly AOEShapeRect _shape = new(2, 3, 2);
 
@@ -86,7 +86,7 @@ sealed class Rush(BossModule module) : Components.GenericBaitAway(module)
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
         if (_unstretched[slot])
-            hints.Add("Stretch tether!");
+            hints.Add(Loc.T("Stretch tether!"));
         base.AddHints(slot, actor, hints);
     }
 

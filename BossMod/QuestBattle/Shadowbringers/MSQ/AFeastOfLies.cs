@@ -3,12 +3,16 @@
 [ZoneModuleInfo(BossModuleInfo.Maturity.Contributed, 664)]
 public class AFeastOfLies(WorldState ws) : QuestBattle(ws)
 {
+    // 共用一個實例：每個邊界實例只建一次尋路底圖，每幀 new 會每幀重建
+    private static readonly ArenaBoundsRect CorridorBounds = new(8f, 20f);
+    private static readonly ArenaBoundsRect RoomBounds = new(11f, 16f);
+
     public override List<QuestObjective> DefineObjectives(WorldState ws) => [
         new QuestObjective(ws)
             .WithConnection(new Vector3(0.02f, 5.96f, -56.50f))
             .Hints((player, hints) => {
                 hints.PathfindMapCenter = new(default, player.Position.Z);
-                hints.PathfindMapBounds = new ArenaBoundsRect(8, 20);
+                hints.PathfindMapBounds = CorridorBounds;
             })
             .With(obj => {
                 obj.OnEventObjectStateChanged += (act, state) => obj.CompleteIf(act.OID == 0x1EACEF && state == 2);
@@ -18,7 +22,7 @@ public class AFeastOfLies(WorldState ws) : QuestBattle(ws)
             .WithConnection(new Vector3(-0.00f, 6.00f, -29.00f))
             .Hints((player, hints) => {
                 hints.PathfindMapCenter = new(0, -28.5f);
-                hints.PathfindMapBounds = new ArenaBoundsRect(11, 16);
+                hints.PathfindMapBounds = RoomBounds;
             })
             .With(obj => {
                 var redDead = false;

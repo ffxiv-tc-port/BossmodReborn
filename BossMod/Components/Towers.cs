@@ -60,7 +60,7 @@ public class GenericTowers(BossModule module, uint aid = default, bool prioritiz
 
         if (gtfoFromTower)
         {
-            hints.Add("GTFO from tower!");
+            hints.Add(Loc.T("GTFO from tower!"));
         }
         else // Find index of a tower that is not forbidden and the actor is inside
         {
@@ -79,11 +79,11 @@ public class GenericTowers(BossModule module, uint aid = default, bool prioritiz
             {
                 var count2 = towers[soakedIndex].NumInside(Module);
                 if (count2 < towers[soakedIndex].MinSoakers)
-                    hints.Add("Too few soakers in the tower!");
+                    hints.Add(Loc.T("Too few soakers in the tower!"));
                 else if (count2 > towers[soakedIndex].MaxSoakers)
-                    hints.Add("Too many soakers in the tower!");
+                    hints.Add(Loc.T("Too many soakers in the tower!"));
                 else
-                    hints.Add("Soak the tower!", false);
+                    hints.Add(Loc.T("Soak the tower!"), false);
             }
             else // Check if any tower has insufficient soakers
             {
@@ -98,7 +98,7 @@ public class GenericTowers(BossModule module, uint aid = default, bool prioritiz
                     }
                 }
                 if (insufficientSoakers)
-                    hints.Add("Soak the tower!");
+                    hints.Add(Loc.T("Soak the tower!"));
             }
         }
     }
@@ -153,6 +153,15 @@ public class GenericTowers(BossModule module, uint aid = default, bool prioritiz
         var len = towers.Length;
         if (len == 0)
             return;
+
+        // 時間取「目前有效的塔」最早那座：子類別覆寫 ActiveTowers 時 Towers 可能為空或順序不同
+        var firstActivation = DateTime.MaxValue;
+        for (var i = 0; i < len; ++i)
+        {
+            var act = towers[i].Activation;
+            if (act < firstActivation)
+                firstActivation = act;
+        }
 
         var forbiddenInverted = new List<Func<WPos, float>>(len);
         var forbidden = new List<Func<WPos, float>>(len);
@@ -238,11 +247,11 @@ public class GenericTowers(BossModule module, uint aid = default, bool prioritiz
             var fcount = forbidden.Count;
             if (fcount == 0 || inTower || missingSoakers && forbiddenInverted.Count != 0)
             {
-                hints.AddForbiddenZone(ShapeDistance.Intersection(forbiddenInverted), Towers.Ref(0).Activation);
+                hints.AddForbiddenZone(ShapeDistance.Intersection(forbiddenInverted), firstActivation);
             }
             else if (fcount != 0 && !inTower)
             {
-                hints.AddForbiddenZone(ShapeDistance.Union(forbidden), Towers.Ref(0).Activation);
+                hints.AddForbiddenZone(ShapeDistance.Union(forbidden), firstActivation);
             }
         }
         else
@@ -255,7 +264,7 @@ public class GenericTowers(BossModule module, uint aid = default, bool prioritiz
             var fcount = forbidden.Count;
             if (fcount != 0)
             {
-                hints.AddForbiddenZone(ShapeDistance.Union(forbidden), Towers.Ref(0).Activation);
+                hints.AddForbiddenZone(ShapeDistance.Union(forbidden), firstActivation);
             }
         }
         BitMask mask = default;
@@ -273,7 +282,7 @@ public class GenericTowers(BossModule module, uint aid = default, bool prioritiz
                 }
             }
         }
-        hints.AddPredictedDamage(mask, Towers.Ref(0).Activation, DamageType);
+        hints.AddPredictedDamage(mask, firstActivation, DamageType);
     }
 }
 
@@ -400,7 +409,7 @@ public class GenericTowersOpenWorld(BossModule module, uint aid = default, bool 
 
         if (gtfoFromTower)
         {
-            hints.Add("GTFO from tower!");
+            hints.Add(Loc.T("GTFO from tower!"));
         }
         else // Find index of a tower that is not forbidden and the actor is inside
         {
@@ -419,11 +428,11 @@ public class GenericTowersOpenWorld(BossModule module, uint aid = default, bool 
             {
                 var count2 = towers[soakedIndex].NumInside(Module);
                 if (count2 < towers[soakedIndex].MinSoakers)
-                    hints.Add("Too few soakers in the tower!");
+                    hints.Add(Loc.T("Too few soakers in the tower!"));
                 else if (count2 > towers[soakedIndex].MaxSoakers)
-                    hints.Add("Too many soakers in the tower!");
+                    hints.Add(Loc.T("Too many soakers in the tower!"));
                 else
-                    hints.Add("Soak the tower!", false);
+                    hints.Add(Loc.T("Soak the tower!"), false);
             }
             else // Check if any tower has insufficient soakers
             {
@@ -438,7 +447,7 @@ public class GenericTowersOpenWorld(BossModule module, uint aid = default, bool 
                     }
                 }
                 if (insufficientSoakers)
-                    hints.Add("Soak the tower!");
+                    hints.Add(Loc.T("Soak the tower!"));
             }
         }
     }

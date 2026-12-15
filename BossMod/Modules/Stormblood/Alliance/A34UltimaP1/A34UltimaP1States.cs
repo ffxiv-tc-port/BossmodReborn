@@ -9,14 +9,23 @@ class A34UltimaP1States : StateMachineBuilder
             .ActivateOnEnter<HolyIVSpread>()
             .ActivateOnEnter<AuralightAOE>()
             .ActivateOnEnter<AuralightRect>()
-            .ActivateOnEnter<GrandCrossAOE>()
+            .ActivateOnEnter<GrandCross>()
             .ActivateOnEnter<TimeEruption>()
             .ActivateOnEnter<Eruption2>()
             .ActivateOnEnter<ControlTower2>()
+            .ActivateOnEnter<Towerfall>()
             .ActivateOnEnter<ExtremeEdge1>()
             .ActivateOnEnter<ExtremeEdge2>()
             .ActivateOnEnter<CrushWeapon>()
             .ActivateOnEnter<Searchlight>()
-            .ActivateOnEnter<HallowedBolt>();
+            .ActivateOnEnter<HallowedBolt>()
+            .ActivateOnEnter<Plummet>()
+            .ActivateOnEnter<Hammerfall>()
+            .ActivateOnEnter<PrevailingCurrent>()
+            .ActivateOnEnter<UltimateIllusionArena>()
+            .ActivateOnEnter<ArenaObstacles>()
+            .ActivateOnEnter<DarkCannonade>()
+            .ActivateOnEnter<ControlTower1>()
+            .ActivateOnEnter<Adds>();
     }
 }

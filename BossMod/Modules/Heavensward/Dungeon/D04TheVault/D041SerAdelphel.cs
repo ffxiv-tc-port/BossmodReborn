@@ -55,12 +55,16 @@ class BrightSphere(BossModule module) : Components.GenericAOEs(module)
     private static readonly AOEShapeCircle circle = new(6f);
     private readonly List<AOEInstance> _aoes = [];
 
+    private AOEInstance[] _aoesBuffer = [];
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
         var count = _aoes.Count;
         if (count == 0)
             return [];
-        var aoes = new AOEInstance[count];
+        var aoesLen = count;
+        if (_aoesBuffer.Length < aoesLen)
+            _aoesBuffer = new AOEInstance[aoesLen];
+        var aoes = _aoesBuffer;
         for (var i = 0; i < count; ++i)
         {
             var aoe = _aoes[i];
@@ -69,7 +73,7 @@ class BrightSphere(BossModule module) : Components.GenericAOEs(module)
             else
                 aoes[i] = aoe;
         }
-        return aoes;
+        return aoes.AsSpan(0, aoesLen);
     }
 
     public override void OnActorCreated(Actor actor)
@@ -98,12 +102,16 @@ class ShiningBlade(BossModule module) : Components.GenericAOEs(module)
 
     private readonly List<AOEInstance> _aoes = new(4);
 
+    private AOEInstance[] _aoesBuffer = [];
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
         var count = _aoes.Count;
         if (count == 0)
             return [];
-        var aoes = new AOEInstance[count];
+        var aoesLen = count;
+        if (_aoesBuffer.Length < aoesLen)
+            _aoesBuffer = new AOEInstance[aoesLen];
+        var aoes = _aoesBuffer;
         for (var i = 0; i < count; ++i)
         {
             var aoe = _aoes[i];
@@ -112,7 +120,7 @@ class ShiningBlade(BossModule module) : Components.GenericAOEs(module)
             else
                 aoes[i] = aoe;
         }
-        return aoes;
+        return aoes.AsSpan(0, aoesLen);
     }
 
     public override void OnActorNpcYell(Actor actor, ushort id)
@@ -175,7 +183,7 @@ class D041SerAdelphelStates : StateMachineBuilder
 }
 
 [ModuleInfo(BossModuleInfo.Maturity.Verified, Contributors = "The Combat Reborn Team (Malediktus, LTS), Xyzzy", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 34, NameID = 3634)]
-public class D041SerAdelphel(WorldState ws, Actor primary) : BossModule(ws, primary, new(default, -100f), arena)
+public class D041SerAdelphel(WorldState ws, Actor primary) : BossModule(ws, primary, arena.Center, arena)
 {
     protected override bool CheckPull()
     {
@@ -190,7 +198,8 @@ public class D041SerAdelphel(WorldState ws, Actor primary) : BossModule(ws, prim
         return base.CheckPull();
     }
 
-    public static readonly ArenaBounds arena = new ArenaBoundsComplex([new Circle(new(default, -100f), 19.5f)], [new Rectangle(new(default, -120), 20f, 1.75f), new Rectangle(new(-21f, -100f), 1.75f, 20f)]);
+    // 差集切掉北端與西端，外接框中心不在圓心 (0,-100)；多邊形以 arena.Center 為原點，傳別的中心整塊會錯開。
+    public static readonly ArenaBoundsComplex arena = new([new Circle(new(default, -100f), 19.5f)], [new Rectangle(new(default, -120), 20f, 1.75f), new Rectangle(new(-21f, -100f), 1.75f, 20f)]);
 
     protected override void DrawEnemies(int pcSlot, Actor pc)
     {

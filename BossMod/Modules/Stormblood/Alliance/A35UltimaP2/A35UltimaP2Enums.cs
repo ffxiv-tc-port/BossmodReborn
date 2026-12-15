@@ -4,6 +4,9 @@ public enum OID : uint
 {
     Boss = 0x25A9, // R8.000, x1
     Helper = 0x233C, // R0.500, x41
+    DamageFloor = 0x1EAA52, // R0.500, x0 (spawn during fight), EventObj type
+    ArenaCollision = 0x1EA1A1, // R2.000, x4, EventObj type
+    VirgoTower = 0x1EAA53, // R0.500, x0 (spawn during fight), EventObj type
     AuraciteShard = 0x2639, // R1.250, x0 (spawn during fight)
     Dominion1 = 0x25AE, // R1.700, x0 (spawn during fight)
     Dominion2 = 0x25B6, // R1.700, x0 (spawn during fight)
@@ -24,8 +27,12 @@ public enum AID : uint
     Bombardment = 14526, // Helper->location, 2.5s cast, range 6 circle
     Cataclysm = 14500, // Boss->self, no cast, single-target
 
-    EastwardMarch1 = 14494, // Boss->self, 4.0s cast, single-target
-    EastwardMarch2 = 14496, // Helper->self, no cast, single-target
+    EastwardMarchVisual1 = 14494, // Boss->self, 4.0s cast, single-target
+    WestwardMarchVisual1 = 14495, // Boss->self, 4.0s cast, single-target
+    EastwardMarchVisual2 = 14502, // Boss->self, 4.0s cast, single-target
+    WestwardMarchVisual2 = 14503, // Boss->self, 4.0s cast, single-target
+    EastwardMarch = 14496, // Helper->self, no cast, single-target
+    WestwardMarch = 14497, // Helper->self, no cast, single-target
 
     Embrace1 = 14520, // 25AE->self, 3.0s cast, single-target
     Embrace2 = 14521, // Helper->location, 3.0s cast, range 3 circle
@@ -52,8 +59,6 @@ public enum AID : uint
 
     Shockwave = 14484, // Helper->self, no cast, range 80 circle
 
-    WestwardMarch1 = 14497, // Helper->self, no cast, single-target
-    WestwardMarch2 = 14503, // Boss->self, 4.0s cast, single-target
 }
 
 public enum SID : uint

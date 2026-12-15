@@ -237,8 +237,12 @@ sealed class Ex3ThordanStates : StateMachineBuilder
         // +29.9s: all live comets cast raidwides
         // TODO: proper small/large enrage deadlines
         ComponentCondition<MeteorCircle>(id + 0x1010u, 52.2f, comp => comp.ActiveActors.Count == 0, "Large comet enrage", 100f);
+        // Comets left alive cast their raidwide ~30s after spawning and the boss reappears ~6s later, so this can run far past 10s;
+        // boss-reappear components start here and also end the wait, otherwise a late reappear is missed and the knockbacks lose their hints.
         ComponentCondition<MeteorCircle>(id + 0x1020u, 10f, comp =>
         {
+            if (Module.FindComponent<BossReappear>()?.NumCasts > 0)
+                return true;
             var comets = Module.Enemies((uint)OID.CometCircle);
             var countC = comets.Count;
             for (var i = 0; i < countC; ++i)
@@ -246,7 +250,7 @@ sealed class Ex3ThordanStates : StateMachineBuilder
                 if (!comets[i].IsDeadOrDestroyed)
                     return false;
             }
-            var meteors = Module.Enemies((uint)OID.CometCircle);
+            var meteors = Module.Enemies((uint)OID.MeteorCircle);
             var countM = meteors.Count;
             for (var i = 0; i < countM; ++i)
             {
@@ -254,7 +258,9 @@ sealed class Ex3ThordanStates : StateMachineBuilder
                     return false;
             }
             return true;
-        })
+        }, maxOverdue: 30f)
+            .ActivateOnEnter<BossReappear>()
+            .ActivateOnEnter<LightOfAscalon>()
             .DeactivateOnExit<HeavyImpact>()
             .DeactivateOnExit<CometCircle>()
             .DeactivateOnExit<MeteorCircle>()
@@ -264,9 +270,8 @@ sealed class Ex3ThordanStates : StateMachineBuilder
 
     private void LightOfAscalonUltimateEnd(uint id, float delay)
     {
-        ComponentCondition<BossReappear>(id, delay, comp => comp.NumCasts > 0, "Boss reappears")
-            .ActivateOnEnter<BossReappear>()
-            .ActivateOnEnter<LightOfAscalon>();
+        // BossReappear/LightOfAscalon are activated by the preceding comet state; after the last kill the reappear has been seen up to ~7.8s later.
+        ComponentCondition<BossReappear>(id, delay, comp => comp.NumCasts > 0, "Boss reappears", maxOverdue: 3f);
         ComponentCondition<LightOfAscalon>(id + 0x10u, 10.7f, comp => comp.NumCasts > 0, "Short knockback 1")
             .DeactivateOnExit<BossReappear>();
         ComponentCondition<LightOfAscalon>(id + 0x20u, 8.2f, comp => comp.NumCasts >= 7, "Short knockback 7") // note: i've seen 6 casts in one of the logs...

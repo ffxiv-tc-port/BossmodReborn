@@ -64,7 +64,7 @@ sealed class Snowboulder(BossModule module) : Components.GenericAOEs(module)
             {
                 ref readonly var targ = ref targets[i];
                 var slot = Raid.FindSlot(targ.ID);
-                if (slot < PartyState.MaxPartySize)
+                if (slot is >= 0 and < PartyState.MaxPartySize)
                 {
                     Vulnerable[slot] = true;
                 }
@@ -79,7 +79,7 @@ sealed class Snowboulder(BossModule module) : Components.GenericAOEs(module)
 
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
-        if (!isInit || slot > PartyState.MaxPartySize)
+        if (!isInit || slot is < 0 or >= PartyState.MaxPartySize)
         {
             return;
         }
@@ -101,7 +101,7 @@ sealed class Snowboulder(BossModule module) : Components.GenericAOEs(module)
                     break;
                 }
             }
-            hints.Add("Share damage inside wild charge!", risky);
+            hints.Add(Loc.T("Share damage inside wild charge!"), risky);
         }
         else
         {
@@ -125,7 +125,7 @@ sealed class Snowboulder(BossModule module) : Components.GenericAOEs(module)
     {
         if (isInit)
         {
-            hints.Add("Wild charges -> Tanks infront!");
+            hints.Add(Loc.T("Wild charges -> Tanks infront!"));
         }
     }
 }

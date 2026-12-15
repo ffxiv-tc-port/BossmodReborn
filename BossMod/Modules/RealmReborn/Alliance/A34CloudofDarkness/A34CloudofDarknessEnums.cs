@@ -8,6 +8,7 @@ public enum OID : uint
     DarkCloud = 0xE1C, // R1.000, x?
     DarkStorm = 0xE1D, // R2.000, x?
     HyperchargedCloud = 0xE03, // R1.000, x?
+    Shadowlurker = 0xCFB, // R1.000
     Actor1e9750 = 0x1E9750, // R2.000, x?, EventObj type
     Actor1e9752 = 0x1E9752, // R2.000, x?, EventObj type
     Actor1e9751 = 0x1E9751, // R2.000, x?, EventObj type
@@ -23,9 +24,9 @@ public enum AID : uint
 
     FloodOfDarkness = 3305, // Boss->location, no cast, range 60 circle
 
-    ParticleBeam1 = 3301, // CloudOfDarknessHelper1->location, no cast, range 5 circle
+    ParticleBeam1 = 3301, // CloudOfDarknessHelper1->location, no cast, range 5 circle (tower soaked)
     ParticleBeam2 = 3302, // HyperchargedCloud->self, 20.0s cast, range 60 circle
-    ParticleBeam3 = 3300, // CloudOfDarknessHelper1->location, no cast, range 60 circle
+    ParticleBeam3 = 3300, // CloudOfDarknessHelper1->location, no cast, range 60 circle (tower not soaked)
 
     Unknown = 2369, // CloudOfDarknessHelper2->self, no cast, ???
     ZeroFormParticleBeam = 3297, // Boss->self, 2.5s cast, range 60+R width 24 rect

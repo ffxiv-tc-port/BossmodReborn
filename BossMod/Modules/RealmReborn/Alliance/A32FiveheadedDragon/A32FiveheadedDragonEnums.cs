@@ -12,15 +12,16 @@ public enum OID : uint
     PoisonSlime = 0xDFF, // R1.000, x?
     ToxicSlime = 0xE17, // R3.000, x?
     DragonfireFly = 0xDFE, // R0.800, x?
+    IceFloor = 0x1E972B, // R0.500, x?, EventObj type
 }
 
 public enum AID : uint
 {
-    AutoAttack1 = 3355, // Boss->players, no cast, range 6+R ?-degree cone
+    AutoAttack1 = 3355, // Boss->players, no cast, range 6+R 120-degree cone
     WhiteBreath = 3295, // Boss->self, 3.5s cast, range 22+R 120-degree cone
     BreathOfFire = 3285, // FiveHeadedDragonHelper->location, 3.0s cast, range 6 circle
     Fireball = 3290, // DragonfireFly->player, no cast, single-target
-    BreathOfThunder = 3287, // FiveHeadedDragonHelper->players, no cast, range 6 circle
+    BreathOfThunder = 3287, // FiveHeadedDragonHelper->players, no cast, range 6 circle stack on Icon318 target
     Discordance = 3282, // Boss->self, 5.0s cast, range 60 circle
     BreathOfLight = 3284, // FiveHeadedDragonHelper->location, 3.0s cast, range 6 circle
     BreathOfPoison = 3288, // FiveHeadedDragonHelper->location, 3.0s cast, range 6 circle
@@ -49,7 +50,7 @@ public enum SID : uint
     Pollen = 19, // none->player, extra=0x0
     PoisonResistanceUp = 640, // PoisonSlime->player, extra=0x0
     Silence = 7, // ToxicSlime->player, extra=0x0
-    DeepFreeze = 487, // none->player, extra=0x1
+    DeepFreeze = 3479, // none->player, extra=0x1
     Weakness = 43, // none->player, extra=0x0
     Transcendent = 418, // none->player, extra=0x0
     Heavy = 14, // FiveHeadedDragonHelper->player, extra=0x32
@@ -60,8 +61,8 @@ public enum SID : uint
 
 public enum IconID : uint
 {
-    Icon318 = 318, // player
-    Icon46 = 46, // player
+    Icon318 = 318, // player, Breath of Thunder stack target (~6.1s)
+    Fermata = 46, // player
 }
 
 public enum TetherID : uint

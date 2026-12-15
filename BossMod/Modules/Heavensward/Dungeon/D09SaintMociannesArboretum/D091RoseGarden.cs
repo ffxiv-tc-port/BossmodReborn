@@ -190,9 +190,7 @@ class ResinVoidzone(BossModule module) : Components.Voidzone(module, 5f, GetVoid
     }
 }
 
-class BurrFester(BossModule module) : Components.RaidwideCast(module, (uint)AID.BurrFester);
-
-class D091RoseGardenStates : StateMachineBuilder
+sealed class D091RoseGardenStates : StateMachineBuilder
 {
     public D091RoseGardenStates(BossModule module) : base(module)
     {
@@ -200,7 +198,6 @@ class D091RoseGardenStates : StateMachineBuilder
             .ActivateOnEnter<ExtremelyBadBreathRotation>()
             .ActivateOnEnter<EarthyBreath>()
             .ActivateOnEnter<ResinVoidzone>()
-            .ActivateOnEnter<BurrFester>()
             .ActivateOnEnter<ExtremelyBadBreath>()
             .ActivateOnEnter<VineProbe>();
     }

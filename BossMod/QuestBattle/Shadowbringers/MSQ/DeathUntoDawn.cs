@@ -63,6 +63,8 @@ public class AutoAlisaie(WorldState ws) : UnmanagedRotation(ws, 25)
 [ZoneModuleInfo(BossModuleInfo.Maturity.Contributed, 780)]
 internal class DeathUntoDawn(WorldState ws) : QuestBattle(ws)
 {
+    // 共用一個實例：每個邊界實例只建一次尋路底圖，每幀 new 會每幀重建
+    private static readonly ArenaBoundsCircle PathfindBounds = new(20f);
     private readonly AutoAlisaie _ai = new(ws);
 
     public override List<QuestObjective> DefineObjectives(WorldState ws) => [
@@ -83,7 +85,7 @@ internal class DeathUntoDawn(WorldState ws) : QuestBattle(ws)
             .With(obj => {
                 obj.AddAIHints += (player, hints) => {
                     hints.PathfindMapCenter = new(0, -180);
-                    hints.PathfindMapBounds = new ArenaBoundsCircle(20);
+                    hints.PathfindMapBounds = PathfindBounds;
                     if (!player.InCombat)
                         hints.ForcedTarget = hints.PotentialTargets.MinBy(t => player.DistanceToPoint(t.Actor.Position))?.Actor;
                     _ai.Execute(player, hints);

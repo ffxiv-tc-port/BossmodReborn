@@ -65,7 +65,7 @@ public sealed class BossModuleManager : IDisposable
         {
             var m = LoadedModules[i];
             var wasActive = m.StateMachine.ActiveState != null;
-            var allowUpdate = wasActive || !LoadedModules.Any(other => other.StateMachine.ActiveState != null && other.GetType() == m.GetType()); // hack: forbid activating multiple modules of the same type
+            var allowUpdate = wasActive || !AnyActiveOfType(m.GetType()); // hack: forbid activating multiple modules of the same type
             bool isActive;
             try
             {
@@ -75,6 +75,9 @@ public sealed class BossModuleManager : IDisposable
             }
             catch (Exception ex)
             {
+                // 這場剩下的時間都沒有模組了 ⇒ 要讓回報看得到（Warning 一行），完整堆疊照舊走 Debug
+                var st = m.StateMachine.ActiveState;
+                Service.Logger.Warning($"[BMM] 首領模組 {m.GetType().Name} 更新時擲出例外（{ex.GetType().Name}: {ex.Message}），已強制卸載；當時狀態 {(st != null ? $"0x{st.ID:X} 「{st.Name}」" : "未啟動")}");
                 Service.Log($"Boss module {m.GetType()} crashed: {ex}");
                 wasActive = true; // force unload if exception happened before activation
                 isActive = false;
@@ -82,7 +85,7 @@ public sealed class BossModuleManager : IDisposable
 
             // if module was activated or deactivated, notify listeners
             if (isActive != wasActive)
-                (isActive ? ModuleActivated : ModuleDeactivated).Fire(m);
+                FireIsolated(isActive ? ModuleActivated : ModuleDeactivated, isActive ? nameof(ModuleActivated) : nameof(ModuleDeactivated), m);
 
             // unload module either if it became deactivated or its primary actor disappeared without ever activating
             if (!isActive && (wasActive || m.PrimaryActor.IsDestroyed))
@@ -94,7 +97,7 @@ public sealed class BossModuleManager : IDisposable
             // if module is active and wants to be reset, oblige
             if (isActive && m.CheckReset())
             {
-                ModuleDeactivated.Fire(m);
+                FireIsolated(ModuleDeactivated, nameof(ModuleDeactivated), m);
                 var actor = m.PrimaryActor;
                 UnloadModule(i--);
                 if (!actor.IsDestroyed)
@@ -126,25 +129,56 @@ public sealed class BossModuleManager : IDisposable
         }
     }
 
+    // 等同 LoadedModules.Any(other => other.StateMachine.ActiveState != null && other.GetType() == type)；寫成 lambda 會讓 Update 每個模組每幀配置閉包與委派。
+    private bool AnyActiveOfType(Type type)
+    {
+        foreach (var other in LoadedModules)
+            if (other.StateMachine.ActiveState != null && other.GetType() == type)
+                return true;
+        return false;
+    }
+
     private void LoadModule(BossModule m)
     {
         LoadedModules.Add(m);
         Service.Log($"[BMM] Boss module '{m.GetType()}' loaded for actor {m.PrimaryActor}");
-        ModuleLoaded.Fire(m);
+        FireIsolated(ModuleLoaded, nameof(ModuleLoaded), m);
     }
 
     private void UnloadModule(int index)
     {
         var m = LoadedModules[index];
         Service.Log($"[BMM] Boss module '{m.GetType()}' unloaded for actor {m.PrimaryActor}");
-        ModuleUnloaded.Fire(m);
+        // 通知要在釋放之前：ReplayBuilder 的訂閱會讀 PrimaryActor 把那場戰鬥收尾
+        FireIsolated(ModuleUnloaded, nameof(ModuleUnloaded), m);
         if (_activeModule == m)
         {
             _activeModule = null;
             _activeModuleOverridden = false;
         }
-        m.Dispose();
+        // Dispose 可被各模組覆寫；擲例外也照樣從清單移除，否則下一幀 Update 又會碰到半釋放的模組
+        try
+        {
+            m.Dispose();
+        }
+        catch (Exception ex)
+        {
+            Service.Logger.Error(ex, $"[UnloadModule] 「{m.GetType().Name}」的 Dispose() 擲出例外,模組可能只釋放了一半;照樣把它從 LoadedModules 移除,避免下一幀又碰到它。");
+        }
         LoadedModules.RemoveAt(index);
+    }
+
+    // Event<T>.Fire 沒有防護：一個訂閱者擲例外（重播錄製會做檔案讀寫）不可以中斷後面模組的更新、重載與釋放，也不可以穿回 Actors.Added／Config.Modified 的分發
+    private static void FireIsolated(Event<BossModule> ev, string name, BossModule m)
+    {
+        try
+        {
+            ev.Fire(m);
+        }
+        catch (Exception ex)
+        {
+            Service.Logger.Error(ex, $"[BMM] 「{m.GetType().Name}」的 {name} 訂閱者擲出例外，已略過通知，模組照常處理。");
+        }
     }
 
     private static int ModuleDisplayPriority(BossModule? m)
@@ -164,6 +198,20 @@ public sealed class BossModuleManager : IDisposable
 
     private void ActorAdded(Actor actor)
     {
+        // 傳送（例：永恆黑暗的監牢）會讓同一個實體 id 換成新的 Actor 物件：改指到新物件，不另建第二個模組，
+        // 否則啟用中的模組一直拿已銷毀的舊物件（死亡判定、血量、雷達位置都停在換之前）。
+        // 先比對再建構：建出來又丟掉的模組不會 Dispose。
+        var oid = actor.OID;
+        var iid = actor.InstanceID;
+        for (var i = 0; i < LoadedModules.Count; ++i)
+        {
+            var loaded = LoadedModules[i];
+            if (loaded.PrimaryActor.OID == oid && loaded.PrimaryActor.InstanceID == iid)
+            {
+                loaded.PrimaryActor = actor;
+                return;
+            }
+        }
         var m = BossModuleRegistry.CreateModuleForActor(WorldState, actor, Config.MinMaturity);
         if (m != null)
         {

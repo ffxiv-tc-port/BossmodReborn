@@ -115,6 +115,16 @@ public sealed class ColorConfig : ConfigNode
     [PropertyDisplay("Positional colors")]
     public Color[] PositionalColors = [new(0xff00ff00), new(0xff0000ff), new(0xffffffff), new(0xff00ffff)];
 
+    // 存檔缺這三個鍵時保留這裡的初始值（ConfigNode.Deserialize 只走存檔裡有的鍵）⇒ 既有使用者也拿到白／黃／紅
+    [PropertyDisplay("Dodge movement path: preview")]
+    public Color MovementPathPreview = new(0xffffffff);
+
+    [PropertyDisplay("Dodge movement path: moving")]
+    public Color MovementPathMoving = new(0xff00ffff);
+
+    [PropertyDisplay("Dodge movement path: less than 1 second left")]
+    public Color MovementPathUrgent = new(0xff0000ff);
+
     [PropertyDisplay("Planner: background")]
     public Color PlannerBackground = new(0x80362b00);
 

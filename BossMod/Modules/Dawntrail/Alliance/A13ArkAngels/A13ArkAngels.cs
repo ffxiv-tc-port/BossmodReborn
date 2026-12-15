@@ -4,10 +4,27 @@ sealed class Cloudsplitter(BossModule module) : Components.BaitAwayCast(module, 
 sealed class CriticalReaverRaidwide(BossModule module) : Components.CastCounter(module, (uint)AID.CriticalReaverRaidwide);
 sealed class CriticalReaverEnrage(BossModule module) : Components.CastInterruptHint(module, (uint)AID.CriticalReaverEnrage);
 sealed class Meteor(BossModule module) : Components.CastInterruptHint(module, (uint)AID.Meteor);
+
+// 方舟之盾存活期間 HM 帶無敵：這時打斷會落空，而打斷技冷卻比讀條長、盾破後就沒得用，所以盾破後才要求打斷。
+sealed class MijinGakure(BossModule module) : Components.CastInterruptHint(module, (uint)AID.MijinGakure)
+{
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        var count = Casters.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var c = Casters[i];
+            if (c.FindStatus((uint)SID.ArkShieldInvincibility) == null && hints.FindEnemy(c) is { } e)
+                e.ShouldBeInterrupted = true;
+        }
+    }
+}
 sealed class TachiGekko(BossModule module) : Components.CastGaze(module, (uint)AID.TachiGekko);
 sealed class TachiKasha(BossModule module) : Components.SimpleAOEs(module, (uint)AID.TachiKasha, 20f);
 sealed class TachiYukikaze(BossModule module) : Components.SimpleAOEs(module, (uint)AID.TachiYukikaze, new AOEShapeRect(50f, 2.5f));
 sealed class Raiton(BossModule module) : Components.RaidwideCast(module, (uint)AID.Raiton);
+// 狀態機已標 Raidwide，這個元件只為了把傷害寫進 PredictedDamage（減傷預判與 IPC 只看那裡）
+sealed class EVRaidwides(BossModule module) : Components.RaidwideCasts(module, [(uint)AID.DominionSlash, (uint)AID.Holy]);
 sealed class Utsusemi(BossModule module) : Components.StretchTetherSingle(module, (uint)TetherID.Utsusemi, 10f, needToKite: true);
 
 [ModuleInfo(BossModuleInfo.Maturity.Verified, PrimaryActorOID = (uint)OID.BossGK, Contributors = "The Combat Reborn Team (Malediktus, LTS)", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 1015, NameID = 13640, SortOrder = 7, PlanLevel = 100)]

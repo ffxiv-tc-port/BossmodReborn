@@ -115,6 +115,9 @@ public static class Colors
     public static uint PositionalColor2 => _config.PositionalColors[1].ABGR;
     public static uint PositionalColor3 => _config.PositionalColors[2].ABGR;
     public static uint PositionalColor4 => _config.PositionalColors[3].ABGR;
+    public static uint MovementPathPreview => _config.MovementPathPreview.ABGR;
+    public static uint MovementPathMoving => _config.MovementPathMoving.ABGR;
+    public static uint MovementPathUrgent => _config.MovementPathUrgent.ABGR;
     public static uint Tank => _config.ArenaPlayerGenericTank.ABGR;
     public static uint Healer => _config.ArenaPlayerGenericHealer.ABGR;
     public static uint Melee => _config.ArenaPlayerGenericMelee.ABGR;

@@ -18,8 +18,17 @@ sealed class GigaSlash(BossModule module) : Components.GenericAOEs(module)
         base.AddAIHints(slot, actor, assignment, hints);
         var aoe = AOEs[0];
         // stay close to the middle if there is next imminent aoe from same origin
-        if (Module.FindComponent<DarkNebula>()?.Casters.Count == 0 && count > 1 && aoe.Origin == AOEs[1].Origin)
+        var noNebula = Module.FindComponent<DarkNebula>()?.Casters.Count == 0;
+        if (noNebula && count > 1 && aoe.Origin == AOEs[1].Origin)
             hints.AddForbiddenZone(ShapeDistance.InvertedCircle(aoe.Origin, 3f), aoe.Activation);
+        if (!noNebula || !AIHints.LookaheadEnabled)
+            return;
+        // 第一刀已由基底登記成禁區；後面幾刀交給閃避預判（長動作鎖提示也讀它）
+        for (var i = 1; i < count; ++i)
+        {
+            var next = AOEs[i];
+            hints.AddFutureForbiddenZone(next.Shape, next.Origin, next.Rotation, next.Activation);
+        }
     }
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)

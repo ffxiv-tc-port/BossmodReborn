@@ -17,6 +17,14 @@ class T08SuzakuStates : StateMachineBuilder
             .ActivateOnEnter<Hotspot>()
             .ActivateOnEnter<Swoop>()
             .ActivateOnEnter<WellOfFlame>()
-            .ActivateOnEnter<ScarletFever>();
+            .ActivateOnEnter<Rekindle>()
+            .ActivateOnEnter<WingAndAPrayer>()
+            .ActivateOnEnter<ScarletLady>()
+            .ActivateOnEnter<ScarletPlume>()
+            .ActivateOnEnter<IncandescentInterlude>()
+            .ActivateOnEnter<RapturousEchoTowers>()
+            .ActivateOnEnter<ScarletMelody>()
+            .ActivateOnEnter<ScarletFever>()
+            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

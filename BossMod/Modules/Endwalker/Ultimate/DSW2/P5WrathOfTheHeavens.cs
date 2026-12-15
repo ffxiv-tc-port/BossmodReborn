@@ -77,7 +77,7 @@ sealed class P5WrathOfTheHeavensChainLightning(BossModule module) : Components.U
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
         if (Spreads.Count == 0 && Targets[slot])
-            hints.Add("Prepare for lightning!", false);
+            hints.Add(Loc.T("Prepare for lightning!"), false);
         base.AddHints(slot, actor, hints);
     }
 
@@ -147,20 +147,19 @@ sealed class P5WrathOfTheHeavensCauterizeBait(BossModule module) : BossComponent
     {
         if (_target != actor)
             return;
-        hints.Add("Prepare for divebomb!", false);
+        hints.Add(Loc.T("Prepare for divebomb!"), false);
     }
 
     public override void AddMovementHints(int slot, Actor actor, MovementHints movementHints)
     {
-        if (_target != actor)
-            return;
-        movementHints.Add(actor.Position, SafeSpot(), Colors.Safe);
+        if (_target == actor && SafeSpot() is { } safespot)
+            movementHints.Add(actor.Position, safespot, Colors.Safe);
     }
 
     public override void DrawArenaForeground(int pcSlot, Actor pc)
     {
-        if (_target == pc)
-            Arena.AddCircle(SafeSpot(), 1f, Colors.Safe);
+        if (_target == pc && SafeSpot() is { } safespot)
+            Arena.AddCircle(safespot, 1f, Colors.Safe);
     }
 
     public override void OnEventIcon(Actor actor, uint iconID, ulong targetID)
@@ -169,12 +168,14 @@ sealed class P5WrathOfTheHeavensCauterizeBait(BossModule module) : BossComponent
             _target = actor;
     }
 
-    private WPos SafeSpot()
+    private WPos? SafeSpot()
     {
-        var charibert = Module.Enemies((uint)OID.SerCharibert).FirstOrDefault();
+        // P5 會再生一隻新的沙里貝爾，中場那隻已死的仍留在清單裡
+        var charibert = Module.Enemies((uint)OID.SerCharibert).FirstOrDefault(a => !a.IsDeadOrDestroyed);
         if (charibert == null)
-            return default;
-        return Arena.Center + 20f * (charibert.Position - Arena.Center).Normalized();
+            return null;
+        var offset = charibert.Position - Arena.Center;
+        return offset.LengthSq() > 0.01f ? Arena.Center + 20f * offset.Normalized() : null;
     }
 }
 

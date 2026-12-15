@@ -36,6 +36,8 @@ public static class ZoneModuleRegistry
         }
     }
 
+    public static bool HasModule(uint cfcId) => _modulesByCFC.ContainsKey(cfcId);
+
     public static ZoneModule? CreateModule(WorldState ws, uint cfcId, BossModuleInfo.Maturity minMaturity)
     {
         return cfcId != 0 && _modulesByCFC.TryGetValue(cfcId, out var info) && info.Desc.Maturity >= minMaturity ? info.Factory(ws) : null;

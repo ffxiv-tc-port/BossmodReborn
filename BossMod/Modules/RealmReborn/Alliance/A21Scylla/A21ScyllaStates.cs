@@ -7,6 +7,12 @@ class A21ScyllaStates : StateMachineBuilder
             .ActivateOnEnter<Topple>()
             .ActivateOnEnter<SearingChain>()
             .ActivateOnEnter<InfiniteAnguish>()
-            .ActivateOnEnter<AncientFlare>();
+            .ActivateOnEnter<AncientFlare>()
+            .ActivateOnEnter<Firewalker>()
+            .ActivateOnEnter<Staves>()
+            .ActivateOnEnter<Unholy>()
+            .ActivateOnEnter<Puddles>()
+            .ActivateOnEnter<Souls>()
+            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

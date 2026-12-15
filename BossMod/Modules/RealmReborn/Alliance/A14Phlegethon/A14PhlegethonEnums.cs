@@ -6,6 +6,8 @@ public enum OID : uint
     PhlegethonHelper = 0x939, // R0.500, x?
     IronClaws = 0x93A, // R2.000, x?
     IronGiant = 0x984, // R3.000, x?
+    FlareVoidzone = 0x1E8885, // 古代火光的地面特效
+    OuterRing = 0x1E8894, // 外圈的開關
 }
 
 public enum AID : uint

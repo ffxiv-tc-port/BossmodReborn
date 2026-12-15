@@ -19,6 +19,11 @@ class EclipticMeteor(BossModule module) : Components.CastLineOfSightAOE(module, 
     }
 }
 class SelfDestruct(BossModule module) : Components.SimpleAOEs(module, (uint)AID.SelfDestruct, 8.4f);
+sealed class Trounce(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Trounce, new AOEShapeCone(108.7f, 30f.Degrees()));
+// 下面兩招都沒有讀條，朝各自的主目標打正面扇形
+sealed class WildHorn(BossModule module) : Components.Cleave(module, (uint)AID.WildHorn, new AOEShapeCone(18.7f, 60f.Degrees()));
+sealed class GrandSword(BossModule module) : Components.Cleave(module, (uint)AID.GrandSword, new AOEShapeCone(15f, 60f.Degrees()), [(uint)OID.IronGiant]);
+sealed class CharybdisVisual(BossModule module) : Components.SimpleAOEs(module, (uint)AID.CharybdisVisual, 6f);
 class CharybdisAOE(BossModule module) : Components.VoidzoneAtCastTarget(module, 6f, (uint)AID.CharybdisAOE, GetVoidzones, 0.1f)
 {
     private static Actor[] GetVoidzones(BossModule module)
@@ -40,7 +45,7 @@ class CharybdisAOE(BossModule module) : Components.VoidzoneAtCastTarget(module, 
     }
 }
 
-[ModuleInfo(BossModuleInfo.Maturity.WIP, Contributors = "The Combat Reborn Team", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 92, NameID = 727)]
+[ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "The Combat Reborn Team, xan (ported from upstream), ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 92, NameID = 727)]
 public class A13KingBehemoth(WorldState ws, Actor primary) : BossModule(ws, primary, new(-110, -380), new ArenaBoundsCircle(35))
 {
     protected override void DrawEnemies(int pcSlot, Actor pc)

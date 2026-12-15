@@ -44,9 +44,9 @@ public enum AID : uint
 
     SolarStorm1 = 11308, // Boss->self, 5.0s cast, range 30 circle
     SolarStorm2 = 11474, // Boss->self, no cast, range 31 circle
-    StoneBreath = 11305, // Boss->self, 7.0s cast, range 60+R ?-degree cone
+    StoneBreath = 11305, // Boss->self, 7.0s cast, range 60+R 120-degree cone
     Summon = 11319, // Boss->self, 3.0s cast, single-target
-    Turbulence = 11312, // Helper->self, no cast, range 4 circle
+    Turbulence = 11312, // Helper->self, no cast, range 4 circle, knockback 10, away from source
     UnholyDarkness = 9843, // Archaeodemon->location, 3.5s cast, range 8 circle
     UnknownAbility = 11614, // Helper->self, no cast, single-target
     WhiteBreath = 11313, // Boss->self, 5.0s cast, range ?-60 donut
@@ -79,10 +79,10 @@ public enum SID : uint
 
 public enum IconID : uint
 {
-    Icon133 = 133, // Boss
-    Icon134 = 134, // Boss
-    Icon415 = 415, // player
-    Icon62 = 62, // player
+    TurnRight = 133, // Boss->self
+    TurnLeft = 134, // Boss->self
+    Icon415 = 415, // player->self
+    DeathStrike = 62, // player->self
 }
 
 public enum TetherID : uint

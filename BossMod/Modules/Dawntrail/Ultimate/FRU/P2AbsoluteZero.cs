@@ -70,8 +70,28 @@ sealed class P2Intermission(BossModule module) : Components.GenericBaitAway(modu
     private readonly List<Actor> _crystalsOfDarkness = module.Enemies((uint)OID.CrystalOfDarkness);
     private readonly List<Actor> _iceVeil = module.Enemies((uint)OID.IceVeil);
     private bool _iceVeilInvincible = true;
+    private bool _gaiaHammer;
 
     public bool CrystalsActive => CrystalsOfLight.Any();
+
+    public override bool KeepOnPhaseChange => true; // 相位切換太早卸載元件會來不及還原水晶碰撞
+
+    public override void OnEventEnvControl(byte index, uint state)
+    {
+        // 中場光之水晶在場中有實體碰撞,加入/移除場地邊界讓尋路不會撞牆(對應上游的 OnMapEffect)
+        if (index == 0x18)
+        {
+            switch (state)
+            {
+                case 0x00020001u: // 水晶出現
+                    Arena.Bounds = new ArenaBoundsComplex([new Polygon(Arena.Center, 20f, 64)], [new Polygon(new(100.5f, 100f), 6f, 16)]); // 碰撞實測略偏離場地中心
+                    break;
+                case 0x00080004u: // 水晶破壞
+                    Arena.Bounds = FRU.BuildArena();
+                    break;
+            }
+        }
+    }
 
     public override void Update()
     {
@@ -99,7 +119,10 @@ sealed class P2Intermission(BossModule module) : Components.GenericBaitAway(modu
             {
                 (uint)OID.CrystalOfLight => CrystalPriority(e.Actor, clockSpot),
                 (uint)OID.CrystalOfDarkness => AIHints.Enemy.PriorityPointless,
-                (uint)OID.IceVeil => _iceVeilInvincible ? AIHints.Enemy.PriorityInvincible : 1,
+                // 蓋亞的碎冰擊會打掉大冰晶（IceVeil）一半血量：碎冰擊之前打到 50% 以下就先不打
+                (uint)OID.IceVeil => _iceVeilInvincible ? AIHints.Enemy.PriorityInvincible
+                    : e.Actor.PendingHPRatio < (_gaiaHammer ? 0f : 0.5f) ? AIHints.Enemy.PriorityPointless
+                    : 1,
                 _ => 0
             };
         }
@@ -157,6 +180,13 @@ sealed class P2Intermission(BossModule module) : Components.GenericBaitAway(modu
     {
         if (status.ID == (uint)SID.Invincibility)
             _iceVeilInvincible = false;
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        base.OnEventCast(caster, spell);
+        if (spell.Action.ID == (uint)AID.Icecrusher)
+            _gaiaHammer = true;
     }
 
     private IEnumerable<Actor> ActiveActors(IReadOnlyList<Actor> raw) => raw.Where(a => a.IsTargetable && !a.IsDead);

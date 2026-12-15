@@ -4,6 +4,8 @@
 internal class RiseOfTheMachinists(WorldState ws) : QuestBattle(ws)
 {
     private static readonly Vector3 Center = new(-650.33f, 97.38f, -452.71f);
+    // 共用一個實例：每個邊界實例只建一次尋路底圖，每幀 new 會每幀重建
+    private static readonly ArenaBoundsCircle PathfindBounds = new(120f, 2f);
 
     public override List<QuestObjective> DefineObjectives(WorldState ws) => [
         new QuestObjective(ws)
@@ -25,7 +27,7 @@ internal class RiseOfTheMachinists(WorldState ws) : QuestBattle(ws)
     public override void AddQuestAIHints(Actor player, AIHints hints)
     {
         hints.PathfindMapCenter = new(Center.X, Center.Z);
-        hints.PathfindMapBounds = new ArenaBoundsCircle(120, 2);
+        hints.PathfindMapBounds = PathfindBounds;
     }
 }
 

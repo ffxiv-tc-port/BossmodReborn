@@ -3,6 +3,7 @@ namespace BossMod.Shadowbringers.Alliance.A34XunZiMengZi;
 sealed class HighPoweredLaser(BossModule module) : Components.GenericAOEs(module)
 {
     private readonly List<Actor> casters = new(4);
+    private readonly List<AOEInstance> _aoes = new(4);
     private static readonly AOEShapeRect rect = new(70f, 2f);
     private DateTime activation;
 
@@ -13,14 +14,14 @@ sealed class HighPoweredLaser(BossModule module) : Components.GenericAOEs(module
         {
             return [];
         }
-        var aoes = new AOEInstance[count];
+        _aoes.Clear();
         var isRisky = WorldState.CurrentTime > activation.AddSeconds(-1d); // lasers stop tracking about 1s before activation
         for (var i = 0; i < count; ++i)
         {
             var c = casters[i];
-            aoes[i] = new(rect, c.Position.Quantized(), c.Rotation, activation, risky: isRisky);
+            _aoes.Add(new(rect, c.Position.Quantized(), c.Rotation, activation, risky: isRisky));
         }
-        return aoes;
+        return CollectionsMarshal.AsSpan(_aoes);
     }
 
     public override void OnStatusGain(Actor actor, ActorStatus status)

@@ -3,7 +3,7 @@ using Dalamud.Interface;
 using Dalamud.Interface.Colors;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Plugin.Ipc;
-using ImGuiNET;
+using Dalamud.Bindings.ImGui;
 
 namespace BossMod.QuestBattle;
 
@@ -234,6 +234,8 @@ public abstract class QuestBattle : ZoneModule
     // these fields are moved here from QBD
     private readonly record struct NavigationWaypoint(Vector3 Position, bool SpecifiedInPath);
     private Task<List<NavigationWaypoint>>? PathfindTask;
+    private System.Threading.CancellationTokenSource? _pathfindCts; // 換新的尋路或模組卸載時取消舊的（等網格的迴圈才停得下來）
+    private const int MeshWaitMaxTries = 600; // 0.5 秒一次 ⇒ 最多等 5 分鐘（第一次進區、沒有快取時建網格可能要幾分鐘）
     private List<NavigationWaypoint> CurrentWaypoints = [];
     private int CurrentObjectiveNavigationProgress;
     //private List<Waypoint> CurrentConnections = [];
@@ -304,13 +306,18 @@ public abstract class QuestBattle : ZoneModule
         {
             _pathfind = Service.PluginInterface.GetIpcSubscriber<Vector3, Vector3, bool, Task<List<Vector3>>?>("vnavmesh.Nav.Pathfind");
             _meshIsReady = Service.PluginInterface.GetIpcSubscriber<bool>("vnavmesh.Nav.IsReady");
-            _abandonDuty = Marshal.GetDelegateForFunctionPointer<AbandonDuty>(Service.SigScanner.ScanText("E8 ?? ?? ?? ?? 41 B2 01 EB 39"));
+            // sig 失效時降級:_abandonDuty 維持 null(呼叫端已是 ?.Invoke),不讓整個外掛載入失敗
+            if (Service.SigScanner.TryScanText("E8 ?? ?? ?? ?? 41 B2 01 EB 39", out var abandonDutyAddr))
+                _abandonDuty = Marshal.GetDelegateForFunctionPointer<AbandonDuty>(abandonDutyAddr);
+            else
+                Service.Log("[QuestBattle] 特徵碼解析失敗:AbandonDuty,自動放棄任務功能停用");
         }
     }
 
     protected override void Dispose(bool disposing)
     {
         _subscriptions.Dispose();
+        _pathfindCts?.Cancel();
 
         // TODO: get rid of stuff below, this is bad...
         if (Service.Condition != null)
@@ -321,7 +328,7 @@ public abstract class QuestBattle : ZoneModule
 
     public override void Update()
     {
-        if (!_config.EnableQuestBattles)
+        if (!_config.EnableQuestBattlesEffective)
             return;
 
         if (!_playerLoaded)
@@ -335,16 +342,19 @@ public abstract class QuestBattle : ZoneModule
             }
         }
 
-        if (PathfindTask?.IsCompletedSuccessfully ?? false)
+        if (PathfindTask is { IsCompleted: true } done)
         {
-            CurrentWaypoints = PathfindTask.Result;
+            if (done.IsCompletedSuccessfully)
+                CurrentWaypoints = done.Result;
+            else
+                Service.Logger.Information($"[QBD] 任務戰尋路沒有完成：{(done.IsCanceled ? "已取消" : $"{done.Exception?.InnerException?.GetType().Name}: {done.Exception?.InnerException?.Message}")}；這一段不自動走");
             PathfindTask = null;
         }
     }
 
     public override void CalculateAIHints(int playerSlot, Actor player, AIHints hints)
     {
-        if (AI.AIManager.Instance?.Beh == null && Autorotation.MiscAI.NormalMovement.Instance == null || !_config.EnableQuestBattles)
+        if (AI.AIManager.Instance?.Beh == null && Autorotation.MiscAI.NormalMovement.Instance == null || !_config.EnableQuestBattlesEffective)
             return;
         var restartPathfind = false;
 
@@ -381,8 +391,6 @@ public abstract class QuestBattle : ZoneModule
             }
         }
 
-        AddQuestAIHints(player, hints);
-
         curObjective = CurrentObjective;
         if (curObjective != null)
         {
@@ -398,14 +406,17 @@ public abstract class QuestBattle : ZoneModule
                 MoveNext(player, curObjective, hints);
             }
         }
+
+        // 模組層級提示最後套用：目標的 PrioritizeAll 不會蓋掉模組設的優先度，模組內的輪轉也看得到目標設的優先度
+        AddQuestAIHints(player, hints);
     }
 
     public void DrawDebugInfo()
     {
-        if (UIMisc.Button("Leave duty", !ImGui.GetIO().KeyShift, "Hold shift to leave"))
+        if (UIMisc.Button(Loc.T("QB_LeaveDuty", "Leave duty"), !ImGui.GetIO().KeyShift, Loc.T("QB_LeaveDutyTip", "Hold shift to leave")))
             _abandonDuty?.Invoke(false);
         ImGui.SameLine();
-        UIMisc.HelpMarker("Attempt to leave duty by directly sending the \"abandon duty\" packet, which may be able to bypass the out-of-combat restriction. Only works in some duties.");
+        UIMisc.HelpMarker(Loc.T("QB_LeaveDutyHelp", "Attempt to leave duty by directly sending the \"abandon duty\" packet, which may be able to bypass the out-of-combat restriction. Only works in some duties."));
 
         ImGui.Text($"Module: {GetType().Name}");
         DrawObjectives();
@@ -421,7 +432,7 @@ public abstract class QuestBattle : ZoneModule
         {
             ImGui.TextUnformatted($"Position: {Utils.Vec3String(player.PosRot.XYZ())}");
             ImGui.SameLine();
-            if (ImGui.Button("Copy vec"))
+            if (ImGui.Button(Loc.T("QB_CopyVec", "Copy vec")))
             {
                 var x = player.PosRot.X;
                 var y = player.PosRot.Y;
@@ -429,7 +440,7 @@ public abstract class QuestBattle : ZoneModule
                 ImGui.SetClipboardText($"new Vector3({x:F2}f, {y:F2}f, {z:F2}f)");
             }
             ImGui.SameLine();
-            if (ImGui.Button("Copy moveto"))
+            if (ImGui.Button(Loc.T("QB_CopyMoveto", "Copy moveto")))
             {
                 var x = player.PosRot.X;
                 var y = player.PosRot.Y;
@@ -447,10 +458,10 @@ public abstract class QuestBattle : ZoneModule
             ImGui.Separator();
             ImGui.Spacing();
 
-            if (ImGui.Button("Record position"))
+            if (ImGui.Button(Loc.T("QB_RecordPosition", "Record position")))
                 _debugWaymarks.Add(player.Position);
 
-            if (ImGui.Button("Copy all"))
+            if (ImGui.Button(Loc.T("QB_CopyAll", "Copy all")))
                 ImGui.SetClipboardText(string.Join(", ", _debugWaymarks.Select(w => $"new({w.X:F2}f, {w.Z:F2}f)")));
 
             foreach (var w in _debugWaymarks)
@@ -490,15 +501,25 @@ public abstract class QuestBattle : ZoneModule
             return;
         }
 
-        PathfindTask = Task.Run(() => TryPathfind([new Waypoint(start), .. connections]));
+        _pathfindCts?.Cancel();
+        var cts = _pathfindCts = new();
+        // 被換掉的舊工作之後才失敗也要有人讀它的例外，否則 GC 時由 Dalamud 記成未觀察的 Task 例外
+        if (PathfindTask is { IsCompleted: false } old)
+            _ = old.ContinueWith(static t => _ = t.Exception, TaskContinuationOptions.OnlyOnFaulted);
+        PathfindTask = Task.Run(() => TryPathfind([new Waypoint(start), .. connections], cts.Token));
     }
 
-    private async Task<List<NavigationWaypoint>> TryPathfind(IEnumerable<Waypoint> connectionPoints)
+    private async Task<List<NavigationWaypoint>> TryPathfind(IEnumerable<Waypoint> connectionPoints, System.Threading.CancellationToken cancel)
     {
-        while (!MeshIsReady())
+        for (var tries = 0; !MeshIsReady(); ++tries)
         {
+            if (tries >= MeshWaitMaxTries)
+            {
+                Service.Logger.Information($"[QBD] vnavmesh 的網格 {MeshWaitMaxTries / 2} 秒內沒有就緒，這次任務戰尋路放棄（換下一個目標或重進時再試）");
+                return [];
+            }
             Log($"navmesh is not ready - waiting");
-            await Task.Delay(500).ConfigureAwait(true);
+            await Task.Delay(500, cancel).ConfigureAwait(true);
         }
         var points = connectionPoints.Take(3).ToList();
         if (points.Count < 2)
@@ -521,6 +542,12 @@ public abstract class QuestBattle : ZoneModule
             }
 
             var ptVecs = await task.ConfigureAwait(true);
+            // vnavmesh 找不到路時回空清單
+            if (ptVecs.Count < 2)
+            {
+                Service.Logger.Information($"[QBD] vnavmesh 找不到路：{Utils.Vec3String(start.Position)} → {Utils.Vec3String(end.Position)}（回傳 {ptVecs.Count} 點）；這一段不自動走");
+                return [];
+            }
             // returned path always contains the destination point twice for whatever reason
             ptVecs.RemoveAt(ptVecs.Count - 1);
 
@@ -534,7 +561,7 @@ public abstract class QuestBattle : ZoneModule
         }
 
         if (points.Count > 2)
-            thesePoints.AddRange(await TryPathfind(connectionPoints.Skip(1)).ConfigureAwait(true));
+            thesePoints.AddRange(await TryPathfind(connectionPoints.Skip(1), cancel).ConfigureAwait(true));
         return thesePoints;
     }
 
@@ -638,15 +665,15 @@ public abstract class QuestBattle : ZoneModule
 
     private void DrawObjectives()
     {
-        if (ImGui.Button(Paused ? "Resume" : "Pause"))
+        if (ImGui.Button(Paused ? Loc.T("QB_Resume", "Resume") : Loc.T("QB_Pause", "Pause")))
             Paused ^= true;
 
         ImGui.SameLine();
 
-        if (ImGui.Button("Skip current step"))
+        if (ImGui.Button(Loc.T("QB_SkipStep", "Skip current step")))
             CurrentObjectiveIndex++;
         ImGui.SameLine();
-        if (ImGui.Button("Restart from step 1"))
+        if (ImGui.Button(Loc.T("QB_RestartStep1", "Restart from step 1")))
             CurrentObjectiveIndex = 0;
 
         ImGui.Spacing();
@@ -679,7 +706,7 @@ public abstract class QuestBattle : ZoneModule
         if (World.CurrentCFCID == 0)
             return;
 
-        if (ImGui.Button("Generate module stub"))
+        if (ImGui.Button(Loc.T("QB_GenerateModuleStub", "Generate module stub")))
         {
             var cfc = Service.LuminaRow<Lumina.Excel.Sheets.ContentFinderCondition>(World.CurrentCFCID);
             if (cfc == null)

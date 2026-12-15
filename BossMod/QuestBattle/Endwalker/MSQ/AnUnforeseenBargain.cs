@@ -45,12 +45,14 @@ class ZeroAI(WorldState ws) : UnmanagedRotation(ws, 3)
 [ZoneModuleInfo(BossModuleInfo.Maturity.Contributed, 910)]
 internal class AnUnforeseenBargain(WorldState ws) : QuestBattle(ws)
 {
+    // 共用一個實例：每個邊界實例只建一次尋路底圖，每幀 new 會每幀重建
+    private static readonly ArenaBoundsCircle PathfindBounds = new(19.5f);
     private readonly ZeroAI _zero = new(ws);
 
     public override void AddQuestAIHints(Actor player, AIHints hints)
     {
         hints.PathfindMapCenter = new(97.85f, 286);
-        hints.PathfindMapBounds = new ArenaBoundsCircle(19.5f);
+        hints.PathfindMapBounds = PathfindBounds;
 
         foreach (var h in hints.PotentialTargets)
             if (h.Actor.CastInfo is { Action.ID: 33042 } ci)

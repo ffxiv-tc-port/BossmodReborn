@@ -13,6 +13,8 @@ public enum OID : uint
     Ally2P2 = 0x2CCE, // R0.500, x?
     ReverseJointedGoliath = 0x2C07, // R3.600, x?
     SmallBiped = 0x2C08, // R0.960, x?
+    EnergyDispersalTower = 0x1EAEC7, // R0.500, EventObj type
+    IncendiaryBomb = 0x1EAEC8, // R0.500, EventObj type, fire left by IncendiaryBombing2
     Anogg = 0x2C83, // R0.500, x?
     Konogg = 0x2C82, // R0.500, x?
 }

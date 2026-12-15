@@ -10,6 +10,9 @@ public enum OID : uint
     SwordKnight = 0x2623, // R1.250, x?
     ShieldKnight = 0x2624, // R1.250, x?
     EmblazonedShield = 0x2625, // R1.000, x?
+    PureSoul = 0x2621, // R1.500, only the sword duty action hurts it
+    TaintedSoul = 0x2622, // R1.500
+    BearerPillar = 0x1EA1A1, // R2.000, EventObj; EAnim 00010002 = circle active, 00040008 = gone
 }
 
 public enum AID : uint
@@ -28,11 +31,11 @@ public enum AID : uint
     DivineLight = 14439, // Boss->self, 4.0s cast, range 60 circle // Raid-wide AoE
 
     DivineRuination1 = 14424, // Boss->self, 8.0s cast, single-target
-    DivineRuination2 = 14425, // Helper->self, no cast, range 60 width 6 rect
+    DivineRuination2 = 14425, // Helper->self, no cast, range 60 width 6 rect, one line from the boss towards each Tether2 player; blocked by Holy Shield
 
     HallowedBolt1 = 14426, // Boss->self, 4.0s cast, single-target
     HallowedBoltAOE = 14427, // Helper->self, 4.0s cast, range 15 circle
-    HallowedBoltDonut = 14428, // Helper->self, no cast, range ?-30 donut
+    HallowedBoltDonut = 14428, // Helper->self, 4.0s cast, range 15-30 donut
     //Two random players are marked for an AoE attack that hits twice in succession: Once as a circle AoE centered on the player,
     //and once as a ring AoE centered on the player, with an inner radius equal to the prior circle AoE.
 
@@ -42,6 +45,7 @@ public enum AID : uint
     JudgmentBlade = 14423, // Boss->self, 8.0s cast, range 60 circle
     // AoE Knockback and inflicts Vulnerability Up.
     // To avoid, step into one of the EmblazonedShield light pillars, face the boss, and use the duty action Holy Shield.
+    // Any other action or starting a cast drops the raised shield (SID HolyShield) before the hit lands.
 
     MortalBlow = 14430, // SwordKnight->self, 5.0s cast, range 30 circle
 
@@ -49,6 +53,8 @@ public enum AID : uint
     NorthswainsStrikeBoss = 14982, // Boss->self, 15.0s cast, single-target
 
     ThunderSlash = 14438, // Boss->self/player, 4.0s cast, range 60 ?-degree cone
+
+    HolyShield = 14415, // player->self, duty action granted by Shieldbearer; applies SID HolyShield
 
     Unknown1 = 14429, // Boss->self, no cast, single-target
     Unknown2 = 15058, // Helper->self, no cast, range 60 circle
@@ -70,6 +76,7 @@ public enum SID : uint
     Shieldbearer = 1733, // none->player, extra=0x0
     Stun = 149, // none->player, extra=0x0
     Swordbearer = 1734, // none->player, extra=0x0
+    HolyShield = 1735, // player->player, extra=0x181A, raised by the Holy Shield duty action
     TheEcho = 42, // none->player, extra=0x0
     TheHeatOfBattle = 365, // none->player, extra=0xA
     Transcendent = 418, // none->player, extra=0x0

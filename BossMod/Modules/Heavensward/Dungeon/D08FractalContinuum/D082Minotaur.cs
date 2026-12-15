@@ -65,7 +65,6 @@ class OneOneOneOneTonzeSwing(BossModule module) : BossComponent(module)
             var incubator = incubators[i];
             if (incubator.IsTargetable)
             {
-                hints.GoalZones.Add(hints.GoalSingleTarget(incubator, 2f, 5f));
                 var distSq = (actor.Position - incubator.Position).LengthSq();
                 if (distSq < minDistSq)
                 {
@@ -87,7 +86,7 @@ class OneOneOneOneTonzeSwing(BossModule module) : BossComponent(module)
         {
             if (incubators[i].IsTargetable)
             {
-                hints.Add("Use an incubator to stun the boss!");
+                hints.Add(Loc.T("Use an incubator to stun the boss!"));
                 return;
             }
         }
@@ -146,7 +145,7 @@ public class D082Minotaur(WorldState ws, Actor primary) : BossModule(ws, primary
             var e = hints.PotentialTargets[i];
             e.Priority = e.Actor.OID switch
             {
-                (uint)OID.FlawedShabti or (uint)OID.ContinuumConservator or (uint)OID.Urstrix or (uint)OID.FlawedShabti => 1,
+                (uint)OID.FlawedShabti or (uint)OID.ContinuumConservator or (uint)OID.Urstrix or (uint)OID.FlawedNaga => 1,
                 _ => 0
             };
         }

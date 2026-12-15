@@ -29,7 +29,7 @@ public abstract class GenericAOEs(BossModule module, uint aid = default, string 
             ref readonly var aoe = ref aoes[i];
             if (aoe.Risky && aoe.Check(actor.Position))
             {
-                hints.Add(WarningText);
+                hints.Add(Loc.T(WarningText));
                 return;
             }
         }
@@ -39,12 +39,18 @@ public abstract class GenericAOEs(BossModule module, uint aid = default, string 
     {
         var aoes = ActiveAOEs(slot, actor);
         var len = aoes.Length;
+        var preview = AIHints.PreviewZonesWanted;
         for (var i = 0; i < len; ++i)
         {
             ref readonly var c = ref aoes[i];
             if (c.Risky)
             {
                 hints.AddForbiddenZone(c.Shape, c.Origin, c.Rotation, c.Activation);
+            }
+            // 只收畫成一般／危險色、有生效時刻的：畫成安全色的不危險 AOE 是「站這裡」的標示
+            else if (preview && c.Activation != default && (c.Color == default || c.Color == Colors.AOE || c.Color == Colors.Danger))
+            {
+                hints.AddPreviewForbiddenZone(c.Shape, c.Origin, c.Rotation, c.Activation);
             }
         }
     }
@@ -172,7 +178,7 @@ public class SimpleAOEGroups(BossModule module, uint[] aids, AOEShape shape, int
             if (spell.Action.ID == AIDs[i])
             {
                 Casters.Add(new(Shape, spell.LocXZ, spell.Rotation, Module.CastFinishAt(spell), actorID: caster.InstanceID));
-                if (Casters.Count == ExpectedNumCasters)
+                if (Casters.Count >= ExpectedNumCasters)
                 {
                     Casters.Sort((a, b) => a.Activation.CompareTo(b.Activation));
                 }

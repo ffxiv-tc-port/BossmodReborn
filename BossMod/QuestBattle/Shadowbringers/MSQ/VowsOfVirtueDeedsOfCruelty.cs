@@ -27,6 +27,8 @@ class AutoEstinien(WorldState ws) : UnmanagedRotation(ws, 10)
 [ZoneModuleInfo(BossModuleInfo.Maturity.Contributed, 702)]
 public class VowsOfVirtueDeedsOfCruelty(WorldState ws) : QuestBattle(ws)
 {
+    // 共用一個實例：每個邊界實例只建一次尋路底圖，每幀 new 會每幀重建
+    private static readonly ArenaBoundsRect PathfindBounds = new(20f, 14f);
     private readonly AutoEstinien _ai = new(ws);
 
     public override List<QuestObjective> DefineObjectives(WorldState ws) => [
@@ -37,7 +39,7 @@ public class VowsOfVirtueDeedsOfCruelty(WorldState ws) : QuestBattle(ws)
             })
             .Hints((player, hints) => {
                 hints.PathfindMapCenter = new(player.Position.X, 400f);
-                hints.PathfindMapBounds = new ArenaBoundsRect(20, 14);
+                hints.PathfindMapBounds = PathfindBounds;
             }),
 
         new QuestObjective(ws)

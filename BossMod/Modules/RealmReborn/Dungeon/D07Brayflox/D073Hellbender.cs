@@ -12,6 +12,7 @@ public enum OID : uint
     QueerBubble = 0x428 // Queer Bubble
 }
 
+// 契約：列舉以外的敵方讀條由 Components.UnclaimedCastAOEs 照沒有模組時的猜法畫；列進來＝不再猜。
 public enum AID : uint
 {
     // Boss
@@ -59,7 +60,7 @@ class PlayerBound(BossModule module) : BossComponent(module)
     {
         // Add global hint text
         if (!_bound.None())
-            hints.Add("Kill Queer Bubble to free bound player!");
+            hints.Add(Loc.T("Kill Queer Bubble to free bound player!"));
     }
 
     public override void OnStatusGain(Actor actor, ActorStatus status)
@@ -85,7 +86,8 @@ class D120HellbenderStates : StateMachineBuilder
             .ActivateOnEnter<BogBubble>()
             .ActivateOnEnter<PeculiarLight>()
             .ActivateOnEnter<StagnantSpray>()
-            .ActivateOnEnter<PlayerBound>();
+            .ActivateOnEnter<PlayerBound>()
+            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }
 

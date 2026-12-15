@@ -9,15 +9,16 @@ public class Voidzone(BossModule module, float radius, Func<BossModule, IEnumera
     public readonly float MovementHintLength = moveHintLength;
     public readonly AOEShape Shape = moveHintLength == default ? new AOEShapeCircle(radius) : new AOEShapeCapsule(radius, moveHintLength);
     public readonly Func<BossModule, IEnumerable<Actor>> Sources = sources;
+    private readonly List<AOEInstance> _aoes = [];
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor)
     {
-        var aoes = new List<AOEInstance>();
+        _aoes.Clear();
         foreach (var source in Sources(Module))
         {
-            aoes.Add(new(Shape, source.Position.Quantized(), source.Rotation));
+            _aoes.Add(new(Shape, source.Position.Quantized(), source.Rotation));
         }
-        return CollectionsMarshal.AsSpan(aoes);
+        return CollectionsMarshal.AsSpan(_aoes);
     }
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
@@ -206,9 +207,9 @@ public class PersistentInvertibleVoidzone(BossModule module, float radius, Func<
     {
         var inVoidzone = Sources(Module).Any(s => Shape.Check(actor.Position, s));
         if (Inverted)
-            hints.Add(inVoidzone ? "Stay in voidzone" : "Go to voidzone!", !inVoidzone);
+            hints.Add(Loc.T(inVoidzone ? "Stay in voidzone" : "Go to voidzone!"), !inVoidzone);
         else if (inVoidzone)
-            hints.Add("GTFO from voidzone!");
+            hints.Add(Loc.T("GTFO from voidzone!"));
     }
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)

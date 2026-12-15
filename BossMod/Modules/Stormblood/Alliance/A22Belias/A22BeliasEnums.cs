@@ -7,9 +7,9 @@ public enum OID : uint
     Helper = 0x18D6, // R0.500, x24, 523 type
     Montblanc = 0x239D, // R0.300, x1
     RamzaBasLexentale = 0x23E, // R0.500, x1
-    Actor1ea9a4 = 0x1EA9A4, // R0.500, x0 (spawn during fight), EventObj type
-    Actor22a6 = 0x22A6, // R1.500, x0 (spawn during fight)
-    Actor1ea9a5 = 0x1EA9A5, // R0.500, x0 (spawn during fight), EventObj type
+    CycloneArrow = 0x1EA9A4, // R0.500, x0 (spawn during fight), EventObj type
+    TimeNail = 0x22A6, // R1.500, x0 (spawn during fight)
+    ClockHand = 0x1EA9A5, // R0.500, x0 (spawn during fight), EventObj type
 }
 
 public enum AID : uint
@@ -51,12 +51,12 @@ public enum IconID : uint
 {
     Icon198 = 198, // player
     Icon97 = 97, // player
-    Icon102 = 102, // player
+    Eruption = 102, // player
 }
 
 public enum TetherID : uint
 {
-    Tether5 = 5, // Actor22a6->player
-    Tether78 = 78, // Actor22a6->player
-    Tether14 = 14, // Gigas->Gigas
+    NailPending = 5, // TimeNail->player
+    NailActive = 78, // TimeNail->player
+    GigasPair = 14, // Gigas->Gigas
 }

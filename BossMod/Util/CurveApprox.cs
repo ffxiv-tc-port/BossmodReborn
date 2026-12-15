@@ -46,17 +46,27 @@ public static class CurveApprox
 
     public static WDir[] CircleArc(float Radius, Angle angleStart, Angle angleEnd, float maxError)
     {
+        var points = new WDir[CircleArcCount(Radius, angleStart, angleEnd, maxError)];
+        CircleArcInto(points, Radius, angleStart, angleEnd, maxError);
+        return points;
+    }
+
+    // *Count／*Into：陣列版的唯一實作。Into 寫進 dest 開頭、回傳寫了幾個點（等於對應的 Count）；dest 不夠長會擲 IndexOutOfRange。
+    public static int CircleArcCount(float radius, Angle angleStart, Angle angleEnd, float maxError)
+        => CalculateCircleSegments(radius, (angleEnd - angleStart).Abs(), maxError) + 1;
+
+    public static int CircleArcInto(Span<WDir> dest, float Radius, Angle angleStart, Angle angleEnd, float maxError)
+    {
         var length = angleEnd - angleStart;
         var radius = Radius;  // code breaks without this in release mode, do not remove without verifying JIT compiler bug is fixed
         var numSegments = CalculateCircleSegments(radius, length.Abs(), maxError);
         var angleIncrement = length / numSegments;
-        var points = new WDir[numSegments + 1];
         for (var i = 0; i <= numSegments; ++i)
         {
             var angle = angleStart + i * angleIncrement;
-            points[i] = PolarToCartesian(radius, angle);
+            dest[i] = PolarToCartesian(radius, angle);
         }
-        return points;
+        return numSegments + 1;
     }
 
     public static WPos[] CircleArc(WPos center, float radius, Angle angleStart, Angle angleEnd, float maxError)
@@ -74,12 +84,18 @@ public static class CurveApprox
     // return polygon points approximating circle sector; implicitly closed path - center + arc
     public static WDir[] CircleSector(float radius, Angle angleStart, Angle angleEnd, float maxError)
     {
-        var arcPoints = CircleArc(radius, angleStart, angleEnd, maxError);
-        var length = arcPoints.Length;
-        var points = new WDir[length + 1];
-        points[0] = default;
-        Array.Copy(arcPoints, 0, points, 1, length);
+        var points = new WDir[CircleSectorCount(radius, angleStart, angleEnd, maxError)];
+        CircleSectorInto(points, radius, angleStart, angleEnd, maxError);
         return points;
+    }
+
+    public static int CircleSectorCount(float radius, Angle angleStart, Angle angleEnd, float maxError)
+        => CircleArcCount(radius, angleStart, angleEnd, maxError) + 1;
+
+    public static int CircleSectorInto(Span<WDir> dest, float radius, Angle angleStart, Angle angleEnd, float maxError)
+    {
+        dest[0] = default;
+        return CircleArcInto(dest[1..], radius, angleStart, angleEnd, maxError) + 1;
     }
 
     public static WPos[] CircleSector(WPos center, float radius, Angle angleStart, Angle angleEnd, float maxError)
@@ -136,25 +152,18 @@ public static class CurveApprox
     // return polygon points approximating donut sector; implicitly closed path - outer arc + inner arc
     public static WDir[] DonutSector(float innerRadius, float outerRadius, Angle angleStart, Angle angleEnd, float maxError)
     {
-        var outerArc = CircleArc(outerRadius, angleStart, angleEnd, maxError);
-        var innerArc = CircleArc(innerRadius, angleEnd, angleStart, maxError);
-        var outerLength = outerArc.Length;
-        var innerLength = innerArc.Length;
-        var totalPoints = outerLength + innerLength;
-        var points = new WDir[totalPoints];
-
-        var index = 0;
-        for (var i = 0; i < outerLength; ++i)
-        {
-            points[index++] = outerArc[i];
-        }
-
-        for (var i = 0; i < innerLength; ++i)
-        {
-            points[index++] = innerArc[i];
-        }
-
+        var points = new WDir[DonutSectorCount(innerRadius, outerRadius, angleStart, angleEnd, maxError)];
+        DonutSectorInto(points, innerRadius, outerRadius, angleStart, angleEnd, maxError);
         return points;
+    }
+
+    public static int DonutSectorCount(float innerRadius, float outerRadius, Angle angleStart, Angle angleEnd, float maxError)
+        => CircleArcCount(outerRadius, angleStart, angleEnd, maxError) + CircleArcCount(innerRadius, angleEnd, angleStart, maxError);
+
+    public static int DonutSectorInto(Span<WDir> dest, float innerRadius, float outerRadius, Angle angleStart, Angle angleEnd, float maxError)
+    {
+        var outerLength = CircleArcInto(dest, outerRadius, angleStart, angleEnd, maxError);
+        return outerLength + CircleArcInto(dest[outerLength..], innerRadius, angleEnd, angleStart, maxError);
     }
 
     public static WPos[] DonutSector(WPos center, float innerRadius, float outerRadius, Angle angleStart, Angle angleEnd, float maxError)
@@ -232,6 +241,20 @@ public static class CurveApprox
 
     public static WDir[] Capsule(WDir dir, float length, float radius, float maxError)
     {
+        var points = new WDir[CapsuleCount(dir, radius, maxError)];
+        CapsuleInto(points, dir, length, radius, maxError);
+        return points;
+    }
+
+    public static int CapsuleCount(WDir dir, float radius, float maxError)
+    {
+        var angleDir = Angle.FromDirection(dir);
+        return 4 + CircleArcCount(radius, angleDir - a90, angleDir + a90, maxError) + CircleArcCount(radius, angleDir + a90, angleDir + a270, maxError);
+    }
+
+    // 弧先寫進最終位置再就地平移：p1 + arc 與 p0 + arc 的運算元順序照舊（p0 是零向量，0 + -0 會變 +0，不能省）
+    public static int CapsuleInto(Span<WDir> dest, WDir dir, float length, float radius, float maxError)
+    {
         var p0 = default(WDir);
         var p1 = length * dir;
         var dirPerp = dir.OrthoL();
@@ -240,33 +263,27 @@ public static class CurveApprox
         var angleEnd = angleDir + a90;
         var angleEndP0 = angleDir + a270;
         var radiusDirPerp = radius * dirPerp;
-
-        var arcP1 = CircleArc(radius, angleStartP1, angleEnd, maxError);
-        var arcP0 = CircleArc(radius, angleEnd, angleEndP0, maxError);
-
-        var arcP0Length = arcP0.Length;
-        var arcP1Length = arcP1.Length;
-        var totalPoints = 4 + arcP0Length + arcP1Length;
-        var points = new WDir[totalPoints];
         var index = 0;
 
-        points[index++] = p0 + radiusDirPerp;
-        points[index++] = p1 + radiusDirPerp;
+        dest[index++] = p0 + radiusDirPerp;
+        dest[index++] = p1 + radiusDirPerp;
 
-        for (var i = 0; i < arcP1Length; ++i)
+        var arcP1Length = CircleArcInto(dest[index..], radius, angleStartP1, angleEnd, maxError);
+        for (var i = 0; i < arcP1Length; ++i, ++index)
         {
-            points[index++] = p1 + arcP1[i];
+            dest[index] = p1 + dest[index];
         }
 
-        points[index++] = p1 - radiusDirPerp;
-        points[index++] = p0 - radiusDirPerp;
+        dest[index++] = p1 - radiusDirPerp;
+        dest[index++] = p0 - radiusDirPerp;
 
-        for (var i = 0; i < arcP0Length; ++i)
+        var arcP0Length = CircleArcInto(dest[index..], radius, angleEnd, angleEndP0, maxError);
+        for (var i = 0; i < arcP0Length; ++i, ++index)
         {
-            points[index++] = p0 + arcP0[i];
+            dest[index] = p0 + dest[index];
         }
 
-        return points;
+        return index;
     }
 
     public static WDir[] Capsule(WDir origin, WDir dir, float length, float radius, float maxError)

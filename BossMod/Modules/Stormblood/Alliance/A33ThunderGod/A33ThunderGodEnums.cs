@@ -3,6 +3,7 @@
 public enum OID : uint
 {
     Boss = 0x25D7, // R19.880, x?
+    ArenaCollision = 0x1EA1A1, // R2.000, x2, EventObj type
     Helper = 0x233C, // R0.500, x39, mixed types
 
     Actor1eaa54 = 0x1EAA54, // R0.500, x0 (spawn during fight), EventObj type

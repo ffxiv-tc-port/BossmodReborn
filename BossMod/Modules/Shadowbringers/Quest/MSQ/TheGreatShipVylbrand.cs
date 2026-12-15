@@ -113,7 +113,7 @@ class Breakthrough(BossModule module) : Components.GenericAOEs(module)
                 break;
             }
         }
-        hints.Add("Share damage inside wildcharge!", risky);
+        hints.Add(Loc.T("Share damage inside wildcharge!"), risky);
     }
 }
 
@@ -187,10 +187,9 @@ class BombTether(BossModule module) : Components.InterceptTetherAOE(module, (uin
         {
             base.AddAIHints(slot, actor, assignment, hints);
             var tether = Tethers[0];
-            if (tether.Player != Module.Raid.Player())
+            if (tether.Player != Module.Raid.Player() && Module.Enemies((uint)OID.Alphinaud) is [var target, ..])
             {
                 var source = tether.Enemy;
-                var target = Module.Enemies((uint)OID.Alphinaud)[0];
                 hints.AddForbiddenZone(ShapeDistance.InvertedRect(target.Position + (target.HitboxRadius + 0.1f) * target.DirectionTo(source), source.Position, 0.5f), Activation);
             }
         }
@@ -235,7 +234,7 @@ public class SecondOrderRocksplitter(WorldState ws, Actor primary) : BossModule(
     private static readonly uint[] opponents = [(uint)OID.Grenade1, (uint)OID.Grenade2, (uint)OID.SecondOrderRoundsman, (uint)OID.SecondOrderRocksplitter, (uint)OID.SecondOrderPickman,
     (uint)OID.SecondOrderAlchemist, (uint)OID.Bomb, (uint)OID.Construct2, (uint)OID.OghomoroGolem];
 
-    protected override bool CheckPull() => Raid.Player()!.InCombat;
+    protected override bool CheckPull() => Raid.Player() is { } p && p.InCombat;
     protected override void DrawEnemies(int pcSlot, Actor pc) => Arena.Actors(Enemies(opponents));
 
     protected override void CalculateModuleAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)

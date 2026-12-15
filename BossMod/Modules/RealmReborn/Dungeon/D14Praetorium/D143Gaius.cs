@@ -47,8 +47,23 @@ class TerminusEst(BossModule module) : Components.GenericAOEs(module)
 
     public override void OnActorCreated(Actor actor)
     {
+        // 6s is just a rough guess for the telegraph-only phase before the actor actually starts casting; once the real
+        // cast is visible (see Update below) we switch to the server-reported time so pathfinding sees the true, possibly
+        // staggered, per-caster resolve order instead of assuming they're all simultaneous
         if (actor.OID == (uint)OID.TerminusEst)
-            _aoes.Add(new(rect, actor.Position.Quantized(), actor.Rotation, WorldState.FutureTime(6d)));
+            _aoes.Add(new(rect, actor.Position.Quantized(), actor.Rotation, WorldState.FutureTime(6d), actorID: actor.InstanceID));
+    }
+
+    public override void Update()
+    {
+        var span = CollectionsMarshal.AsSpan(_aoes);
+        for (var i = 0; i < span.Length; ++i)
+        {
+            ref var aoe = ref span[i];
+            var caster = WorldState.Actors.Find(aoe.ActorID);
+            if (caster?.CastInfo != null && (caster.CastInfo.IsSpell(AID.TerminusEstTriple) || caster.CastInfo.IsSpell(AID.TerminusEstQuintuple)))
+                aoe.Activation = WorldState.FutureTime(caster.CastInfo.NPCRemainingTime);
+        }
     }
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
@@ -62,7 +77,135 @@ class HandOfTheEmpire(BossModule module) : Components.SpreadFromCastTargets(modu
 class FestinaLente(BossModule module) : Components.StackWithCastTargets(module, (uint)AID.FestinaLente, 6f, 4, 4);
 class Innocence(BossModule module) : Components.SingleTargetCast(module, (uint)AID.Innocence);
 class HorridaBella(BossModule module) : Components.RaidwideCast(module, (uint)AID.HorridaBella);
-class Ductus(BossModule module) : Components.SimpleAOEs(module, (uint)AID.DuctusAOE, 8f);
+// 每輪 4 波、每波 3 發（每欄一發）：第一波落在南北兩端那一列，之後每約 2 秒往另一端前進一列。
+// 看到第一波就把同欄後三波連同各自的生效時間一起交給 AI，一開始就能選對整輪的位置，不必每 2 秒重新轉向；
+// 畫面只畫接下來兩波，最早那波用危險色，看得出先後。
+class Ductus(BossModule module) : Components.GenericAOEs(module, (uint)AID.DuctusAOE)
+{
+    private const float RowStep = 11.5f;
+    private const double WaveInterval = 2d;
+    private static readonly AOEShapeCircle circle = new(8f);
+    private const int ShownWaves = 2;
+    private readonly List<AOEInstance> _aoes = new(12);
+    private readonly List<AOEInstance> _shown = new(12);
+
+    // AI 拿整輪（各自的生效時間）；畫面與文字提示只看 ShownAOEs
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(_aoes);
+
+    // 只留最早一波（危險色）與之後 ShownWaves-1 波（一般色）；最早一波排在最後，畫在上面。
+    // 同一波 3 發的生效時間差不到一幀、波距約 2 秒，所以用「比最早晚不到 1 秒」分波。
+    public ReadOnlySpan<AOEInstance> ShownAOEs()
+    {
+        _shown.Clear();
+        var aoes = CollectionsMarshal.AsSpan(_aoes);
+        var len = aoes.Length;
+        if (len == 0)
+            return [];
+        var first = aoes[0].Activation;
+        for (var i = 1; i < len; ++i)
+        {
+            if (aoes[i].Activation < first)
+                first = aoes[i].Activation;
+        }
+        var imminentLimit = first.AddSeconds(1d);
+        var shownLimit = imminentLimit.AddSeconds((ShownWaves - 1) * WaveInterval);
+        for (var i = 0; i < len; ++i)
+        {
+            ref readonly var a = ref aoes[i];
+            if (a.Activation >= imminentLimit && a.Activation < shownLimit)
+                _shown.Add(new(a.Shape, a.Origin, a.Rotation, a.Activation));
+        }
+        var danger = Colors.Danger;
+        for (var i = 0; i < len; ++i)
+        {
+            ref readonly var a = ref aoes[i];
+            if (a.Activation < imminentLimit)
+                _shown.Add(new(a.Shape, a.Origin, a.Rotation, a.Activation, danger));
+        }
+        return CollectionsMarshal.AsSpan(_shown);
+    }
+
+    public override void AddHints(int slot, Actor actor, TextHints hints)
+    {
+        var aoes = ShownAOEs();
+        for (var i = 0; i < aoes.Length; ++i)
+        {
+            if (aoes[i].Check(actor.Position))
+            {
+                hints.Add(Loc.T(WarningText));
+                return;
+            }
+        }
+    }
+
+    public override void DrawArenaBackground(int pcSlot, Actor pc)
+    {
+        var aoes = ShownAOEs();
+        for (var i = 0; i < aoes.Length; ++i)
+        {
+            ref readonly var c = ref aoes[i];
+            c.Shape.Draw(Arena, c.Origin, c.Rotation, c.Color);
+        }
+    }
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID != WatchedAction)
+            return;
+        var loc = spell.LocXZ;
+        var finish = Module.CastFinishAt(spell);
+        var idx = Find(loc);
+        if (idx >= 0)
+        {
+            _aoes.Ref(idx).Activation = finish;
+            return;
+        }
+        _aoes.Add(new(circle, loc, default, finish));
+        // 只從端列往回推：中途才看到的那一發（例如模組晚建）不知道往哪走，不推
+        var offset = loc.Z - Arena.Center.Z;
+        if (Math.Abs(offset) > RowStep)
+        {
+            var step = new WDir(default, offset > 0f ? -RowStep : RowStep);
+            for (var k = 1; k <= 3; ++k)
+                _aoes.Add(new(circle, (loc + k * step).Quantized(), default, finish.AddSeconds(k * WaveInterval)));
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == WatchedAction)
+        {
+            ++NumCasts;
+            var idx = Find(spell.TargetXZ);
+            if (idx >= 0)
+                _aoes.RemoveAt(idx);
+        }
+    }
+
+    public override void Update()
+    {
+        // 推錯、始終沒等到讀條的預測，過了生效時間 1 秒就丟掉
+        var limit = WorldState.CurrentTime.AddSeconds(-1d);
+        for (var i = _aoes.Count - 1; i >= 0; --i)
+        {
+            if (_aoes[i].Activation < limit)
+                _aoes.RemoveAt(i);
+        }
+    }
+
+    private int Find(WPos pos)
+    {
+        var best = -1;
+        var aoes = CollectionsMarshal.AsSpan(_aoes);
+        for (var i = 0; i < aoes.Length; ++i)
+        {
+            ref readonly var a = ref aoes[i];
+            if (a.Origin.InCircle(pos, 1f) && (best < 0 || a.Activation < aoes[best].Activation))
+                best = i;
+        }
+        return best;
+    }
+}
 
 class AddEnrage(BossModule module) : BossComponent(module)
 {
@@ -85,7 +228,7 @@ class AddEnrage(BossModule module) : BossComponent(module)
     }
 }
 
-class Heirsbane(BossModule module) : Components.SingleTargetCast(module, (uint)AID.Innocence, "");
+class Heirsbane(BossModule module) : Components.SingleTargetCast(module, (uint)AID.Heirsbane, "");
 
 class D143GaiusStates : StateMachineBuilder
 {

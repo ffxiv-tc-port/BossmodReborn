@@ -6,23 +6,24 @@ class A13MarxEngelsStates : StateMachineBuilder
     {
         TrivialPhase()
             .ActivateOnEnter<DemolishStructureArenaChange>()
-
+            .ActivateOnEnter<SaturationBombingArenaChange>()
             .ActivateOnEnter<PrecisionGuidedMissile2>()
             .ActivateOnEnter<DiffuseLaser>()
-            .ActivateOnEnter<LaserSight1>()
-            .ActivateOnEnter<GuidedMissile2>()
-            .ActivateOnEnter<IncendiaryBombing2>()
-            //.ActivateOnEnter<IncendiaryBombing1>()
+            .ActivateOnEnter<LaserSight>()
+            .ActivateOnEnter<IncendiaryBombingSpread>()
+            .ActivateOnEnter<IncendiaryBombingFire>()
+            .ActivateOnEnter<EnergyDispersal>()
+            .ActivateOnEnter<Adds>()
+            .ActivateOnEnter<Hands>()
             .ActivateOnEnter<GuidedMissile>()
-            .ActivateOnEnter<DiffuseLaser>()
-            .ActivateOnEnter<MarxSmash1>()
-            .ActivateOnEnter<MarxSmash2>()
-            .ActivateOnEnter<MarxSmash3>()
-            .ActivateOnEnter<MarxSmash4>()
-            .ActivateOnEnter<MarxSmash5>()
-            .ActivateOnEnter<MarxSmash6>()
-            .ActivateOnEnter<MarxSmash7>()
+            .ActivateOnEnter<BossVisualAOEs>()
+            .ActivateOnEnter<ArmLaser>()
+            .ActivateOnEnter<MarxThrust>()
+            .ActivateOnEnter<WideAngleDiffuseLaser>()
             .ActivateOnEnter<MarxCrush>()
-            .ActivateOnEnter<SurfaceMissile2>();
+            .ActivateOnEnter<CrushingWheel>()
+            .ActivateOnEnter<RadiateHeat>()
+            .ActivateOnEnter<SurfaceMissile2>()
+            .ActivateOnEnter<Components.UnclaimedCastAOEs>();
     }
 }

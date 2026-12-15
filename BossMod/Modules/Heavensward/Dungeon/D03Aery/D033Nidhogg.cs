@@ -105,13 +105,23 @@ class Fetters(BossModule module) : BossComponent(module)
 
 class DeafeningBellow(BossModule module) : Components.RaidwideCast(module, (uint)AID.DeafeningBellow);
 
-class HotTail(BossModule module) : Components.SimpleAOEs(module, (uint)AID.HotTail, new AOEShapeRect(68f, 8f));
+class HotTail(BossModule module) : Components.SimpleAOEs(module, (uint)AID.HotTail, new AOEShapeRect(68f, 8f, 68f)); // 尾掃實際前後皆有判定,向後同樣延伸 68
 class HotWing(BossModule module) : Components.SimpleAOEs(module, (uint)AID.HotWing, new AOEShapeRect(30f, 34f));
 class Cauterize(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Cauterize, new AOEShapeRect(80f, 11f));
 class HorridRoarSpread(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.HorridRoarSpread, 6f);
 class HorridRoar(BossModule module) : Components.SimpleAOEs(module, (uint)AID.HorridRoar, 6f);
 class HorridBlaze(BossModule module) : Components.StackWithCastTargets(module, (uint)AID.HorridBlaze, 6f, 4, 4);
 class Massacre(BossModule module) : Components.RaidwideCast(module, (uint)AID.Massacre);
+
+class Touchdown(BossModule module) : Components.RaidwideInstant(module, (uint)AID.Touchdown, 7.3d)
+{
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        base.OnEventCast(caster, spell);
+        if (spell.Action.ID == (uint)AID.Massacre)
+            Activation = WorldState.FutureTime(Delay);
+    }
+}
 class TheScarletPrice(BossModule module) : Components.SingleTargetDelayableCast(module, (uint)AID.TheScarletPrice);
 class Roast(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Roast, new AOEShapeRect(30f, 4f));
 
@@ -128,6 +138,7 @@ class D033NidhoggStates : StateMachineBuilder
             .ActivateOnEnter<HorridBlaze>()
             .ActivateOnEnter<DeafeningBellow>()
             .ActivateOnEnter<Massacre>()
+            .ActivateOnEnter<Touchdown>()
             .ActivateOnEnter<Fetters>()
             .ActivateOnEnter<TheScarletPrice>()
             .ActivateOnEnter<Roast>();

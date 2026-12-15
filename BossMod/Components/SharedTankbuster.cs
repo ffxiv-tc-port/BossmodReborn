@@ -15,12 +15,30 @@ public class GenericSharedTankbuster(BossModule module, uint aid, AOEShape shape
     // circle shapes typically have origin at target
     public GenericSharedTankbuster(BossModule module, uint aid, float radius) : this(module, aid, new AOEShapeCircle(radius), true) { }
 
+    // 神聖領域、死鬥、行屍走肉、死而不僵、超火流星、失傳卓異
+    private static readonly uint[] InvulnStatuses = [82u, 409u, 810u, 811u, 1836u, 2564u];
+
+    public static bool IsInvulnerableAt(Actor actor, DateTime time)
+    {
+        var statuses = actor.Statuses;
+        for (var i = 0; i < statuses.Length; ++i)
+        {
+            ref readonly var s = ref statuses[i];
+            if (s.ID != 0u && Array.IndexOf(InvulnStatuses, s.ID) >= 0 && s.ExpireAt > time)
+                return true;
+        }
+        return false;
+    }
+
     public override void AddHints(int slot, Actor actor, TextHints hints)
     {
         if (Target == null)
             return;
         if (Target == actor)
         {
+            // 只收掉文字提示；AI 仍照舊讓另一位坦克來分擔（多擋一下無害）
+            if (IsInvulnerableAt(actor, Activation))
+                return;
             var otherTanksInAOE = false;
             var party = Raid.WithoutSlot();
             var len = party.Length;
@@ -33,15 +51,15 @@ public class GenericSharedTankbuster(BossModule module, uint aid, AOEShape shape
                     break;
                 }
             }
-            hints.Add("Stack with other tanks or press invuln!", !otherTanksInAOE);
+            hints.Add(Loc.T("Stack with other tanks or press invuln!"), !otherTanksInAOE);
         }
         else if (actor.Role == Role.Tank)
         {
-            hints.Add("Stack with tank!", !InAOE(actor));
+            hints.Add(Loc.T("Stack with tank!"), !InAOE(actor));
         }
         else
         {
-            hints.Add("GTFO from tank!", InAOE(actor));
+            hints.Add(Loc.T("GTFO from tank!"), InAOE(actor));
         }
     }
 
@@ -87,7 +105,7 @@ public class GenericSharedTankbuster(BossModule module, uint aid, AOEShape shape
             }
             if (predictedDamage != default)
             {
-                hints.AddPredictedDamage(predictedDamage, Activation, AIHints.PredictedDamageType.Tankbuster);
+                hints.AddPredictedDamage(predictedDamage, Activation, AIHints.PredictedDamageType.Tankbuster, WatchedAction);
             }
         }
     }

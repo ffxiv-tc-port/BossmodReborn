@@ -41,11 +41,40 @@ public enum IconID : uint
     Stack = 93 // player
 }
 
-class Paradox(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Paradox, 5f);
-class Petrifaction(BossModule module) : Components.CastGaze(module, (uint)AID.Petrifaction);
-class Ka(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Ka, new AOEShapeCone(45f, 30f.Degrees()));
-class GaseousBomb(BossModule module) : Components.StackWithIcon(module, (uint)IconID.Stack, (uint)AID.GaseousBomb, 5f, 4.1f, 4, 4);
-class BallisticMissile(BossModule module) : Components.UniformStackSpread(module, 4f, default, 2, 2)
+sealed class Paradox(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Paradox, 5f);
+sealed class Petrifaction(BossModule module) : Components.CastGaze(module, (uint)AID.Petrifaction);
+
+sealed class CircleOfFlames(BossModule module) : Components.UniformStackSpread(module, default, 5f)
+{
+    public override void OnCastFinished(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.Petrifaction)
+        {
+            var party = Raid.WithoutSlot();
+            for (var i = 0; i < party.Length; ++i)
+                AddSpread(party[i]);
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.CircleOfFlames && ++NumCasts >= 2)
+        {
+            NumCasts = 0;
+            Spreads.Clear();
+        }
+    }
+
+    public int NumCasts;
+}
+
+sealed class FormNaga(BossModule module) : Components.CastHint(module, (uint)AID.WeighingOfTheHeart1, "Naga form: gaze, then 2 spread hits");
+sealed class FormMachina(BossModule module) : Components.CastHint(module, (uint)AID.WeighingOfTheHeart2, "Machina form: pair stacks, then party stack");
+sealed class FormCobra(BossModule module) : Components.CastHint(module, (uint)AID.WeighingOfTheHeart3, "Cobra form: damage up + cleave");
+sealed class Ka(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Ka, new AOEShapeCone(45f, 30f.Degrees()));
+sealed class GaseousBomb(BossModule module) : Components.StackWithIcon(module, (uint)IconID.Stack, (uint)AID.GaseousBomb, 5f, 4.1d, 4, 4);
+
+sealed class BallisticMissile(BossModule module) : Components.UniformStackSpread(module, 4f, default, 2, 2)
 {
     public override void OnStatusGain(Actor actor, ActorStatus status)
     {
@@ -91,6 +120,10 @@ class D062HarmachisStates : StateMachineBuilder
         TrivialPhase()
             .ActivateOnEnter<Paradox>()
             .ActivateOnEnter<Petrifaction>()
+            .ActivateOnEnter<CircleOfFlames>()
+            .ActivateOnEnter<FormNaga>()
+            .ActivateOnEnter<FormMachina>()
+            .ActivateOnEnter<FormCobra>()
             .ActivateOnEnter<Ka>()
             .ActivateOnEnter<GaseousBomb>()
             .ActivateOnEnter<BallisticMissile>()

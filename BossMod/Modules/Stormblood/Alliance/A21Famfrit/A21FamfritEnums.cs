@@ -39,9 +39,9 @@ public enum AID : uint
     Tsunami6 = 11341, // Boss->self, no cast, single-target
     Tsunami7 = 11342, // Boss->self, no cast, single-target
     Tsunami8 = 11343, // Boss->self, no cast, single-target
-    Tsunami9 = 11344, // Helper->self, 5.0s cast, range 40 circle
-    Tsunami10 = 11345, // Helper->self, no cast, range 36+R ?-degree cone
-    Tsunami11 = 11346, // Helper->self, no cast, range 36+R ?-degree cone
+    Tsunami9 = 11344, // Helper->self, 5.0s cast, range 40 circle, knockback 15, away from source
+    Tsunami10 = 11345, // Helper->self, no cast, range 36+R 120-degree cone
+    Tsunami11 = 11346, // Helper->self, no cast, range 36+R 120-degree cone
 
     UnknownAbility = 11335, // Boss->location, no cast, ???
     WaterIV = 11325, // Boss->self, 4.0s cast, range 80 circle
