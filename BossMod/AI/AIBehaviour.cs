@@ -31,7 +31,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
     private DateTime _naviNow;
     private WPos _naviPosition;
     private bool _naviCasting, _naviAvoidFutureAOEs;
-    private float _naviCushion, _naviSpeed, _naviActivationCushion;
+    private float _naviCushion, _naviSpeed, _naviActivationCushion, _naviCastCushion = float.NaN;
     private NavigationJob? _naviJob;
     // 提早預告（純顯示）：預告區快照只增不減、前 _naviPreviewCount 筆有效；只有後半段的 PublishPath 讀，寫入規則同上
     private (Func<WPos, float> shapeDistance, DateTime activation)[] _naviPreview = [];
@@ -50,6 +50,11 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
     private Targeting _exTarget;
     private bool _exGazeImminent, _exPyreticImminent, _exMisdirectionMode, _exForbidTargeting, _exHadNavi, _exLaunched;
     private TailState _ex;
+    // 閃避承諾（DodgeCommit）：只在後半段讀寫；_commitUntil 為 default＝沒有進行中的承諾
+    private const double CommitTimeoutSeconds = 3d;
+    private DateTime _commitUntil;
+    private WDir _commitDir;
+    private bool _commitEngaged; // 這一次承諾已經交出過多走的目標（第一次交出時記 log）
 
     /// <summary>後半段讀的遊戲狀態，前半段在主執行緒一次抄好（後半段通常在執行緒池上跑）。</summary>
     private struct TailState
@@ -69,6 +74,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         public Autorotation.MiscAI.NormalMovement.IdleReason PresetIdle;
         public bool ControllerArrivalHold; // 上一幀 AIController.Update 因到點停留沒交出方向
         public double SincePomander; // 最近一次魔陶器送出（BMR 或手動）距今秒數；沒有＝MaxValue
+        public bool CastYieldHeld; // 這一幀手動佇列有硬詠唱正被詠唱讓位扣著（MoveWhileCastHeld 用）
     }
 
     /// <summary>尋路用的 Context（背景執行緒寫；外部只准讀它的 <c>TryGetLookaheadDeadline</c>／<c>TryGetPathDeadline</c>）。</summary>
@@ -279,6 +285,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             PresetIdle = Autorotation.MiscAI.NormalMovement.LastIdleReason,
             ControllerArrivalHold = ctrl.LastArrivalHold,
             SincePomander = SecondsSinceTick(Math.Max(ActionManagerEx.LastPomanderSendTick, ActionManagerEx.LastManualPomanderUseTick)),
+            CastYieldHeld = ActionManagerEx.CastYieldHeld,
         };
 
         // note: if there are pending knockbacks, don't update navigation decision to avoid fucking up positioning
@@ -308,6 +315,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
 
             // there is a difference between having a small positive leeway and having a negative one for pathfinding, prefer to keep positive
             _naviDecision.LeewaySeconds = Math.Max(0, _naviDecision.LeewaySeconds - 0.1f);
+            _naviDecision.CastLeewaySeconds = Math.Max(0, _naviDecision.CastLeewaySeconds - 0.1f);
         }
 
         var masterIsMoving = TrackMasterMovement();
@@ -686,6 +694,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         _naviCushion = forbiddenZoneCushion;
         _naviAvoidFutureAOEs = _config.AvoidFutureAOEs;
         _naviActivationCushion = _config.ActivationTimeCushion;
+        _naviCastCushion = _config.SeparateCastCushion ? Math.Max(0f, _config.CastActivationTimeCushion) : float.NaN;
         _naviStickyOn = _config.NavigationReversalDebounce;
         _naviStickyDelay = _config.NavigationReversalDelay;
         _exLaunched = true;
@@ -707,7 +716,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             _naviSticky.Reset();
         }
         return NavigationDecision.BuildFromSnapshot(_naviCtx, _naviNow, _naviPosition, _naviCasting, _naviForbidden, _naviGoals, _naviFutureZones, null,
-            _naviSpeed, _naviCushion, _naviAvoidFutureAOEs, _naviActivationCushion, sticky);
+            _naviSpeed, _naviCushion, _naviAvoidFutureAOEs, _naviActivationCushion, sticky, _naviCastCushion);
     }
 
     private void FocusMaster(Actor master)
@@ -1230,6 +1239,9 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             // avoid relocating the instant a marginally "safer" spot appears when there's no real urgency yet (see MovementUrgencyThreshold);
             // still move immediately if that's actually needed to stay in range of whatever we're following
             var mustMoveNow = _config.MovementUrgencyThreshold <= 0f || ForceMovementIn <= _config.MovementUrgencyThreshold;
+            // 詠唱讓位扣著硬詠唱、人又沒在詠唱：站著等也唸不了 ⇒ 視同急迫門檻已到
+            if (!mustMoveNow && _config.MoveWhileCastHeld && _ex.CastYieldHeld && _ex.PlayerCastRemaining == null && ForceMovementIn < float.MaxValue)
+                mustMoveNow = true;
             if (!mustMoveNow)
             {
                 var followActor = target.Target?.Actor ?? master;
@@ -1242,9 +1254,11 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             LogNoDestination(!yieldMovement, _naviDecision.Destination == null && _naviGoalZoneCount != 0 && IsNaviStuck(in _naviDecision));
 
             var naviTarget = !yieldMovement && _ex.Now >= _navStartTime && mustMoveNow ? _naviDecision.Destination : null;
+            naviTarget = DodgeCommit(naviTarget, yieldMovement);
             ctrl.NaviTargetPos = naviTarget;
             ctrl.NaviTargetVertical = master != player ? _ex.MasterY : null;
-            ctrl.AllowInterruptingCastByMovement = _ex.PlayerCastRemaining is float castRemaining && _naviDecision.LeewaySeconds <= castRemaining - 0.5d;
+            var castLeeway = _naviDecision.HasCastLeeway ? _naviDecision.CastLeewaySeconds : _naviDecision.LeewaySeconds;
+            ctrl.AllowInterruptingCastByMovement = _ex.PlayerCastRemaining is float castRemaining && castLeeway <= castRemaining - 0.5d;
             ctrl.ForceCancelCast = false;
             LogStillInDanger(yieldMovement, null, mustMoveNow);
             // 沒讓位、有目的地卻沒交出目標的唯一原因＝移動決策延遲或移動急迫度緩衝還沒到 ⇒ 可以畫預告
@@ -1262,6 +1276,75 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             {
                 queueForSprint?.Push(ActionDefinitions.IDSprint, player, ActionQueue.Priority.Minimal + 100f);
             }
+        }
+    }
+
+    /// <summary>閃避承諾（<see cref="AIConfig.DodgeCommitDistance"/>）：從危險區裡往外走的那一段結束、AI 沒有目的地（或目的地就在腳下）時，
+    /// 沿原方向再走到離最近危險區邊緣該距離為止。設定為 0、讓位給預設集、詠唱中、這一幀沒有危險區快照＝原樣回傳。</summary>
+    /// <remarks>只讀 <see cref="_naviForbidden"/>（這一幀交給背景尋路的快照，與 <see cref="IsAnchorSafe"/> 同理）；狀態只在後半段讀寫。</remarks>
+    private WPos? DodgeCommit(WPos? naviTarget, bool yieldMovement)
+    {
+        var distance = _config.DodgeCommitDistance;
+        if (!(distance > 0f) || yieldMovement || !_exLaunched || _ex.PlayerCastRemaining != null)
+        {
+            _commitUntil = default;
+            return naviTarget;
+        }
+        var pos = _ex.PlayerPosition;
+        // 目的地就在腳下（與迷惑那一支同一個門檻）＝已經到了
+        if (naviTarget is WPos t && (t - pos).LengthSq() >= 0.01f)
+        {
+            if (EdgeDistance(pos) < 0f)
+            {
+                if (_commitUntil == default)
+                    _commitEngaged = false;
+                _commitDir = (t - pos).Normalized();
+                _commitUntil = _ex.Now.AddSeconds(CommitTimeoutSeconds);
+            }
+            else if (_commitEngaged)
+            {
+                _commitUntil = default; // 多走之後 AI 又要去別處（例如回站位）：讓它去，不再推回來，免得來回拉扯
+            }
+            return naviTarget;
+        }
+        if (_commitUntil == default)
+            return naviTarget;
+        var edge = EdgeDistance(pos);
+        var need = distance - edge;
+        // 還在區內＝AI 自己判定站這裡最好（不是走出去了），不接手；已經夠遠＝結束
+        if (_ex.Now >= _commitUntil || edge < 0f || need < 0.1f)
+        {
+            _commitUntil = default;
+            return naviTarget;
+        }
+        var target = pos + _commitDir * need;
+        if (!_ex.Bounds.Contains(target - _ex.Center) || EdgeDistance(target) <= edge || EdgeDistance(pos + _commitDir * (need * 0.5f)) < 0f
+            || GoalPriority(target) < GoalPriority(pos))
+        {
+            _commitUntil = default;
+            return naviTarget;
+        }
+        if (!_commitEngaged)
+        {
+            _commitEngaged = true;
+            Service.Logger.Information($"[AI][閃避承諾] 走出危險區後離最近危險區邊緣 {edge:f1} 碼，沿原方向再走 {need:f1} 碼到 {distance:f1} 碼（DodgeCommitDistance）");
+        }
+        return target;
+
+        float EdgeDistance(WPos p)
+        {
+            var d = float.MaxValue;
+            foreach (var z in _naviForbidden)
+                d = Math.Min(d, z.Item1(p));
+            return d;
+        }
+
+        float GoalPriority(WPos p)
+        {
+            var s = 0f;
+            foreach (var g in _naviGoals)
+                s += g(p);
+            return s;
         }
     }
 

@@ -109,6 +109,9 @@ public sealed unsafe class ActionManagerEx : IDisposable
     /// <summary>上一次 BMR 自己送出魔陶器的 <see cref="Environment.TickCount64"/>；0＝本次載入還沒有。只在遊戲主執行緒讀寫，只給診斷用。</summary>
     public static long LastPomanderSendTick { get; private set; }
 
+    /// <summary>這一幀手動佇列裡有硬詠唱正被詠唱讓位扣著（<see cref="UpdateDashIntercept"/> 寫，AI 同一幀之後讀）。只在遊戲主執行緒寫。</summary>
+    public static bool CastYieldHeld { get; private set; }
+
     // GameObjectManager (like most game singletons) is null during early login / zoning / title screen; dereferencing it from a per-frame detour throws NRE and kills the game
     private static GameObject* PlayerObject()
     {
@@ -201,6 +204,10 @@ public sealed unsafe class ActionManagerEx : IDisposable
         // 讀「現在負責移動」那一份尋路上一次的閃避預判與腳下餘裕：自動移動舉手時是它（主執行緒），否則是 AI（背景執行緒，經 Volatile 欄位）
         var normalMovementOwns = Autorotation.MiscAI.NormalMovement.OwnsMovement;
         _manualQueue.CastHazardNavigation = normalMovementOwns ? Autorotation.MiscAI.NormalMovement.NavigationContext : AI.AIManager.Instance?.Beh?.NavigationContext;
+        // 詠唱中的閃避緩衝只在 AI 自己負責移動、且小於 AI 的生效緩衝時才有作用（與 AIBehaviour 發布 TryGetCastPathDeadline 的條件一致）
+        _manualQueue.CastCancelCushion = !normalMovementOwns && _aiConfig.SeparateCastCushion && Math.Max(0f, _aiConfig.CastActivationTimeCushion) < _aiConfig.ActivationTimeCushion
+            ? Math.Max(0f, _aiConfig.CastActivationTimeCushion) : float.NaN;
+        CastYieldHeld = false;
         // 暫停狀態由 Plugin.DrawUI 在這支之前、同一幀寫好（UpdateAutoMovementPause 是 DrawUI 的第一步）
         var stillReason = !aiHolds ? null
             : _movement.PvPNoAutoMove ? "PvP 區域：只畫路線、不自動走位"
@@ -208,6 +215,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
                 _movement.ExternalHoldActive, _movement.PauseKeyHeld, _aiConfig.PauseKeyYieldsToDanger);
         LogCastHazardStill(stillReason);
         _manualQueue.UpdateCastHazard(aiHolds && stillReason == null); // 會呼叫模組的形狀函式，排最後：擲例外不影響上面兩項
+        CastYieldHeld = _manualQueue.AnyCastYieldHeld();
         _lockHint.Update(); // 只提示；與上一行同樣呼叫形狀函式，上一行擲例外時這一幀跳過、請求過期就作廢
     }
 

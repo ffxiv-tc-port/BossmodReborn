@@ -1661,6 +1661,30 @@
   "How many seconds before a mechanic actually resolves the AI still treats it as \"safe to be in\" for pathfinding purposes. Lower = dodges later/closer to the last safe moment (more uptime, less margin for lag/hitching). Higher = dodges earlier/more conservatively. Default is 1s; try 0.1-0.2 for aggressive uptime, only if you trust your connection and this fight's pathfinding.": {
     "message": "機制真正結算前多少秒，AI 仍會把該處視為尋路上「還算安全」。數值越小＝越晚才閃避（越貼近最後安全時刻，輸出時間越長，但延遲/頓卡的容錯空間越少）；數值越大＝越早閃避、越保守。預設 1 秒；想要更積極輸出可以試試 0.1~0.2，但只有在確定網路穩定且熟悉該戰鬥尋路狀況時才建議這麼做。"
   },
+  "Separate dodge cushion while casting": {
+    "message": "詠唱中另設閃避緩衝"
+  },
+  "Use the cushion below instead of the dodge timing safety cushion only when deciding whether to cancel a hard cast that is already being cast, or to let movement interrupt it. Which way to dodge and when to start moving while not casting stay on the main cushion.\nOnly applies while the AI itself is moving your character; while the preset's automatic movement is in control, casts are handled as before. A value at or above the main cushion changes nothing; a lower value only makes cancels fewer, never more.\nOff = casts use the main cushion too (previous behavior).": {
+    "message": "只在判斷「已經在詠唱的硬詠唱要不要取消」與「准不准移動打斷詠唱」時，改用下面的緩衝取代閃避時機安全緩衝；往哪閃、沒在詠唱時何時動身照舊用主緩衝。\n只在 AI 自己負責移動時生效；預設集的「自動移動」接手時照舊。設得不小於主緩衝＝沒有任何變化；設得比較小只會讓取消變少，不會變多。\n關閉＝詠唱也用主緩衝（舊行為）。"
+  },
+  "Dodge cushion while casting (seconds)": {
+    "message": "詠唱中的閃避緩衝（秒）"
+  },
+  "How many seconds before a mechanic resolves the AI treats it as resolved when deciding whether a cast already in progress can still finish before walking out. Lower = finishes more casts and leaves later (less margin for lag).": {
+    "message": "判斷進行中的詠唱唸完後還來不來得及走出去時，把機制提早幾秒當成已經生效。數值越小＝越多詠唱能唸完、越晚才走（延遲／頓卡的容錯空間越少）。"
+  },
+  "Keep walking after leaving a danger zone (yalms)": {
+    "message": "走出危險區後再走幾碼"
+  },
+  "After the AI walks out of a danger zone it was standing in, keep going the same way until this far from the nearest danger-zone edge instead of stopping right on the edge, so a zone that grows or a next wave next to it does not push you again.\nStops early if the spot ahead is outside the arena, inside or closer to a danger zone, or lower on the boss module's positioning hints; never while casting. Only applies while the AI itself is moving your character, not the preset's automatic movement.\n0 = stop at the edge (previous behavior).": {
+    "message": "AI 從腳下的危險區走出去之後，不停在邊緣上，沿原方向繼續走到離最近的危險區邊緣這麼遠為止，免得範圍擴大或旁邊接著來的下一波又把你推著走。\n前方超出場地、在危險區裡或離危險區更近、或首領模組的站位提示比較差時提早停下；詠唱中不會多走。只在 AI 自己負責移動時生效，預設集的「自動移動」接手時不會。\n0＝停在邊緣（舊行為）。"
+  },
+  "Start dodging right away while a cast is being held": {
+    "message": "詠唱被扣著時直接起步閃避"
+  },
+  "When a hard cast is being held because it would not finish before you have to walk out, start walking out right away instead of waiting for the movement urgency threshold, since the cast cannot be used meanwhile anyway.\nOnly applies while the AI itself is moving your character; has no effect when the movement urgency threshold is 0.\nOff = keep standing until the urgency threshold is reached (previous behavior).": {
+    "message": "硬詠唱因為唸不完就得走出去而被扣著時，不等「移動急迫度門檻」，直接起步走出去（反正這段時間也唸不了）。\n只在 AI 自己負責移動時生效；移動急迫度門檻是 0 時沒有作用。\n關閉＝照舊站著等到急迫度門檻（舊行為）。"
+  },
   "Return to pre-dodge position": {
     "message": "閃避後歸位"
   },

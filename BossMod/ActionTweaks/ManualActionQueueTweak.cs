@@ -111,6 +111,15 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     /// <summary>「現在負責移動」那一份尋路的 Context；null＝不看閃避預判。由 Draw 回呼在 <see cref="UpdateCastHazard"/> 之前寫（主執行緒）。</summary>
     public Pathfinding.NavigationDecision.Context? CastHazardNavigation;
 
+    /// <summary>詠唱中的閃避緩衝（AI 設定 SeparateCastCushion）：只用於「要不要取消進行中的詠唱」，取消期限只會比沒設時晚、不會早；
+    /// NaN＝沒設或不適用（預設集自動移動接手、不小於 AI 的生效緩衝）。由 Draw 回呼在 <see cref="UpdateCastHazard"/> 之前寫（主執行緒）。</summary>
+    public float CastCancelCushion = float.NaN;
+    private DateTime _castHazardStraightBy; // 直線走出腳下這一區的期限（緩衝＝常數 ActivationTimeCushion），只給 log 比較用
+    private float _castHazardPathCushion = float.NaN; // 尋路期限那次的生效緩衝；NaN＝不知道
+    // 這一次取消決策實際用到的直線估計（緩衝、期限、那一區的生效與出口）與尋路期限的緩衝；只給 LogCastCancel 用
+    private float _cancelStraightCushion, _cancelExit, _cancelPathCushion = float.NaN, _cancelCastCushion = float.NaN;
+    private DateTime _cancelStraightBy, _cancelActivation;
+
     private const double CastHoldLogInterval = 5;
     private ActionID _castHoldAction;
     private DateTime _castHoldSince, _castHoldLogTime;
@@ -223,6 +232,16 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         var now = ws.CurrentTime;
         foreach (ref var e in _queue.AsSpan())
             if ((e.Action == action || e.Original == action || e.Adjusted == action) && IsCastYieldHeld(now, e.CastTime, _castDeadline))
+                return true;
+        return false;
+    }
+
+    /// <summary>手動佇列裡有任何硬詠唱正被詠唱讓位扣住＝true（讀 UpdateCastHazard 這一幀寫的期限）。</summary>
+    public bool AnyCastYieldHeld()
+    {
+        var now = ws.CurrentTime;
+        foreach (ref var e in _queue.AsSpan())
+            if (IsCastYieldHeld(now, e.CastTime, _castDeadline))
                 return true;
         return false;
     }
@@ -825,6 +844,11 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
             speed = Pathfinding.NavigationDecision.NominalPlayerSpeed;
         var pos = player.Position;
         DateTime globalEnd = now.AddSeconds(120d), clusterEnd = default, clusterStart = default;
+        var castCushion = CastCancelCushion;
+        var straightCushionC = float.IsFinite(castCushion) ? Math.Min(castCushion, Pathfinding.NavigationDecision.ActivationTimeCushion) : Pathfinding.NavigationDecision.ActivationTimeCushion;
+        DateTime straightByC = DateTime.MaxValue, activationC = default;
+        var exitC = 0f;
+        _castHazardPathCushion = float.NaN;
         try
         {
             for (var i = 0; i < count; ++i)
@@ -850,11 +874,23 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
                     _castHazardExit = exit;
                     _castHazardSpeed = speed;
                 }
+                var deadlineC = now.AddSeconds(Math.Max(0d, (clusterStart - now).TotalSeconds - straightCushionC) - exit / speed);
+                if (deadlineC < straightByC)
+                {
+                    straightByC = deadlineC;
+                    activationC = clusterStart;
+                    exitC = exit;
+                }
             }
             _castHazardUnderfoot = _castDeadline != DateTime.MaxValue;
+            _castHazardStraightBy = _castDeadline;
             var nav = CastHazardNavigation;
+            if (nav != null && nav.TryGetPathLeeway(now, out _, out var pathCushion))
+                _castHazardPathCushion = pathCushion;
             // 直線走出這一區是最樂觀的估計；中心剛出界、格子還沒走出去時也照尋路（這時起詠唱會把人釘在邊上）
-            if (nav != null && nav.TryGetPathDeadline(now, out var pathBy) && pathBy < _castDeadline)
+            var pathBy = DateTime.MaxValue;
+            var hasPath = nav != null && nav.TryGetPathDeadline(now, out pathBy);
+            if (hasPath && pathBy < _castDeadline)
             {
                 _castDeadline = pathBy;
                 _castHazardPath = true;
@@ -862,6 +898,45 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
             // 取消進行中的詠唱只看到這裡為止：閃避預判比較悲觀，拿它取消會打斷其實來得及的詠唱
             var cancelBy = _castDeadline;
             var cancelPath = _castHazardPath;
+            _cancelStraightCushion = Pathfinding.NavigationDecision.ActivationTimeCushion;
+            _cancelStraightBy = _castHazardStraightBy;
+            _cancelActivation = _castHazardActivation;
+            _cancelExit = _castHazardExit;
+            _cancelPathCushion = _castHazardPathCushion;
+            _cancelCastCushion = float.NaN;
+            // 詠唱中的閃避緩衝：直線與尋路都改用它重算，取兩者較早；只在比原本晚時採用（取消只會變少）。
+            // AI 還沒用詠唱緩衝算過這條路（剛起詠唱、或那次腳下安全）時尋路照原本的期限。
+            if (float.IsFinite(castCushion) && cancelBy != DateTime.MaxValue)
+            {
+                var byC = straightByC;
+                var pathC = false;
+                var pathCushionC = _castHazardPathCushion;
+                if (nav != null && nav.TryGetCastPathDeadline(now, out var castPathBy, out var castPathCushion))
+                {
+                    pathCushionC = castPathCushion;
+                    if (castPathBy < byC)
+                    {
+                        byC = castPathBy;
+                        pathC = true;
+                    }
+                }
+                else if (hasPath && pathBy < byC)
+                {
+                    byC = pathBy;
+                    pathC = true;
+                }
+                if (byC > cancelBy)
+                {
+                    cancelBy = byC;
+                    cancelPath = pathC;
+                    _cancelStraightCushion = straightCushionC;
+                    _cancelStraightBy = straightByC;
+                    _cancelActivation = activationC;
+                    _cancelExit = exitC;
+                    _cancelPathCushion = pathCushionC;
+                    _cancelCastCushion = castCushion;
+                }
+            }
             // 閃避預判要求在某個時間前動身（目前位置接不上下一波，或接得上但還要走一段）：詠唱要在那之前結束
             if (nav != null && nav.TryGetLookaheadDeadline(now, out var moveBy) && moveBy < _castDeadline)
             {
@@ -1037,15 +1112,13 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         var repeats = _cancelLogSuppressed > 0 ? $"（上一行之後另有 {_cancelLogSuppressed} 發取消未印）" : "";
         _cancelLogTime = now;
         _cancelLogSuppressed = 0;
-        var moveIn = Math.Max(0d, (cancelBy - now).TotalSeconds);
         var late = cast.RemainingTime - CastCancelSlideSeconds - (cancelBy - now).TotalSeconds;
-        var inSec = Math.Max(0d, (_castHazardActivation - now).TotalSeconds);
+        var inSec = Math.Max(0d, (_cancelActivation - now).TotalSeconds);
         var why = path
-            ? (_castHazardUnderfoot
-                ? $"腳下的危險區 {inSec:f2} 秒後生效，安全處要繞路或得穿過別的危險區，尋路要求 {moveIn:f2} 秒內動身"
-                : $"腳下貼著危險區邊緣（中心已在外、尋路的格子還沒走出去），尋路要求 {moveIn:f2} 秒內動身")
-            : $"腳下的危險區 {inSec:f2} 秒後生效（尋路要求提早 {Pathfinding.NavigationDecision.ActivationTimeCushion:f1} 秒離開），走出去 {_castHazardExit:f1} 碼約 {_castHazardExit / _castHazardSpeed:f2} 秒";
-        Service.Logger.Information($"[MAO][詠唱取消] 「{cast.Action.Name()}」（{cast.Action}）還要詠唱 {cast.RemainingTime:f2} 秒，來不及閃（原因=腳下危險區）：{why}；可以滑步的那一刻比動身期限晚 {late:f2} 秒 ⇒ 取消詠唱讓 AI 去閃，那一波過去前重送的硬詠唱照讓位處理。要硬撐完請按住逃生鍵。{repeats}");
+            ? PathDetail(now, cancelBy, _cancelPathCushion, _cancelStraightBy, _cancelStraightCushion, inSec, _cancelExit, _castHazardUnderfoot)
+            : StraightDetail(inSec, _cancelStraightCushion, _cancelExit, _castHazardSpeed);
+        var castCushion = float.IsFinite(_cancelCastCushion) ? $"（詠唱中的閃避緩衝 {_cancelCastCushion:f1} 秒）" : "";
+        Service.Logger.Information($"[MAO][詠唱取消] 「{cast.Action.Name()}」（{cast.Action}）還要詠唱 {cast.RemainingTime:f2} 秒，來不及閃（原因=腳下危險區）：{why}{castCushion}；可以滑步的那一刻比動身期限晚 {late:f2} 秒 ⇒ 取消詠唱讓 AI 去閃，那一波過去前重送的硬詠唱照讓位處理。要硬撐完請按住逃生鍵。{repeats}");
     }
 
     private void LogCastHold(ActionID action, float castTime, ActionID adjusted = default)
@@ -1094,7 +1167,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
             Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=腳下危險區）：{PathHoldDetail(now, inSec)} ⇒ 不升緊急模式、留在佇列，危險過了照常放出。要強制放出請按住逃生鍵。{repeats}");
             return;
         }
-        Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=腳下危險區）：腳下的危險區 {inSec:f2} 秒後生效（尋路要求提早 {Pathfinding.NavigationDecision.ActivationTimeCushion:f1} 秒離開），走出去 {_castHazardExit:f1} 碼約 {_castHazardExit / _castHazardSpeed:f2} 秒 ⇒ 不升緊急模式、留在佇列，危險過了照常放出。要強制放出請按住逃生鍵。{repeats}");
+        Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=腳下危險區）：{StraightDetail(inSec, Pathfinding.NavigationDecision.ActivationTimeCushion, _castHazardExit, _castHazardSpeed)} ⇒ 不升緊急模式、留在佇列，危險過了照常放出。要強制放出請按住逃生鍵。{repeats}");
     }
 
     private string KnockbackDetail(DateTime now)
@@ -1106,9 +1179,32 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     private string LatchDetail(DateTime now)
         => $"取消詠唱時算的動身期限還剩 {Math.Max(0d, (_cancelLatchDeadline - now).TotalSeconds):f2} 秒，那一波約 {Math.Max(0d, (_cancelLatchUntil - now).TotalSeconds):f2} 秒後才過去";
 
-    private string PathHoldDetail(DateTime now, double inSec) => _castHazardUnderfoot
-        ? $"腳下的危險區 {inSec:f2} 秒後生效，安全處要繞路或得穿過別的危險區，尋路要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身（直線走出這一區只要 {_castHazardExit:f1} 碼約 {_castHazardExit / _castHazardSpeed:f2} 秒）"
-        : $"腳下貼著危險區邊緣（中心已在外、尋路的格子還沒走出去），尋路要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身";
+    private string PathHoldDetail(DateTime now, double inSec)
+        => PathDetail(now, _castDeadline, _castHazardPathCushion, _castHazardStraightBy, Pathfinding.NavigationDecision.ActivationTimeCushion, inSec, _castHazardExit, _castHazardUnderfoot);
+
+    private static string StraightDetail(double inSec, float cushion, float exit, float speed)
+        => $"腳下的危險區 {inSec:f2} 秒後生效（提早 {cushion:f1} 秒當成生效），直線走出去 {exit:f1} 碼約 {exit / speed:f2} 秒";
+
+    /// <summary>尋路期限比直線早的原因：扣掉兩邊生效緩衝的差與伺服器判定提前量後還早 ≥0.15 秒＝路線本身較長（繞路或穿過別的區）。
+    /// 生效時間落在緩衝內（G 夾到 0）時這個差會低估，只當說明用。</summary>
+    private string PathDetail(DateTime now, DateTime pathBy, float pathCushion, DateTime straightBy, float straightCushion, double inSec, float exit, bool underfoot)
+    {
+        var moveIn = Math.Max(0d, (pathBy - now).TotalSeconds);
+        var cushionText = float.IsFinite(pathCushion) ? $"{pathCushion:f1}" : "?";
+        if (!underfoot)
+            return $"腳下貼著危險區邊緣（中心已在外、尋路的格子還沒走出去），尋路要求 {moveIn:f2} 秒內動身（生效緩衝 {cushionText} 秒）";
+        var straightIn = (straightBy - now).TotalSeconds;
+        var why = "路線和直線差不多（差在格子取樣與伺服器判定提前量）";
+        if (float.IsFinite(pathCushion))
+        {
+            var detour = (straightBy - pathBy).TotalSeconds - (pathCushion - straightCushion) - Math.Max(0f, Pathfinding.NavigationDecision.ServerJudgementLeadSeconds - pathCushion);
+            if (detour >= 0.15d)
+                why = $"路線比直線走出去多花約 {detour:f1} 秒（要繞路或得穿過別的危險區）";
+            else if (pathCushion > straightCushion)
+                why = $"路線和直線差不多，較早是因為尋路的生效緩衝 {pathCushion:f1} 秒比直線估計用的 {straightCushion:f1} 秒大";
+        }
+        return $"腳下的危險區 {inSec:f2} 秒後生效，尋路要求 {moveIn:f2} 秒內動身（生效緩衝 {cushionText} 秒；直線走出去 {exit:f1} 碼、緩衝 {straightCushion:f1} 秒時是 {straightIn:f2} 秒內）：{why}";
+    }
 
     private void FlushCastHoldLog(ActionID action, string outcome)
     {
@@ -1153,7 +1249,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
             ? $"（原因=接不上下一波）：閃避預判要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身才接得上下一波"
             : _castHazardPath
                 ? $"（原因=腳下危險區）：{PathHoldDetail(now, Math.Max(0d, (_castHazardActivation - now).TotalSeconds))}"
-                : $"（原因=腳下危險區）：腳下的危險區 {Math.Max(0d, (_castHazardActivation - now).TotalSeconds):f2} 秒後生效（尋路要求提早 {Pathfinding.NavigationDecision.ActivationTimeCushion:f1} 秒離開），走出去 {_castHazardExit:f1} 碼約 {_castHazardExit / _castHazardSpeed:f2} 秒";
+                : $"（原因=腳下危險區）：{StraightDetail(Math.Max(0d, (_castHazardActivation - now).TotalSeconds), Pathfinding.NavigationDecision.ActivationTimeCushion, _castHazardExit, _castHazardSpeed)}";
         Service.Logger.Information($"[MAO][鎖操作讓位] 「{action.Name()}」（{action}）放出後約 {lockTime:f0} 秒不能操作，會來不及閃{why} ⇒ 留在佇列、先不放出，來得及了照常放出。要強制放出請按住逃生鍵。{repeats}");
     }
 

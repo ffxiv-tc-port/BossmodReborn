@@ -19,6 +19,7 @@ public struct NavigationDecision
         public ThetaStar ThetaStar = new();
         public DodgeLookahead.Buffers? Lookahead; // 第一次真的有未來危險區時才建
         public string LogTag = "";
+        internal (Func<WPos, float> shapeDistance, float g)[] CastZonesScratch = [];
         public bool LogLookahead = true;
         /// <summary>換出口診斷（見 <see cref="TrackExitSwitch"/>）；只給實際驅動移動、每幀尋路的那一份開，重算用的副本開了會重複記。</summary>
         public bool LogExitSwitch;
@@ -56,8 +57,27 @@ public struct NavigationDecision
         private long _pathLeewaySignal;
         private int _pathCushionBits;
         private long _destinationSignal = NoDestination;
+        // 詠唱中的閃避緩衝（AIConfig.SeparateCastCushion）：同一條路改用詠唱緩衝的期限，編碼同 _pathSignal；0＝這次 Build 沒算
+        private long _castPathSignal;
+        private int _castCushionBits;
 
         internal void PublishLookahead(DateTime now, float moveBySeconds) => Volatile.Write(ref _lookaheadSignal, Encode(now, moveBySeconds));
+
+        internal void PublishCastPath(DateTime now, float moveBySeconds, float castCushion)
+        {
+            Volatile.Write(ref _castCushionBits, BitConverter.SingleToInt32Bits(castCushion));
+            Volatile.Write(ref _castPathSignal, Encode(now, moveBySeconds));
+        }
+
+        internal void ClearCastPath() => Volatile.Write(ref _castPathSignal, 0L);
+
+        /// <summary>上一次 Build 在詠唱中、腳下那一格會被打，且用了比生效緩衝小的詠唱緩衝 <paramref name="castCushion"/>：照同一條路最晚 <paramref name="deadline"/> 要動身。
+        /// 沒算（設定關、沒在詠唱、腳下安全、別的移動來源）或超過 0.5 秒＝false，呼叫端照 <see cref="TryGetPathDeadline"/>。</summary>
+        public bool TryGetCastPathDeadline(DateTime now, out DateTime deadline, out float castCushion)
+        {
+            castCushion = BitConverter.Int32BitsToSingle(Volatile.Read(ref _castCushionBits));
+            return TryDecode(Volatile.Read(ref _castPathSignal), now, out deadline);
+        }
 
         internal void PublishPath(DateTime now, float leewaySeconds) => Volatile.Write(ref _pathSignal, Encode(now, leewaySeconds));
 
@@ -177,6 +197,9 @@ public struct NavigationDecision
     public WPos? NextWaypoint;
     public float LeewaySeconds; // can be used for finishing casts / slidecasting etc.
     public float TimeToGoal;
+    /// <summary>詠唱中用詠唱緩衝算的餘裕（只給「准不准移動打斷詠唱」用）；<see cref="HasCastLeeway"/> 為 false 時無意義，照 <see cref="LeewaySeconds"/>。</summary>
+    public float CastLeewaySeconds;
+    public bool HasCastLeeway;
 
     #region 診斷（純輸出，不參與任何決策）
 
@@ -319,6 +342,15 @@ public struct NavigationDecision
         (Func<WPos, float>, DateTime, ulong)[] localForbiddenZones, Func<WPos, float>[] localGoalZones,
         (Func<WPos, float> shapeDistance, DateTime activation)[]? futureZones, AIHints? futureSource,
         float playerSpeed, float forbiddenZoneCushion, bool avoidFutureAOEs, float activationTimeCushion, Hysteresis? sticky)
+        => BuildFromSnapshot(ctx, now, playerPosition, playerCasting, localForbiddenZones, localGoalZones, futureZones, futureSource, playerSpeed, forbiddenZoneCushion, avoidFutureAOEs, activationTimeCushion, sticky, float.NaN);
+
+    /// <param name="castActivationTimeCushion">詠唱中判斷「要不要取消／准不准移動打斷」用的生效緩衝；只在詠唱中、腳下會被打、且小於
+    /// <paramref name="activationTimeCushion"/> 時另算 <see cref="CastLeewaySeconds"/> 並發布 <see cref="Context.TryGetCastPathDeadline"/>。
+    /// NaN＝不算（與沒有這個參數的多載逐位元相同）。選路、急迫門檻照舊只看 <paramref name="activationTimeCushion"/>。</param>
+    public static NavigationDecision BuildFromSnapshot(Context ctx, DateTime now, WPos playerPosition, bool playerCasting,
+        (Func<WPos, float>, DateTime, ulong)[] localForbiddenZones, Func<WPos, float>[] localGoalZones,
+        (Func<WPos, float> shapeDistance, DateTime activation)[]? futureZones, AIHints? futureSource,
+        float playerSpeed, float forbiddenZoneCushion, bool avoidFutureAOEs, float activationTimeCushion, Hysteresis? sticky, float castActivationTimeCushion)
     {
         // 🔴 閘門必須看**快照**，不能看還活著的那份 List。
         //    這支會被 AIBehaviour 丟到執行緒集區跑，而主執行緒每幀都會
@@ -457,6 +489,13 @@ public struct NavigationDecision
         var pathBy = startHit ? pathLeeway - Math.Max(0f, ServerJudgementLeadSeconds - activationTimeCushion) : float.MaxValue;
         ctx.PublishPath(now, pathBy);
         ctx.PublishPathLeeway(now, pathLeeway, activationTimeCushion, waypoints.first);
+        var castShift = startHit && playerCasting && castActivationTimeCushion >= 0f && castActivationTimeCushion < activationTimeCushion
+            ? CastCushionShift(ctx, bestNodeIndex, sticky?.KeptLast == true ? sticky.Waypoint : null, playerPosition, localForbiddenZones, now, activationTimeCushion, castActivationTimeCushion)
+            : float.NaN;
+        if (float.IsNaN(castShift))
+            ctx.ClearCastPath();
+        else
+            ctx.PublishCastPath(now, pathLeeway + castShift - Math.Max(0f, ServerJudgementLeadSeconds - castActivationTimeCushion), castActivationTimeCushion);
         if (!lookaheadFailed && ctx.Lookahead != null && steering != ctx.Lookahead.Steering)
         {
             ctx.Lookahead.Steering = steering;
@@ -469,6 +508,9 @@ public struct NavigationDecision
             NextWaypoint = waypoints.second,
             LeewaySeconds = leeway,
             TimeToGoal = bestNode.GScore,
+            // 閃避預判接手時餘裕可能取自下一波的時間，那一項不隨生效緩衝變 ⇒ 不加
+            CastLeewaySeconds = float.IsNaN(castShift) || steering ? leeway : leeway + castShift,
+            HasCastLeeway = !float.IsNaN(castShift),
             DiagLookaheadApplied = lookahead.Applied,
             DiagLookaheadSteering = steering,
             // 診斷：全部取自本次真正用到的地圖，不重算、不猜。玩家格出視窗時不去讀陣列（那正是上面守衛擋的東西）。
@@ -1210,6 +1252,83 @@ public struct NavigationDecision
                 return z.g;
         }
         return float.MaxValue;
+    }
+
+    /// <summary>同一條路改用 <paramref name="castCushion"/> 時，路上每一格 G 增加量的最小值（0～兩個緩衝的差）。</summary>
+    /// <remarks>沒被夾到 0 的格子正好多「差」；夾到 0 的（主緩衝內就生效）以詠唱緩衝重算蓋到該格的最早危險區；碰到不可通行格＝0。
+    /// 取路上最小值＝下界：餘裕加上它只會偏早、不會偏晚。沿父節點走回起點，每段以 1/4 格取樣。</remarks>
+    private static float CastCushionShift(Context ctx, int bestNodeIndex, WPos? keptWaypoint, WPos playerPosition,
+        (Func<WPos, float>, DateTime, ulong)[] zones, DateTime now, float cushion, float castCushion)
+    {
+        var map = ctx.Map;
+        var pf = ctx.ThetaStar;
+        var shift = cushion - castCushion;
+        var castZones = -1;
+        try
+        {
+            shift = ShiftAlong(playerPosition, playerPosition, shift);
+            if (keptWaypoint is WPos kw)
+                shift = ShiftAlong(playerPosition, kw, shift);
+            var cell = bestNodeIndex;
+            for (var left = map.Width * map.Height; left > 0 && shift > 0f && cell != pf.StartNodeIndex; --left)
+            {
+                var parent = pf.NodeByIndex(cell).ParentIndex;
+                var (x1, y1) = map.IndexToGrid(cell);
+                var (x0, y0) = map.IndexToGrid(parent);
+                shift = ShiftAlong(map.GridToWorld(x0, y0, 0.5f, 0.5f), map.GridToWorld(x1, y1, 0.5f, 0.5f), shift);
+                cell = parent;
+            }
+            return Math.Max(0f, shift);
+        }
+        finally
+        {
+            if (castZones > 0)
+                Array.Clear(ctx.CastZonesScratch, 0, castZones);
+        }
+
+        float ShiftAlong(WPos a, WPos b, float s)
+        {
+            var d = b - a;
+            var n = Math.Max(1, (int)MathF.Ceiling(d.Length() / (map.Resolution * 0.25f)));
+            for (var i = 0; i <= n && s > 0f; ++i)
+            {
+                var (x, y) = map.WorldToGrid(a + d * (i / (float)n));
+                if (!map.InBounds(x, y))
+                    continue;
+                var g = map.PixelMaxG[map.GridToIndex(x, y)];
+                if (g > 0f)
+                    continue;
+                if (g < 0f)
+                    return 0f;
+                if (castZones < 0)
+                    castZones = BuildCastClusters(ctx, zones, now, castCushion);
+                var gc = CalculateMaxG(new ReadOnlySpan<(Func<WPos, float> shapeDistance, float g)>(ctx.CastZonesScratch, 0, castZones), map.GridToWorld(x, y, 0.5f, 0.5f), map.Resolution * 0.71f);
+                s = gc == float.MaxValue ? 0f : Math.Min(s, gc);
+            }
+            return s;
+        }
+    }
+
+    // 分群口徑與 RasterizeForbiddenZones 相同，只換緩衝
+    private static int BuildCastClusters(Context ctx, (Func<WPos, float>, DateTime, ulong)[] zones, DateTime now, float castCushion)
+    {
+        var len = zones.Length;
+        if (ctx.CastZonesScratch.Length < len)
+            ctx.CastZonesScratch = new (Func<WPos, float>, float)[len];
+        var arr = ctx.CastZonesScratch;
+        DateTime clusterEnd = default, globalEnd = now.AddSeconds(120d);
+        var clusterG = 0f;
+        for (var i = 0; i < len; ++i)
+        {
+            var activation = zones[i].Item2.Clamp(now, globalEnd);
+            if (activation > clusterEnd)
+            {
+                clusterG = ActivationToG(activation, now, castCushion);
+                clusterEnd = activation.AddSeconds(0.5d);
+            }
+            arr[i] = (zones[i].Item1, clusterG);
+        }
+        return len;
     }
 
     /// <summary>從 <paramref name="cell"/> 沿父節點走回起點，各節點 <c>PathLeeway</c> 的最小值＝整條路的餘裕。</summary>

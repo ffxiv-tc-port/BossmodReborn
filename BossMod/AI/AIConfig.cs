@@ -107,6 +107,21 @@ sealed class AIConfig : ConfigNode
     [PropertySlider(0f, 2f)]
     public float ActivationTimeCushion = Pathfinding.NavigationDecision.ActivationTimeCushion;
 
+    [PropertyDisplay("Separate dodge cushion while casting", tooltip: "Use the cushion below instead of the dodge timing safety cushion only when deciding whether to cancel a hard cast that is already being cast, or to let movement interrupt it. Which way to dodge and when to start moving while not casting stay on the main cushion.\nOnly applies while the AI itself is moving your character; while the preset's automatic movement is in control, casts are handled as before. A value at or above the main cushion changes nothing; a lower value only makes cancels fewer, never more.\nOff = casts use the main cushion too (previous behavior).")]
+    public bool SeparateCastCushion = false;
+
+    [PropertyDisplay("Dodge cushion while casting (seconds)", tooltip: "How many seconds before a mechanic resolves the AI treats it as resolved when deciding whether a cast already in progress can still finish before walking out. Lower = finishes more casts and leaves later (less margin for lag).")]
+    [PropertyDependsOn(nameof(SeparateCastCushion))]
+    [PropertySlider(0f, 2f)]
+    public float CastActivationTimeCushion = Pathfinding.NavigationDecision.ActivationTimeCushion;
+
+    [PropertyDisplay("Keep walking after leaving a danger zone (yalms)", tooltip: "After the AI walks out of a danger zone it was standing in, keep going the same way until this far from the nearest danger-zone edge instead of stopping right on the edge, so a zone that grows or a next wave next to it does not push you again.\nStops early if the spot ahead is outside the arena, inside or closer to a danger zone, or lower on the boss module's positioning hints; never while casting. Only applies while the AI itself is moving your character, not the preset's automatic movement.\n0 = stop at the edge (previous behavior).")]
+    [PropertySlider(0f, 3f)]
+    public float DodgeCommitDistance = 0f;
+
+    [PropertyDisplay("Start dodging right away while a cast is being held", tooltip: "When a hard cast is being held because it would not finish before you have to walk out, start walking out right away instead of waiting for the movement urgency threshold, since the cast cannot be used meanwhile anyway.\nOnly applies while the AI itself is moving your character; has no effect when the movement urgency threshold is 0.\nOff = keep standing until the urgency threshold is reached (previous behavior).")]
+    public bool MoveWhileCastHeld = false;
+
     [PropertyDisplay("Return to pre-dodge position", tooltip: "After a forced dodge is over, try to walk back to the spot you were standing at right before it started, for better uptime/positioning. Abandoned immediately if that spot is currently inside a forbidden zone or outside the arena bounds.")]
     public bool ReturnToPreDodgePosition = false;
 
