@@ -658,6 +658,8 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
     private void LaunchNavigation(Actor player, float forbiddenZoneCushion)
     {
         var hints = autorot.Hints;
+        // 放在所有目標區之後：「GoalZones 為空才補預設目標」的判斷不可被外部要求的目標區擋掉。
+        ExternalApproachRequest.AddGoal(hints, WorldState, player);
         // 診斷用：記下丟進尋路的那一刻有幾個目標區（丟到背景之後主執行緒就會把 hints 清掉了）
         _naviGoalZoneCount = hints.GoalZones.Count;
         _naviFutureZones = hints.SnapshotFutureZones();

@@ -10240,5 +10240,11 @@
   },
   "Moving AOE lines (\"exaflares\") only show their next few explosions; the rest of each line is passed to dodge planning as well, so the AI prefers stepping across into already-exploded ground or sideways out of the line instead of retreating along it and being chased. Requires 'Plan dodges for the next AOEs of a chain'.\nTurn off to only consider the shown explosions (previous behavior).": {
     "message": "連續前進的 AOE（一格一格往前炸的那種）只顯示接下來幾次爆炸；其餘的落點也交給閃避預判，AI 會優先跨進已經炸過的地方或往側面離開，不再順著前進方向後退、被一路追著跑。需要開啟「閃避時預先考慮接下來幾波」。\n關閉＝只考慮已顯示的爆炸（舊行為）。"
+  },
+  "Let other plugins ask the AI to walk into casting range / line of sight": {
+    "message": "讓其他插件請 AI 走到可施放的距離／視線內"
+  },
+  "When another plugin (for example WrathCombo) cannot use an action because you are too far from the target or cannot see it, it can ask the AI to walk you to a spot within range (and, if asked, with line of sight). The request only nudges the AI's choice between equally safe spots: dodging danger and the boss module's own positioning always come first, and it never starts walking while you are casting.\nThe request ends by itself a few seconds after the other plugin stops asking. Needs the AI to be on. Line of sight is an approximation based on terrain around the target.": {
+    "message": "其他插件（例如 WrathCombo）因為離目標太遠或看不到目標而無法使用技能時，可以請 AI 把你帶到射程內（有要求時也要看得到目標）的位置。這個要求只影響 AI 在同樣安全的位置之間怎麼選：閃避危險區與首領模組自己的走位永遠優先，而且詠唱中不會為此起步。\n對方停止要求後幾秒內自動失效。需要開啟 AI。視線是依目標周圍地形估計的近似值。"
   }
 }

@@ -499,6 +499,8 @@ public sealed class NormalMovement : RotationModule
         // 變身中（任務戰角色扮演等）循環模組不跑、開打前也沒有目標區：退而走到選中的敵人 3 碼內，好讓任務戰開打
         if (Hints.GoalZones.Count == 0 && primaryTarget is { IsAlly: false, IsDead: false } && Player.Statuses.Any(RotationModuleManager.IsTransformStatus))
             Hints.GoalZones.Add(_transformGoal.SingleTarget(Hints, primaryTarget, 3f));
+        // 在上面「沒有目標區才補」之後加；AI 沒開時不做事（AIBehaviour 同一幀再呼叫只會沿用這份、不重複加）。
+        ExternalApproachRequest.AddGoal(Hints, World, Player);
 
         var speed = World.Client.MoveSpeed;
         // 滑桿值直接就是公尺數（拉到 0.5 / 1.5 / 3 時與舊檔位等價）。

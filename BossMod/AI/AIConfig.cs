@@ -141,6 +141,9 @@ sealed class AIConfig : ConfigNode
     [PropertyDisplay("Squadron commands: order squadron members onto mechanic targets", tooltip: "Only in Squadron Command Missions, and only for bosses whose module names a target for the squadron (for example adds that explode if left alive). When fewer than two squadron members attack that target for 1.5 seconds, issues the \"Engage\" order on it. Never changes your own target.\nWorks whether or not the AI is enabled. Never issues Disengage, Re-engage or the squadron limit break.")]
     public bool SquadronCommands = true;
 
+    [PropertyDisplay("Let other plugins ask the AI to walk into casting range / line of sight", tooltip: "When another plugin (for example WrathCombo) cannot use an action because you are too far from the target or cannot see it, it can ask the AI to walk you to a spot within range (and, if asked, with line of sight). The request only nudges the AI's choice between equally safe spots: dodging danger and the boss module's own positioning always come first, and it never starts walking while you are casting.\nThe request ends by itself a few seconds after the other plugin stops asking. Needs the AI to be on. Line of sight is an approximation based on terrain around the target.")]
+    public bool ExternalApproachRequests = true;
+
     public string? AIAutorotPresetName;
 
     // 執行期解析用這個：其他插件的覆寫優先；存檔、AI 視窗的下拉選單、/bmrai 看的仍是上面的使用者值。

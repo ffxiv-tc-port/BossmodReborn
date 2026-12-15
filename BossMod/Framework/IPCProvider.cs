@@ -528,6 +528,7 @@ sealed class IPCProvider : IDisposable
                 clearOwnerOverrides(name, "已卸載");
                 if (ExternalMovementHold.Release(name) > 0)
                     Service.Logger.Information($"[BMR IPC] {name} 已卸載，清掉它的暫停自動移動租約。");
+                ExternalApproachRequest.Release(name);
             }
         }
         Service.PluginInterface.ActivePluginsChanged += onActivePluginsChanged;
@@ -754,6 +755,25 @@ sealed class IPCProvider : IDisposable
         Register("AI.ReleaseMovementSuppression", (string owner) => ExternalMovementHold.Release(owner) > 0);
         Register("AI.IsMovementSuppressed", () => ExternalMovementHold.Effective);
         _disposeActions += ExternalMovementHold.Reset;
+
+        // 「帶我走到能對目標施放的位置」的租約（語意與狀態碼見 ExternalApproachRequest）：
+        //   RequestApproach(owner, targetId, range, needLos, ttlSec) -> bool：只排隊、下一幀起生效；同 owner 同目標重送＝續期；ttl 上限 5 秒。
+        //   ReleaseApproach(owner) -> bool（當下有生效或排隊中的要求才 true）；ApproachState(owner) -> int＝ExternalApproachRequest.State。
+        long approachRejectLoggedAt = -60000;
+        Register("AI.RequestApproach", (string owner, ulong targetId, float range, bool needLos, float ttlSec) =>
+        {
+            var ok = ExternalApproachRequest.Request(owner, targetId, range, needLos, ttlSec, OwnerIsLoaded(owner));
+            var now = Environment.TickCount64;
+            if (!ok && now - System.Threading.Interlocked.Read(ref approachRejectLoggedAt) >= 60000)
+            {
+                System.Threading.Interlocked.Exchange(ref approachRejectLoggedAt, now);
+                Service.Logger.Information($"[BMR IPC] 拒絕 {owner} 的接近要求（目標 {targetId:X}、{range} 米、{ttlSec} 秒）：擁有者不是已載入的插件，或目標／數值不正常；60 秒內同類不再記。");
+            }
+            return ok;
+        });
+        Register("AI.ReleaseApproach", (string owner) => ExternalApproachRequest.Release(owner));
+        Register("AI.ApproachState", (string owner) => (int)ExternalApproachRequest.GetState(owner));
+        _disposeActions += ExternalApproachRequest.Reset;
 
         // 深宮「拉這隻會不會一次帶上太多隻」；快照由 AutoClear 在框架執行緒每幀發佈，端點只讀快照、不經 IpcFrameworkGate。
         Register("DeepDungeon.IsPullSafe", (ulong gameObjectId) => Global.DeepDungeon.DeepDungeonPullSafety.IsPullSafe(gameObjectId));

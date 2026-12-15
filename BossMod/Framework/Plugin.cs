@@ -393,6 +393,10 @@ public sealed class Plugin : IDalamudPlugin
 
         // 失敗退回 false＝照常移動與閃避。
         var externalHold = DrawStep("ExternalMovementHold.UpdateFrame", static p => p.UpdateExternalMovementHold());
+        // 要在循環模組與 AI 之前：它們這一幀加目標區時讀的是這裡選出的租約。
+        _externalHoldThisFrame = externalHold;
+        DrawStep("ExternalApproachRequest.UpdateFrame", static p => ExternalApproachRequest.UpdateFrame(Environment.TickCount64, AI.AIManager.Instance?.Beh != null,
+            Service.Config.Get<AI.AIConfig>().ExternalApproachRequests, p._externalHoldThisFrame, static s => Service.Logger.Information(s)));
         // 每幀在這裡拍一次「暫停自動移動」鍵的快照;MovementOverride 的移動 detour 只讀這份快照(理由見 MovementOverride.AutoMovementPaused)。
         DrawStepTimer.Next("MovementOverride.UpdateAutoMovementPause");
         try
@@ -699,6 +703,7 @@ public sealed class Plugin : IDalamudPlugin
         }
     }
 
+    private bool _externalHoldThisFrame;
     private ExternalMovementHold.State _lastExternalHoldState;
     private string? _lastExternalHoldOwner;
     private long _externalHoldSinceMs;
