@@ -97,6 +97,12 @@ sealed class AIConfig : ConfigNode
     [PropertyDisplay("24-player raids: no extra margin around other players' spread markers", tooltip: "In 24-player alliance raids (while the other two parties are in the alliance), the AI keeps out of other players' spread markers by their actual radius instead of radius + 1 yalm, so two dozen spread circles do not fill up the arena. When you have a spread marker yourself, you still keep the extra yalm away from everyone else. Content with 8 players or fewer is not affected.\nTurn off to keep the extra yalm everywhere (previous behavior).")]
     public bool AllianceNoExtraOtherSpread = true;
 
+    [PropertyDisplay("Stretch other players' spread markers in the direction they are moving", tooltip: "While another player with a spread marker is moving, the AI treats their circle as stretched up to 1.5 seconds ahead along their path (never behind them), so it prefers slipping past behind them instead of retreating the same way and being chased. The stretch shrinks back to the plain circle during the last second before it goes off.\nAlso holds a hard cast when such a circle is expected to reach you before the cast finishes, so the cast is not started and then cancelled.\nTurn off to use the plain circle at their current position and not hold casts for it (previous behavior).")]
+    public bool AllySpreadLead = true;
+
+    [PropertyDisplay("Hold casts before a knockback or pull that will move you", tooltip: "When a boss module shows a knockback or pull that will move you (you are inside its area and no knockback-prevention effect covers it) and it goes off before a hard cast would finish, the cast is held until afterwards instead of being interrupted by the knockback.\nTurn off to ignore upcoming knockbacks when deciding whether a cast fits (previous behavior).")]
+    public bool CastYieldForKnockback = true;
+
     [PropertyDisplay("Dodge timing safety cushion (seconds)", tooltip: "How many seconds before a mechanic actually resolves the AI still treats it as \"safe to be in\" for pathfinding purposes. Lower = dodges later/closer to the last safe moment (more uptime, less margin for lag/hitching). Higher = dodges earlier/more conservatively. Default is 1s; try 0.1-0.2 for aggressive uptime, only if you trust your connection and this fight's pathfinding.")]
     [PropertySlider(0f, 2f)]
     public float ActivationTimeCushion = Pathfinding.NavigationDecision.ActivationTimeCushion;

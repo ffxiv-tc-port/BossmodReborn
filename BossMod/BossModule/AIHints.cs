@@ -155,6 +155,16 @@ public sealed class AIHints
     /// <remarks>只給「閃避移動路徑」的白色預告用：尋路、移動決策與其他提示一律不讀它。疊加層關著時不收集。</remarks>
     public readonly List<(Func<WPos, float> shapeDistance, DateTime activation)> PreviewForbiddenZones = [];
 
+    /// <summary>移動中的別人身上的分散圈（<see cref="Components.GenericStackSpread"/> 在 AIConfig.AllySpreadLead 開著時填）：詠唱讓位估圈緣多久碰到自己。</summary>
+    public readonly record struct AllySpreadApproach(WPos Center, WDir Velocity, float Radius, DateTime Activation);
+    public readonly List<AllySpreadApproach> AllySpreadApproaches = [];
+
+    /// <summary>會推動玩家的擊退／吸引最早生效時間（不在範圍內、擊退抵銷有效、生效時間未知的不算）；MaxValue＝沒有。詠唱讓位讀。</summary>
+    public DateTime KnockbackAt = DateTime.MaxValue;
+
+    /// <summary>隊伍成員速度估計（AIHintsBuilder 每幀掛上；設定關閉時為 null；Clear() 不動它）。</summary>
+    public AI.ActorVelocityTracker? Velocities;
+
     public static bool PreviewZonesWanted => _pathConfig.ShowMovementPath;
     private static readonly Autorotation.AutorotationConfig _pathConfig = Service.Config.Get<Autorotation.AutorotationConfig>();
 
@@ -275,6 +285,8 @@ public sealed class AIHints
         ForbiddenZones.Clear();
         FutureForbiddenZones.Clear();
         PreviewForbiddenZones.Clear();
+        AllySpreadApproaches.Clear();
+        KnockbackAt = DateTime.MaxValue;
         (_zoneFnPrev, _zoneFnCur) = (_zoneFnCur, _zoneFnPrev);
         _zoneFnCur.Clear();
         (_previewFnPrev, _previewFnCur) = (_previewFnCur, _previewFnPrev);

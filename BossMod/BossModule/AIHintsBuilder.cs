@@ -13,6 +13,8 @@ public sealed class AIHintsBuilder : IDisposable
     private readonly EventSubscriptions _subscriptions;
     private readonly RotationSolverRebornModule? _rsr;
     private readonly DamageSeverityObserver _severityObserver;
+    private readonly AI.ActorVelocityTracker _velocities = new();
+    private static readonly AI.AIConfig _aiConfig = Service.Config.Get<AI.AIConfig>();
     private readonly Dictionary<ulong, (Actor Caster, Actor? Target, AOEShape Shape, bool IsCharge)> _activeAOEs = [];
     private readonly Dictionary<ulong, (Actor Caster, Actor? Target, AOEShape Shape)> _activeGazes = [];
     private readonly Dictionary<ulong, CastGuessTimeout> _guessTimeouts = []; // 鍵同上兩表；只在逾時清除開著時更新
@@ -134,6 +136,13 @@ public sealed class AIHintsBuilder : IDisposable
 
         hints.Clear();
         hints.SeverityObserver = _severityObserver;
+        if (_aiConfig.AllySpreadLead)
+        {
+            _velocities.Update(_ws);
+            hints.Velocities = _velocities;
+        }
+        else
+            hints.Velocities = null;
         if (moveImminent || player?.PendingKnockbacks.Count > 0)
             hints.LimitMaxCastTime(0, AIHints.CastLimitSource.Hazard);
         if (player != null)

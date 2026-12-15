@@ -1643,6 +1643,18 @@
   "In 24-player alliance raids (while the other two parties are in the alliance), the AI keeps out of other players' spread markers by their actual radius instead of radius + 1 yalm, so two dozen spread circles do not fill up the arena. When you have a spread marker yourself, you still keep the extra yalm away from everyone else. Content with 8 players or fewer is not affected.\nTurn off to keep the extra yalm everywhere (previous behavior).": {
     "message": "24 人團隊任務中（另外兩個小隊都在聯盟裡時），AI 避開別人身上的分散圈只照實際半徑，不再多留 1 米，免得二十幾個分散圈把場地塞滿。自己被點分散時，離其他人照樣多留 1 米。8 人以下的內容不受影響。\n關閉＝不論哪裡都多留 1 米（舊行為）。"
   },
+  "Stretch other players' spread markers in the direction they are moving": {
+    "message": "別人身上的分散圈：沿移動方向往前延伸"
+  },
+  "While another player with a spread marker is moving, the AI treats their circle as stretched up to 1.5 seconds ahead along their path (never behind them), so it prefers slipping past behind them instead of retreating the same way and being chased. The stretch shrinks back to the plain circle during the last second before it goes off.\nAlso holds a hard cast when such a circle is expected to reach you before the cast finishes, so the cast is not started and then cancelled.\nTurn off to use the plain circle at their current position and not hold casts for it (previous behavior).": {
+    "message": "別人身上帶著分散圈、正在移動時，AI 把那個圈沿他的行進方向往前延伸最多 1.5 秒的路程（後方不加大），讓 AI 傾向從他身後穿過去，而不是同方向後退、被一路追著跑。判定前最後 1 秒縮回原本的圓。\n這種圈預計在詠唱唸完前碰到自己時，也會先不起那一發詠唱，免得起了又被打斷。\n關閉＝照他當下的位置畫圓、詠唱不為它讓位（舊行為）。"
+  },
+  "Hold casts before a knockback or pull that will move you": {
+    "message": "會被擊退／吸引時先不起詠唱"
+  },
+  "When a boss module shows a knockback or pull that will move you (you are inside its area and no knockback-prevention effect covers it) and it goes off before a hard cast would finish, the cast is held until afterwards instead of being interrupted by the knockback.\nTurn off to ignore upcoming knockbacks when deciding whether a cast fits (previous behavior).": {
+    "message": "首領模組顯示會推動自己的擊退或吸引（自己在範圍內、身上的防擊退效果撐不到生效那一刻），而且會在詠唱唸完前生效時，先不起那一發詠唱，等擊退過後再放，免得被擊退打斷。\n關閉＝判斷詠唱來不來得及時不看接下來的擊退（舊行為）。"
+  },
   "Dodge timing safety cushion (seconds)": {
     "message": "閃避時機安全緩衝（秒）"
   },

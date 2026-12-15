@@ -46,6 +46,22 @@ public abstract class GenericStackSpread(BossModule module, bool alwaysShowSprea
     public readonly bool RaidwideOnResolve = raidwideOnResolve; // if true, assume even if mechanic is correctly resolved everyone will still take damage
     public readonly bool IncludeDeadTargets = includeDeadTargets; // if false, stacks & spreads with dead targets are ignored
     public int ExtraAISpreadThreshold = 1;
+
+    public const float AllySpreadLeadMinSpeed = 1f; // 低於這個速度當成站著：畫圓、不交詠唱讓位（與舊版相同）
+    public const float AllySpreadLeadMaxSeconds = 1.5f, AllySpreadLeadSettleSeconds = 1f;
+
+    /// <summary>
+    /// 移動中的別人身上的分散圈：從當下位置沿速度往前伸 min(1.5 秒, 距判定−1 秒) 的膠囊，後方不加大；
+    /// 判定前 1 秒起退回當下位置的圓，判定瞬間的口徑與舊版相同。純函式，離線探針直接呼叫。
+    /// </summary>
+    public static Func<WPos, float> AllySpreadLeadZone(WPos center, WDir velocity, float radius, double secondsToActivation)
+    {
+        var lead = Math.Clamp((float)secondsToActivation - AllySpreadLeadSettleSeconds, 0f, AllySpreadLeadMaxSeconds);
+        var speed = velocity.Length();
+        if (!(lead > 0f) || speed < AllySpreadLeadMinSpeed)
+            return ShapeDistance.Circle(center, radius);
+        return ShapeDistance.Capsule(center, velocity / speed, speed * lead, radius);
+    }
     private static readonly AI.AIConfig _aiConfig = Service.Config.Get<AI.AIConfig>();
     public readonly List<Stack> Stacks = [];
     public List<Spread> Spreads = [];
@@ -254,11 +270,23 @@ public abstract class GenericStackSpread(BossModule module, bool alwaysShowSprea
         // ideally we should provide per-mechanic spread spots, but for simple cases we should try to let melee spread close and healers/rdd spread far from main target...
         var countSp = Spreads.Count;
         var otherSpreadExtra = countSp != 0 && _aiConfig.AllianceNoExtraOtherSpread && HasAllianceMembers() ? 0 : ExtraAISpreadThreshold;
+        var velocities = _aiConfig.AllySpreadLead ? hints.Velocities : null;
+        var now = WorldState.CurrentTime;
         for (var i = 0; i < countSp; ++i)
         {
             var spreadFrom = Spreads[i];
             if (Counts(spreadFrom) && spreadFrom.Target != actor)
-                hints.AddForbiddenZone(ShapeDistance.Circle(spreadFrom.Target.Position.Quantized(), spreadFrom.Radius + otherSpreadExtra), spreadFrom.Activation);
+            {
+                var center = spreadFrom.Target.Position.Quantized();
+                var radius = spreadFrom.Radius + otherSpreadExtra;
+                if (velocities != null && velocities.TryGetVelocity(spreadFrom.Target.InstanceID, now, out var v) && v.LengthSq() >= AllySpreadLeadMinSpeed * AllySpreadLeadMinSpeed)
+                {
+                    hints.AllySpreadApproaches.Add(new(center, v, radius, spreadFrom.Activation));
+                    hints.AddForbiddenZone(AllySpreadLeadZone(center, v, radius, (spreadFrom.Activation - now).TotalSeconds), spreadFrom.Activation);
+                }
+                else
+                    hints.AddForbiddenZone(ShapeDistance.Circle(center, radius), spreadFrom.Activation);
+            }
         }
         for (var i = 0; i < countSp; ++i)
         {

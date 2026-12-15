@@ -11,6 +11,7 @@ public abstract class BossModule : IDisposable
     // 不是 readonly：同一個實體 id 的首領被換成新的 Actor 物件時，BossModuleManager 會改指到新物件。
     public Actor PrimaryActor;
     public static readonly BossModuleConfig WindowConfig = Service.Config.Get<BossModuleConfig>();
+    private static readonly AI.AIConfig _aiConfig = Service.Config.Get<AI.AIConfig>();
     public readonly MiniArena Arena;
     public readonly BossModuleRegistry.Info? Info;
     public readonly StateMachine StateMachine;
@@ -390,6 +391,10 @@ public abstract class BossModule : IDisposable
         var count = Components.Count;
         for (var i = 0; i < count; ++i)
             Components[i].AddAIHints(slot, actor, assignment, hints);
+        if (_aiConfig.CastYieldForKnockback)
+            for (var i = 0; i < Components.Count; ++i)
+                if (Components[i] is Components.GenericKnockback kb)
+                    kb.AddCastYieldKnockback(slot, actor, hints);
         CalculateModuleAIHints(slot, actor, assignment, hints);
         if (!WindowConfig.AllowAutomaticActions && AI.AIManager.Instance?.Beh == null && Autorotation.MiscAI.NormalMovement.Instance == null)
             hints.ActionsToExecute.Clear();

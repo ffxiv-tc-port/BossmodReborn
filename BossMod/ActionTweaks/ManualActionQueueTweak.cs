@@ -78,6 +78,10 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     private bool _castHazardPath; // 期限取自尋路的餘裕（安全處要繞路或得穿過別的區、或格子還沒走出去），比直線走出這一區早
     private bool _castHazardUnderfoot; // 玩家中心在已登記的危險區裡（_castHazardActivation／_castHazardExit 有值）
     private bool _castHazardLatched; // 期限來自「剛為了閃避取消了詠唱」的閂鎖，不是這一幀算出來的
+    private bool _castHazardAllySpread; // 期限來自移動中的別人身上的分散圈（估圈緣碰到自己的時刻）
+    private bool _castHazardKnockback; // 期限來自會推動自己的擊退／吸引的生效時間
+    private double _castHazardAllyGap;
+    private float _castHazardAllySpeed;
     private int _castHazardZones = -1, _castHazardZonesUnderfoot; // 最近一次 UpdateCastHazard 看到的禁區數／蓋到腳下的數；-1＝那一次沒算（AI 關、逃生鍵、沒有玩家）
 
     // 硬詠唱放出查證（只寫 log）：放出時抄下讓位判斷當時的狀態，之後 ReleaseWatchSeconds 內第一次算出「早於詠唱結束」的期限就記一行，
@@ -794,6 +798,8 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         _castHazardPath = false;
         _castHazardUnderfoot = false;
         _castHazardLatched = false;
+        _castHazardAllySpread = false;
+        _castHazardKnockback = false;
         _castHazardZones = -1;
         _castHazardZonesUnderfoot = 0;
         var player = active ? ws.Party.Player() : null;
@@ -809,6 +815,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         if (count == 0)
         {
             // 危險區一幀內全部不見（模組或 hints 那一幀擲例外也是這樣）時閂鎖照舊有效
+            ApplyApproachDeadlines(player.Position, now);
             ApplyCancelLatch(now);
             return;
         }
@@ -861,6 +868,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
                 _castDeadline = moveBy;
                 _castHazardLookahead = true;
             }
+            ApplyApproachDeadlines(pos, now);
             ApplyCancelLatch(now);
             CheckReleaseWatch(now);
             if (cancelBy != DateTime.MaxValue && player.CastInfo is { } cast && WantCancelCast(cast, cancelBy, now))
@@ -932,7 +940,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
                 if (!a.IsAlly && a.CastInfo is { } c)
                     newest = Math.Max(newest, (now - _releaseAt).TotalSeconds - c.ElapsedTime);
             var cast = (_releaseCastEnd - _releaseAt).TotalSeconds;
-            var src = _castHazardLatched ? "取消詠唱的閂鎖" : _castHazardLookahead ? "閃避預判（接不上下一波）" : _castHazardPath ? "尋路餘裕" : "腳下危險區";
+            var src = _castHazardLatched ? "取消詠唱的閂鎖" : _castHazardKnockback ? "擊退／吸引將至" : _castHazardAllySpread ? "隊友散開圈逼近" : _castHazardLookahead ? "閃避預判（接不上下一波）" : _castHazardPath ? "尋路餘裕" : "腳下危險區";
             var atRelease = _releaseDeadline == DateTime.MaxValue ? "沒有讓位期限" : $"期限在放出後 {(_releaseDeadline - _releaseAt).TotalSeconds:f2} 秒";
             var newestText = newest == double.MinValue ? "場上沒有敵方讀條" : $"場上最晚開始的敵方讀條在放出後 {newest:+0.00;-0.00} 秒開始";
             verdict ??= newest > 0d
@@ -945,6 +953,51 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         catch (Exception ex)
         {
             Service.Logger.Information($"[MAO][詠唱放出查證] 「{action}」寫不出來：{ex.GetType().Name}");
+        }
+    }
+
+    /// <summary>
+    /// 移動中的別人身上的分散圈：圈緣以目前相對速度直線接近，第一次碰到 <paramref name="me"/> 要幾秒。
+    /// 已在圈內、遠離或平行錯開＝PositiveInfinity（已在圈內交給腳下危險區）。純函式，離線探針直接呼叫。
+    /// </summary>
+    public static double AllySpreadContactSeconds(WPos me, WPos center, WDir velocity, float radius)
+    {
+        var d = me - center;
+        double a = velocity.LengthSq(), dv = d.Dot(velocity), c = d.LengthSq() - (double)radius * radius;
+        if (!(c > 0d) || !(a > 0d) || !(dv > 0d))
+            return double.PositiveInfinity;
+        var disc = dv * dv - a * c;
+        return disc < 0d ? double.PositiveInfinity : (dv - Math.Sqrt(disc)) / a;
+    }
+
+    /// <summary>
+    /// 只管「起不起詠唱」的兩種期限（取消進行中的詠唱不看）：別人的分散圈在判定前碰到自己的時刻、會推動自己的擊退／吸引的生效時間。
+    /// 寫進 _castDeadline 後由 ApplyCancelLatch 以 Hazard 來源壓 MaxCastTime。資料只在 AIConfig 對應開關開著時才由提示端填。
+    /// </summary>
+    private void ApplyApproachDeadlines(WPos pos, DateTime now)
+    {
+        var allies = hints.AllySpreadApproaches;
+        for (var i = 0; i < allies.Count; ++i)
+        {
+            var e = allies[i];
+            var contact = AllySpreadContactSeconds(pos, e.Center, e.Velocity, e.Radius);
+            if (!double.IsFinite(contact) || e.Activation != default && contact >= (e.Activation - now).TotalSeconds)
+                continue;
+            var by = now.AddSeconds(contact);
+            if (by < _castDeadline)
+            {
+                _castDeadline = by;
+                _castHazardAllySpread = true;
+                _castHazardKnockback = false;
+                _castHazardAllyGap = (pos - e.Center).Length() - e.Radius;
+                _castHazardAllySpeed = e.Velocity.Length();
+            }
+        }
+        if (hints.KnockbackAt != DateTime.MaxValue && hints.KnockbackAt < _castDeadline)
+        {
+            _castDeadline = hints.KnockbackAt;
+            _castHazardKnockback = true;
+            _castHazardAllySpread = false;
         }
     }
 
@@ -1020,6 +1073,16 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
             Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=剛為了閃避取消詠唱）：{LatchDetail(now)} ⇒ 不升緊急模式、留在佇列，那一波過去照常放出。要強制放出請按住逃生鍵。{repeats}");
             return;
         }
+        if (_castHazardKnockback)
+        {
+            Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會被打斷（原因=擊退／吸引將至）：{KnockbackDetail(now)} ⇒ 不升緊急模式、留在佇列，擊退過後照常放出。要強制放出請按住逃生鍵。{repeats}");
+            return;
+        }
+        if (_castHazardAllySpread)
+        {
+            Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=隊友散開圈逼近）：{AllySpreadDetail(now)} ⇒ 不升緊急模式、留在佇列，來得及了照常放出。要強制放出請按住逃生鍵。{repeats}");
+            return;
+        }
         if (_castHazardLookahead)
         {
             Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=接不上下一波）：閃避預判要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身才接得上下一波 ⇒ 不升緊急模式、留在佇列，來得及了照常放出。要強制放出請按住逃生鍵。{repeats}");
@@ -1033,6 +1096,12 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         }
         Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=腳下危險區）：腳下的危險區 {inSec:f2} 秒後生效（尋路要求提早 {Pathfinding.NavigationDecision.ActivationTimeCushion:f1} 秒離開），走出去 {_castHazardExit:f1} 碼約 {_castHazardExit / _castHazardSpeed:f2} 秒 ⇒ 不升緊急模式、留在佇列，危險過了照常放出。要強制放出請按住逃生鍵。{repeats}");
     }
+
+    private string KnockbackDetail(DateTime now)
+        => $"會推動自己的擊退／吸引 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒後生效";
+
+    private string AllySpreadDetail(DateTime now)
+        => $"別人身上的分散圈離自己 {_castHazardAllyGap:f1} 碼、以 {_castHazardAllySpeed:f1} 碼/秒移動，約 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒後碰到自己（在判定之前）";
 
     private string LatchDetail(DateTime now)
         => $"取消詠唱時算的動身期限還剩 {Math.Max(0d, (_cancelLatchDeadline - now).TotalSeconds):f2} 秒，那一波約 {Math.Max(0d, (_cancelLatchUntil - now).TotalSeconds):f2} 秒後才過去";
@@ -1076,6 +1145,10 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         _lockHoldSuppressed = 0;
         var why = _castHazardLatched
             ? $"（原因=剛為了閃避取消詠唱）：{LatchDetail(now)}"
+            : _castHazardKnockback
+            ? $"（原因=擊退／吸引將至）：{KnockbackDetail(now)}"
+            : _castHazardAllySpread
+            ? $"（原因=隊友散開圈逼近）：{AllySpreadDetail(now)}"
             : _castHazardLookahead
             ? $"（原因=接不上下一波）：閃避預判要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身才接得上下一波"
             : _castHazardPath

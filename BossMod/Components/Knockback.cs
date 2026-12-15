@@ -66,6 +66,46 @@ public abstract class GenericKnockback(BossModule module, uint aid = default, in
 
     public bool IsImmune(int slot, DateTime time) => PlayerImmunes[slot].ImmuneAt(time);
 
+    /// <summary>
+    /// 詠唱讓位用：這一發擊退／吸引在 <paramref name="now"/> 之後生效、會推動站在 <paramref name="pos"/> 的人＝true。
+    /// 生效時間未知（default）或已過、不在範圍內、擊退抵銷有效（<paramref name="immune"/> 且不無視抵銷）、吸引距離已不足的都不算。純函式。
+    /// </summary>
+    public static bool MovesForCastYield(in Knockback s, WPos pos, DateTime now, bool immune)
+    {
+        if (s.Kind == Kind.None || s.Activation <= now || !(s.Distance > 0f) || immune && !s.IgnoreImmunes)
+            return false;
+        if (s.Shape != null && !s.Shape.Check(pos, s.Origin, s.Direction))
+            return false;
+        return s.Kind != Kind.TowardsOrigin || (s.Origin - pos).Length() - s.MinDistance > 0f;
+    }
+
+    private bool _castYieldFailed;
+
+    /// <summary>把會推動 <paramref name="actor"/> 的最早生效時間寫進 <see cref="AIHints.KnockbackAt"/>；由 BossModule 在元件提示之後呼叫。</summary>
+    public void AddCastYieldKnockback(int slot, Actor actor, AIHints hints)
+    {
+        if (MaxCasts <= 0 || _castYieldFailed)
+            return;
+        // 元件自己的 ActiveKnockbacks 擲例外不可拖垮整份提示（AIHintsBuilder 失敗會清空這一幀）：記一次、之後這個元件不再查
+        try
+        {
+            var now = WorldState.CurrentTime;
+            var sources = ActiveKnockbacks(slot, actor);
+            for (var i = 0; i < sources.Length; ++i)
+            {
+                ref readonly var s = ref sources[i];
+                var immune = (uint)slot < (uint)PlayerImmunes.Length && PlayerImmunes[slot].ImmuneAt(s.Activation);
+                if (s.Activation < hints.KnockbackAt && MovesForCastYield(s, actor.Position, now, immune))
+                    hints.KnockbackAt = s.Activation;
+            }
+        }
+        catch (Exception ex)
+        {
+            _castYieldFailed = true;
+            Service.Logger.Warning($"[ModuleError] [{Module.GetType().Name}] [{GetType().Name}] 擊退詠唱讓位查詢失敗，這個元件之後不再查：{ex.GetType().Name}: {ex.Message}");
+        }
+    }
+
     public static WPos AwayFromSource(WPos pos, WPos origin, float distance) => pos != origin ? pos + distance * (pos - origin).Normalized() : pos;
     public static WPos AwayFromSource(WPos pos, Actor? source, float distance) => source != null ? AwayFromSource(pos, source.Position, distance) : pos;
 
