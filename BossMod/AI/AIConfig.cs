@@ -91,6 +91,9 @@ sealed class AIConfig : ConfigNode
     [PropertyDisplay("Plan dodges for the next AOEs of a chain", tooltip: "When a module announces what comes next (for example a circle followed by a donut a couple of seconds later), prefer safe spots from which the next safe area can still be reached in time. Turn off to only consider AOEs that are already marked dangerous.")]
     public bool DodgeLookahead = true;
 
+    [PropertyDisplay("Plan dodges for the not-yet-shown part of moving AOE lines", tooltip: "Moving AOE lines (\"exaflares\") only show their next few explosions; the rest of each line is passed to dodge planning as well, so the AI prefers stepping across into already-exploded ground or sideways out of the line instead of retreating along it and being chased. Requires 'Plan dodges for the next AOEs of a chain'.\nTurn off to only consider the shown explosions (previous behavior).")]
+    public bool ExaflareLookahead = true;
+
     [PropertyDisplay("24-player raids: no extra margin around other players' spread markers", tooltip: "In 24-player alliance raids (while the other two parties are in the alliance), the AI keeps out of other players' spread markers by their actual radius instead of radius + 1 yalm, so two dozen spread circles do not fill up the arena. When you have a spread marker yourself, you still keep the extra yalm away from everyone else. Content with 8 players or fewer is not affected.\nTurn off to keep the extra yalm everywhere (previous behavior).")]
     public bool AllianceNoExtraOtherSpread = true;
 

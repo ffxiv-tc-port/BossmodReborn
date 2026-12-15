@@ -10219,5 +10219,26 @@
   },
   "Autorotation will not attack if boss HP is between 15 and 16.5% - press buttons manually when ready to start burst": {
     "message": "Boss 血量在 15% 至 16.5% 之間時自動循環不會攻擊－準備好爆發時請手動按技能"
+  },
+  "A22UltimaOmega": {
+    "message": "桑多利亞：第二巡行 第二首領（A22UltimaOmega）"
+  },
+  "AI: after Tractor Field, keep advancing west towards the escape edge": {
+    "message": "AI：全領域牽引之後，持續往西朝逃生的船緣推進"
+  },
+  "After everyone is pulled to the stern, the AI prefers the westernmost spot it can safely reach instead of waiting until the strip next to the edge is reachable. Forbidden zones still take priority.\nTurn off to only aim for the strip next to the edge (previous behavior).": {
+    "message": "全員被拉到船尾之後，AI 會優先走到「安全走得到的最西邊」，不再等到船緣那一條走得到了才動。禁區仍然優先。\n關閉＝只把船緣那一條當目標（舊行為）。"
+  },
+  "AI: plan dodges for Surface Missile impacts beyond the first four": {
+    "message": "AI：對地飛彈第 5 發起也納入閃避預判"
+  },
+  "Only the first four impacts are marked dangerous; the later ones are passed to dodge planning so the AI avoids spots that the next impacts will cover. Requires 'Plan dodges for the next AOEs of a chain' in the AI settings.\nTurn off to only consider the first four (previous behavior).": {
+    "message": "只有前 4 發標成危險區；之後的落點交給閃避預判，AI 會避開下一批落點會蓋到的位置。需要開啟 AI 設定裡的「閃避時預先考慮接下來幾波」。\n關閉＝只考慮前 4 發（舊行為）。"
+  },
+  "Plan dodges for the not-yet-shown part of moving AOE lines": {
+    "message": "連續前進的 AOE：還沒顯示的後段也納入閃避預判"
+  },
+  "Moving AOE lines (\"exaflares\") only show their next few explosions; the rest of each line is passed to dodge planning as well, so the AI prefers stepping across into already-exploded ground or sideways out of the line instead of retreating along it and being chased. Requires 'Plan dodges for the next AOEs of a chain'.\nTurn off to only consider the shown explosions (previous behavior).": {
+    "message": "連續前進的 AOE（一格一格往前炸的那種）只顯示接下來幾次爆炸；其餘的落點也交給閃避預判，AI 會優先跨進已經炸過的地方或往側面離開，不再順著前進方向後退、被一路追著跑。需要開啟「閃避時預先考慮接下來幾波」。\n關閉＝只考慮已顯示的爆炸（舊行為）。"
   }
 }

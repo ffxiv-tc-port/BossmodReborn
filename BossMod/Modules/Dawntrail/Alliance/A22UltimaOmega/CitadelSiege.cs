@@ -95,6 +95,7 @@ sealed class CitadelSiegeHint(BossModule module) : Components.GenericAOEs(module
 {
     private AOEInstance[] _hint = [];
     private static readonly AOEShapeRect rect = new(47f, 2f);
+    private readonly A22UltimaOmegaConfig _config = Service.Config.Get<A22UltimaOmegaConfig>();
     private bool active;
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => active && actor.PosRot.X > 780f ? _hint : [];
@@ -129,7 +130,25 @@ sealed class CitadelSiegeHint(BossModule module) : Components.GenericAOEs(module
     {
         if (active && actor.PosRot.X > 780f)
         {
-            hints.GoalZones.Add(p => p.InRect(new WPos(782f, 800f), 2f, 23.5f) ? 99f : default);
+            if (_config.EscapeSlope)
+            {
+                hints.GoalZones.Add(EscapeSlope);
+            }
+            else
+            {
+                hints.GoalZones.Add(p => p.InRect(new WPos(782f, 800f), 2f, 23.5f) ? 99f : default);
+            }
         }
+    }
+
+    // 長條外不能是平的：長條被飛彈圈隔開時，尋路只往比腳下權重高的格子走，平地＝原地不動。
+    // 斜率 1.5／米要壓過閃避方向的後退懲罰；z 項只在平手時偏向場地中線，量級小於 x 項。
+    private static float EscapeSlope(WPos p)
+    {
+        if (p.InRect(new WPos(782f, 800f), 2f, 23.5f))
+        {
+            return 99f;
+        }
+        return Math.Max(0f, 60f - 1.5f * (p.X - 784f)) - 0.25f * Math.Abs(p.Z - 800f);
     }
 }

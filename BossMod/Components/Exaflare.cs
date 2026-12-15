@@ -69,6 +69,39 @@ public class Exaflare(BossModule module, AOEShape shape, uint aid = default) : G
         return aoes.AsSpan(0, total);
     }
 
+    private const int MaxLookaheadPerLine = 8;
+    private readonly AI.AIConfig _aiConfig = Service.Config.Get<AI.AIConfig>();
+
+    // 顯示範圍以外的剩餘落點只交給閃避預判（不是禁區）：不然軌跡前方還沒顯示的那段在尋路裡是安全格，AI 會順著前進方向一路被追。
+    // 只看基底的 Lines；覆寫 AddAIHints 又不呼叫 base 的子類別不受影響。
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        base.AddAIHints(slot, actor, assignment, hints);
+        if (!AIHints.LookaheadEnabled || !_aiConfig.ExaflareLookahead)
+            return;
+        var now = WorldState.CurrentTime;
+        var count = Lines.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var l = Lines[i];
+            var shown = Math.Min(l.ExplosionsLeft, l.MaxShownExplosions);
+            if (l.ExplosionsLeft <= Math.Max(shown, 1) || !(l.TimeToMove > 0d))
+                continue;
+            var last = Math.Min(l.ExplosionsLeft, Math.Max(shown, 1) + MaxLookaheadPerLine);
+            var pos = l.Next;
+            var dt = Math.Max(0d, (l.NextExplosion - now).TotalSeconds);
+            for (var j = 1; j < last; ++j)
+            {
+                pos += l.Advance;
+                dt += l.TimeToMove;
+                if (dt > Pathfinding.DodgeLookahead.HorizonSeconds)
+                    break;
+                if (j >= shown)
+                    hints.AddFutureForbiddenZone(Shape, pos.Quantized(), l.Rotation, now.AddSeconds(dt));
+            }
+        }
+    }
+
     protected (WPos, DateTime, Angle)[] ImminentAOEs(int count)
     {
         var exas = new (WPos, DateTime, Angle)[count];
