@@ -1343,8 +1343,8 @@
   "Cancel a cast when its target becomes forbidden": {
     "message": "目標被標成「不要打」時取消詠唱"
   },
-  "Some modules mark an enemy as forbidden when attacking it would likely wipe the party (for example pushing a boss past an HP threshold too early). On: a cast on such a target is cancelled, including casts you started yourself. Off: casts are never cancelled for this reason (the 'target is dead' option above is a separate setting).": {
-    "message": "部分副本模組會把「打了可能滅團」的敵人標成不要打（例如太早把首領的血量推過門檻）。開啟：對這種目標的詠唱會被取消，包含你自己按下的詠唱。關閉：不會因為這個原因取消詠唱（上面的「目標死亡時自動取消詠唱」是另一個開關）。"
+  "Some modules mark an enemy as forbidden when attacking it would likely wipe the party (for example pushing a boss past an HP threshold too early). On: a cast on such a target is cancelled, including casts you started yourself. Off: casts are never cancelled for this reason (the 'target is dead' option above is a separate setting). While on, repeatedly pressing an action at such a target (which would otherwise force it through) does not send it either, unless you hold the \"key to hold to allow movement\" escape hatch.": {
+    "message": "部分副本模組會把「打了可能滅團」的敵人標成不要打（例如太早把首領的血量推過門檻）。開啟：對這種目標的詠唱會被取消，包含你自己按下的詠唱。關閉：不會因為這個原因取消詠唱（上面的「目標死亡時自動取消詠唱」是另一個開關）。開啟時，對這種目標連按技能（原本會強制放出）也不會送出，除非按住逃生鍵（「詠唱期間允許移動需按住的按鍵」）。"
   },
   "Automatically dismount to execute actions": {
     "message": "自動下坐騎以執行技能"
@@ -1660,6 +1660,12 @@
   },
   "How many seconds before a mechanic actually resolves the AI still treats it as \"safe to be in\" for pathfinding purposes. Lower = dodges later/closer to the last safe moment (more uptime, less margin for lag/hitching). Higher = dodges earlier/more conservatively. Default is 1s; try 0.1-0.2 for aggressive uptime, only if you trust your connection and this fight's pathfinding.": {
     "message": "機制真正結算前多少秒，AI 仍會把該處視為尋路上「還算安全」。數值越小＝越晚才閃避（越貼近最後安全時刻，輸出時間越長，但延遲/頓卡的容錯空間越少）；數值越大＝越早閃避、越保守。預設 1 秒；想要更積極輸出可以試試 0.1~0.2，但只有在確定網路穩定且熟悉該戰鬥尋路狀況時才建議這麼做。"
+  },
+  "Keep the order of danger zones when already in a hurry": {
+    "message": "已經很急時保留危險區的先後"
+  },
+  "While you stand in a danger zone that goes off within the dodge timing safety cushion, the cushion treats every zone going off within it as already going off, so the pathfinder cannot tell a zone hitting in 0.3 seconds from one hitting in 1.9 seconds and may walk through the earlier one.\nOn: such zones keep at least a quarter of their real remaining time, so the path avoids the ones that go off first. Only zones going off within about 1.33 times the cushion are affected; everything else is identical. In those moments cast cancel and cast hold deadlines also come slightly later (still before the zone actually goes off).\nOnly applies while the AI itself is moving your character, not the preset's automatic movement.\nOff = previous behavior.": {
+    "message": "站在「生效緩衝內就會生效」的危險區裡時，緩衝會把所有在緩衝內生效的危險區都當成「已經在打」，尋路分不出 0.3 秒後打和 1.9 秒後打，可能穿過先打的那一個。\n開啟：這些危險區至少保留實際剩餘時間的四分之一，路線會避開先生效的。只影響離生效不到生效緩衝約 1.33 倍的危險區，其餘完全相同；這些時刻詠唱取消與詠唱讓位的期限也會略晚（仍早於實際生效）。\n只在 AI 自己負責移動時生效，預設集的「自動移動」接手時不會。\n關閉＝舊行為。"
   },
   "Separate dodge cushion while casting": {
     "message": "詠唱中另設閃避緩衝"

@@ -284,10 +284,17 @@ public sealed unsafe class ActionManagerEx : IDisposable
                 AutoQueue = default; // do not execute non-emergency actions when pyretic is imminent
 
             if (_hints.FindEnemy(AutoQueue.Target)?.Priority == AIHints.Enemy.PriorityForbidden)
+            {
+                ForbiddenTargetLog.Record(ForbiddenTargetLog.NormalHeld, AutoQueue.Action, AutoQueue.Target, _ws.CurrentTime);
                 AutoQueue = default; // or if selected target is forbidden
+            }
         }
         else if (AutoQueue.Manual && _manualQueue.HoldEmergencyForPyretic(AutoQueue))
             AutoQueue = default; // 連送升的緊急模式同樣不在熱病將至時放；逃生鍵按著才放
+        // 連送升的緊急模式放出後會被 CancelCastTweak 因同一條件取消 ⇒ 起唱再取消的迴圈；那個取消關著時不擋，維持舊行為
+        else if (AutoQueue.Manual && Config.PreventForbiddenTargets && _manualQueue.HoldEmergencyForForbiddenTarget(AutoQueue))
+            AutoQueue = default;
+        ForbiddenTargetLog.Tick(_ws.CurrentTime);
     }
 
     private DashDodgeTweak.Gates DashDodgeGates()

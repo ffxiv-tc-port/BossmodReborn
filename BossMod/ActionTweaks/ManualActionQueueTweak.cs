@@ -548,8 +548,8 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     }
 
     // 「照一般模式（不升緊急）的話，這一發會被哪一道檢查擋住」：照 ActionQueue.FindBest／CanExecute 的順序逐條重算，只讀狀態。
-    // 位元：1 未解鎖、2 MaxCastTime、4 未轉好（動畫鎖／冷卻）、8 坐騎、16 射程、32 ForbidExecute、64 遊戲回報不可用、128 熱病將至；0＝都沒擋、-1＝算不出來
-    private const int NormalLocked = 1, NormalMaxCast = 2, NormalNotReady = 4, NormalMount = 8, NormalRange = 16, NormalForbid = 32, NormalGameStatus = 64, NormalPyretic = 128;
+    // 位元：1 未解鎖、2 MaxCastTime、4 未轉好（動畫鎖／冷卻）、8 坐騎、16 射程、32 ForbidExecute、64 遊戲回報不可用、128 熱病將至、256 目標禁打；0＝都沒擋、-1＝算不出來
+    private const int NormalLocked = 1, NormalMaxCast = 2, NormalNotReady = 4, NormalMount = 8, NormalRange = 16, NormalForbid = 32, NormalGameStatus = 64, NormalPyretic = 128, NormalForbiddenTarget = 256;
 
     private int NormalModeBlockMask(ActionDefinition def, Actor? target, float castTime, Vector3 targetPos, Angle? angleOverride, ActionBlockInfo? info)
     {
@@ -581,6 +581,8 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
                 mask |= NormalGameStatus;
             if (PyreticImminent())
                 mask |= NormalPyretic;
+            if (hints.FindEnemy(target)?.Priority == AIHints.Enemy.PriorityForbidden)
+                mask |= NormalForbiddenTarget;
             return mask;
         }
         catch (Exception)
@@ -621,6 +623,8 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
                 Add("遊戲不可用");
             if ((mask & NormalPyretic) != 0)
                 Add("熱病");
+            if ((mask & NormalForbiddenTarget) != 0)
+                Add("目標禁打");
             if ((mask & NormalMaxCast) != 0)
                 sb.Append($" 詠唱={castTime:f2} MaxCastTime={(hints.MaxCastTime == float.MaxValue ? "無上限" : hints.MaxCastTime.ToString("f2"))}");
             if ((mask & NormalNotReady) != 0)
@@ -754,6 +758,18 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         {
             // 只是診斷：寫不出來不改判定
         }
+        return !EscapeHatchHeld;
+    }
+
+    /// <summary>
+    /// 緊急模式那一發被 FindBest 選中後由 <c>ActionManagerEx.FinishActionGather</c> 呼叫（Draw 回呼、主執行緒）：
+    /// 目標是禁打且逃生鍵沒按著 ⇒ true＝這一幀不放、留在佇列（與一般模式同一條件，目標換掉或不再禁打照常放出）。
+    /// </summary>
+    public bool HoldEmergencyForForbiddenTarget(ActionQueue.Entry chosen)
+    {
+        if (hints.FindEnemy(chosen.Target)?.Priority != AIHints.Enemy.PriorityForbidden)
+            return false;
+        ForbiddenTargetLog.Record(EscapeHatchHeld ? ForbiddenTargetLog.EmergencyForced : ForbiddenTargetLog.EmergencyHeld, chosen.Action, chosen.Target, ws.CurrentTime);
         return !EscapeHatchHeld;
     }
 

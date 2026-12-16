@@ -107,6 +107,9 @@ sealed class AIConfig : ConfigNode
     [PropertySlider(0f, 2f)]
     public float ActivationTimeCushion = Pathfinding.NavigationDecision.ActivationTimeCushion;
 
+    [PropertyDisplay("Keep the order of danger zones when already in a hurry", tooltip: "While you stand in a danger zone that goes off within the dodge timing safety cushion, the cushion treats every zone going off within it as already going off, so the pathfinder cannot tell a zone hitting in 0.3 seconds from one hitting in 1.9 seconds and may walk through the earlier one.\nOn: such zones keep at least a quarter of their real remaining time, so the path avoids the ones that go off first. Only zones going off within about 1.33 times the cushion are affected; everything else is identical. In those moments cast cancel and cast hold deadlines also come slightly later (still before the zone actually goes off).\nOnly applies while the AI itself is moving your character, not the preset's automatic movement.\nOff = previous behavior.")]
+    public bool KeepUrgentZoneOrder = false;
+
     [PropertyDisplay("Separate dodge cushion while casting", tooltip: "Use the cushion below instead of the dodge timing safety cushion only when deciding whether to cancel a hard cast that is already being cast, or to let movement interrupt it. Which way to dodge and when to start moving while not casting stay on the main cushion.\nOnly applies while the AI itself is moving your character; while the preset's automatic movement is in control, casts are handled as before. A value at or above the main cushion changes nothing; a lower value only makes cancels fewer, never more.\nOff = casts use the main cushion too (previous behavior).")]
     public bool SeparateCastCushion = false;
 

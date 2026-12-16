@@ -695,6 +695,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         _naviAvoidFutureAOEs = _config.AvoidFutureAOEs;
         _naviActivationCushion = _config.ActivationTimeCushion;
         _naviCastCushion = _config.SeparateCastCushion ? Math.Max(0f, _config.CastActivationTimeCushion) : float.NaN;
+        _naviCtx.UrgentOrderFraction = _config.KeepUrgentZoneOrder ? NavigationDecision.UrgentOrderShare : 0f;
         _naviStickyOn = _config.NavigationReversalDebounce;
         _naviStickyDelay = _config.NavigationReversalDelay;
         _exLaunched = true;
@@ -1165,6 +1166,9 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         var yieldMovement = Autorotation.MiscAI.NormalMovement.OwnsMovement;
         LogMovementOwnership(yieldMovement);
         MovementLog.Digest.Tick(_ex.Now);
+        _castInterruptDigest.Tick(_ex.Now);
+        if (_ex.PlayerCastRemaining == null)
+            _castInterruptRecorded = false;
         var playerPos = _ex.PlayerPosition;
 
         if (gazeOrPyreticImminent)
@@ -1259,6 +1263,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             ctrl.NaviTargetVertical = master != player ? _ex.MasterY : null;
             var castLeeway = _naviDecision.HasCastLeeway ? _naviDecision.CastLeewaySeconds : _naviDecision.LeewaySeconds;
             ctrl.AllowInterruptingCastByMovement = _ex.PlayerCastRemaining is float castRemaining && castLeeway <= castRemaining - 0.5d;
+            RecordCastInterruptAllowed(ctrl.AllowInterruptingCastByMovement, castLeeway, naviTarget != null);
             ctrl.ForceCancelCast = false;
             LogStillInDanger(yieldMovement, null, mustMoveNow);
             // 沒讓位、有目的地卻沒交出目標的唯一原因＝移動決策延遲或移動急迫度緩衝還沒到 ⇒ 可以畫預告
@@ -1277,6 +1282,20 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
                 queueForSprint?.Push(ActionDefinitions.IDSprint, player, ActionQueue.Priority.Minimal + 100f);
             }
         }
+    }
+
+    // 「AI 准許移動打斷詠唱」的診斷：每次詠唱第一次准許時記一筆（只記錄，不改判定）
+    private static readonly MinuteLogDigest _castInterruptDigest = new("[AI][准許移動打斷詠唱][每分鐘彙總]",
+        ["准許且這一幀要走", "准許但這一幀沒有要走"], [0, 0], ["兩次准許最短間隔"]);
+    private bool _castInterruptRecorded;
+
+    private void RecordCastInterruptAllowed(bool allowed, float castLeeway, bool moving)
+    {
+        if (!allowed || _castInterruptRecorded || _ex.PlayerCastRemaining is not float remaining)
+            return;
+        _castInterruptRecorded = true;
+        var cushion = _naviDecision.HasCastLeeway ? $"詠唱中的閃避緩衝 {_naviCastCushion:f2} 秒" : $"生效緩衝 {_naviActivationCushion:f2} 秒";
+        _castInterruptDigest.Record(moving ? 0 : 1, _ex.Now, $"最近一次：詠唱剩 {remaining:f2} 秒、尋路餘裕 {castLeeway:f2} 秒（{cushion}）");
     }
 
     /// <summary>閃避承諾（<see cref="AIConfig.DodgeCommitDistance"/>）：從危險區裡往外走的那一段結束、AI 沒有目的地（或目的地就在腳下）時，

@@ -23,6 +23,9 @@ public struct NavigationDecision
         public bool LogLookahead = true;
         /// <summary>換出口診斷（見 <see cref="TrackExitSwitch"/>）；只給實際驅動移動、每幀尋路的那一份開，重算用的副本開了會重複記。</summary>
         public bool LogExitSwitch;
+        /// <summary>緊急時保留危險區先後（<c>AIConfig.KeepUrgentZoneOrder</c>）：&gt;0 時生效秒數 t 換算的 G 改成 max(t×此值, t−緩衝)，
+        /// 緩衝內生效的區不再全部壓成 0；0＝舊算法、逐位元相同。由呼叫端在 Build 開始前寫好，Build 期間不改。</summary>
+        public float UrgentOrderFraction;
         internal WPos ExitPrevBest;
         internal float ExitPrevG;
         internal DateTime ExitPrevTime, ExitLastLogged;
@@ -282,6 +285,9 @@ public struct NavigationDecision
 
     public const float ActivationTimeCushion = 1f; // reduce time between now and activation by this value in seconds; increase for more conservativeness
 
+    /// <summary><see cref="Context.UrgentOrderFraction"/> 開啟時用的值：生效前不到緩衝÷(1−此值) 秒的區才受影響。</summary>
+    public const float UrgentOrderShare = 0.25f;
+
     /// <summary>
     /// 移動速度讀不出合理值時拿來代打的名目速度（碼／秒）。與 <see cref="Build"/> 的
     /// <c>playerSpeed</c> 預設值相同，也就是未改造的角色跑步速度。
@@ -361,7 +367,7 @@ public struct NavigationDecision
         var exactStartG = float.NaN;
         if (localForbiddenZones.Length != 0)
         {
-            var fullyBlocked = RasterizeForbiddenZones(ctx.Map, localForbiddenZones, now, ref ctx.Scratch, ref ctx.ZonesScratch, activationTimeCushion, playerPosition, out var pointG);
+            var fullyBlocked = RasterizeForbiddenZones(ctx.Map, localForbiddenZones, now, ref ctx.Scratch, ref ctx.ZonesScratch, activationTimeCushion, ctx.UrgentOrderFraction, playerPosition, out var pointG);
             // 「全部視為立即生效」＝把每格的生效時間壓成 0（與先壓時間再光柵化逐位元相同）。
             // 全圖被蓋滿時刻意不壓：壓平後「最晚才被打」就是全部危險格，會被一起當成安全格而整幀不閃。
             flattened = avoidFutureAOEs && !fullyBlocked;
@@ -433,7 +439,7 @@ public struct NavigationDecision
         // 起點格與鄰格都不可通行（深陷場外）時上面那條不生效：玩家實際位置在禁區裡就改取該禁區的生效期限（只會更急）；
         // 不在禁區裡刻意維持原值，不為了走回場內打斷詠唱。
         else if (playerInWindow && ctx.Map.PixelMaxG[playerCell] < 0f && bestNodeIndex != ctx.ThetaStar.StartNodeIndex)
-            leeway = Math.Min(leeway, SoonestZoneGAt(localForbiddenZones, playerPosition, now, activationTimeCushion));
+            leeway = Math.Min(leeway, SoonestZoneGAt(localForbiddenZones, playerPosition, now, activationTimeCushion, ctx.UrgentOrderFraction));
         var steering = lookahead.Applied && !lookahead.StartGood;
         // 接不上：照併入的餘裕動身；接得上但還要走一段：照預判算的最晚動身時間（詠唱太長也會趕不上）
         var lookaheadBy = steering ? leeway : lookahead.StartGood && lookahead.MoveBySeconds != float.MaxValue ? lookahead.MoveBySeconds - ServerJudgementLeadSeconds : float.MaxValue;
@@ -789,11 +795,11 @@ public struct NavigationDecision
     /// <param name="zonesScratch">分群後的危險區暫存（只增不減、同一個 Context 一份）；用完前段清空，不留委派參照。</param>
     public static bool RasterizeForbiddenZones(Map map, (Func<WPos, float> shapeDistance, DateTime activation, ulong source)[] zones, DateTime current, ref float[] scratch,
         ref (Func<WPos, float> shapeDistance, float g)[] zonesScratch, float activationTimeCushion = ActivationTimeCushion)
-        => RasterizeForbiddenZones(map, zones, current, ref scratch, ref zonesScratch, activationTimeCushion, default, out _);
+        => RasterizeForbiddenZones(map, zones, current, ref scratch, ref zonesScratch, activationTimeCushion, 0f, default, out _);
 
     /// <param name="pointG">在 <paramref name="point"/> 精確位置（不加格子緩衝）的 G，與格子同一份分群口徑；沒有危險區蓋住＝<c>float.MaxValue</c>。</param>
     private static bool RasterizeForbiddenZones(Map map, (Func<WPos, float> shapeDistance, DateTime activation, ulong source)[] zones, DateTime current, ref float[] scratch,
-        ref (Func<WPos, float> shapeDistance, float g)[] zonesScratch, float activationTimeCushion, WPos point, out float pointG)
+        ref (Func<WPos, float> shapeDistance, float g)[] zonesScratch, float activationTimeCushion, float urgentFraction, WPos point, out float pointG)
     {
         // 1) Cluster activation times
         // very slight difference in activation times cause issues for pathfinding - cluster them together
@@ -809,7 +815,7 @@ public struct NavigationDecision
             var activation = zone.activation.Clamp(globalStart, globalEnd);
             if (activation > clusterEnd)
             {
-                clusterG = ActivationToG(activation, current, activationTimeCushion);
+                clusterG = ActivationToG(activation, current, activationTimeCushion, urgentFraction);
                 clusterEnd = activation.AddSeconds(0.5d);
             }
             zonesFixed[i] = (zone.shapeDistance, clusterG);
@@ -1229,15 +1235,20 @@ public struct NavigationDecision
             while (initVal != Interlocked.CompareExchange(ref GlobalMax, newVal, initVal));
         }
     }
-    private static float ActivationToG(DateTime activation, DateTime current, float activationTimeCushion) => Math.Max(0f, (float)(activation - current).TotalSeconds - activationTimeCushion);
+    private static float ActivationToG(DateTime activation, DateTime current, float activationTimeCushion, float urgentFraction)
+    {
+        var t = (float)(activation - current).TotalSeconds;
+        // 分兩支：關閉時與舊式逐位元相同；開啟時對任何 t 都不超過 t（仍保守）、隨 t 嚴格遞增（先後不被壓平）
+        return urgentFraction > 0f ? Math.Max(0f, Math.Max(t * urgentFraction, t - activationTimeCushion)) : Math.Max(0f, t - activationTimeCushion);
+    }
 
     /// <summary>蓋住 <paramref name="p"/> 的禁區裡最早生效者換算的 G（同光柵化口徑）；沒有禁區蓋住＝<c>float.MaxValue</c>。</summary>
-    private static float SoonestZoneGAt((Func<WPos, float>, DateTime, ulong)[] zones, WPos p, DateTime now, float activationTimeCushion)
+    private static float SoonestZoneGAt((Func<WPos, float>, DateTime, ulong)[] zones, WPos p, DateTime now, float activationTimeCushion, float urgentFraction)
     {
         var g = float.MaxValue;
         for (var i = 0; i < zones.Length; ++i)
             if (zones[i].Item1(p) < 0f)
-                g = Math.Min(g, ActivationToG(zones[i].Item2, now, activationTimeCushion));
+                g = Math.Min(g, ActivationToG(zones[i].Item2, now, activationTimeCushion, urgentFraction));
         return g;
     }
 
@@ -1264,6 +1275,9 @@ public struct NavigationDecision
         var pf = ctx.ThetaStar;
         var shift = cushion - castCushion;
         var castZones = -1;
+        // 保留先後開啟時，G 低於這個值的格子可能落在 t×比例 那一支（增加量不到兩緩衝的差），要和 G＝0 的格子一樣重算
+        var urgent = ctx.UrgentOrderFraction;
+        var exactAbove = urgent > 0f && urgent < 1f ? cushion * urgent / (1f - urgent) : 0f;
         try
         {
             shift = ShiftAlong(playerPosition, playerPosition, shift);
@@ -1296,14 +1310,14 @@ public struct NavigationDecision
                 if (!map.InBounds(x, y))
                     continue;
                 var g = map.PixelMaxG[map.GridToIndex(x, y)];
-                if (g > 0f)
+                if (g > 0f && g >= exactAbove)
                     continue;
                 if (g < 0f)
                     return 0f;
                 if (castZones < 0)
                     castZones = BuildCastClusters(ctx, zones, now, castCushion);
                 var gc = CalculateMaxG(new ReadOnlySpan<(Func<WPos, float> shapeDistance, float g)>(ctx.CastZonesScratch, 0, castZones), map.GridToWorld(x, y, 0.5f, 0.5f), map.Resolution * 0.71f);
-                s = gc == float.MaxValue ? 0f : Math.Min(s, gc);
+                s = gc == float.MaxValue ? 0f : Math.Min(s, gc - g);
             }
             return s;
         }
@@ -1323,7 +1337,7 @@ public struct NavigationDecision
             var activation = zones[i].Item2.Clamp(now, globalEnd);
             if (activation > clusterEnd)
             {
-                clusterG = ActivationToG(activation, now, castCushion);
+                clusterG = ActivationToG(activation, now, castCushion, ctx.UrgentOrderFraction);
                 clusterEnd = activation.AddSeconds(0.5d);
             }
             arr[i] = (zones[i].Item1, clusterG);
