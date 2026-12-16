@@ -1770,16 +1770,7 @@ public abstract partial class AutoClear : ZoneModule
                 for (var i = 0; i < len; ++i)
                 {
                     var trap = source[i];
-                    var ignored = false;
-                    for (var j = 0; j < ignoreCount; ++j)
-                    {
-                        if (IgnoreTraps[j].AlmostEqual(trap, 1f))
-                        {
-                            ignored = true;
-                            break;
-                        }
-                    }
-                    if (!ignored && !StandingOn(trap) && !IsTriggeredTrap(trap))
+                    if (!IsIgnoredTrap(trap, ignoreCount) && !StandingOn(trap) && !IsTriggeredTrap(trap))
                         res.Add(trap);
                 }
             }
@@ -2348,19 +2339,18 @@ public abstract partial class AutoClear : ZoneModule
             if ((skipNearPlayer && trap.InCircle(player.Position, TrapCircleRadius)) || IsTriggeredTrap(trap) || HoardWalkOwnSpotTrap(trap))
                 continue;
 
-            var shouldIgnore = false;
-            for (var j = 0; j < countIgnoreTraps; ++j)
-            {
-                if (IgnoreTraps[j].AlmostEqual(trap, 1f))
-                {
-                    shouldIgnore = true;
-                    break;
-                }
-            }
-
-            if (!shouldIgnore)
+            if (!IsIgnoredTrap(trap, countIgnoreTraps))
                 traps.Add((trap, radius));
         }
+    }
+
+    // 使用者忽略的點 1 碼內＝忽略；count＝呼叫端在迴圈前取的 IgnoreTraps.Count（只看前 count 筆）
+    private bool IsIgnoredTrap(WPos trap, int count)
+    {
+        for (var j = 0; j < count; ++j)
+            if (IgnoreTraps[j].AlmostEqual(trap, 1f))
+                return true;
+        return false;
     }
 
     /// <summary>
@@ -2383,17 +2373,7 @@ public abstract partial class AutoClear : ZoneModule
             if ((nearGoal && trap.InCircle(player.Position, TrapCircleRadius)) || IsTriggeredTrap(trap) || HoardWalkOwnSpotTrap(trap))
                 continue;
 
-            var shouldIgnore = false;
-            for (var j = 0; j < countIgnoreTraps; ++j)
-            {
-                if (IgnoreTraps[j].AlmostEqual(trap, 1f))
-                {
-                    shouldIgnore = true;
-                    break;
-                }
-            }
-
-            if (!shouldIgnore)
+            if (!IsIgnoredTrap(trap, countIgnoreTraps))
                 traps.Add((trap, nearGoal ? LightTrapCircleRadius : TrapPathRadius));
         }
     }
