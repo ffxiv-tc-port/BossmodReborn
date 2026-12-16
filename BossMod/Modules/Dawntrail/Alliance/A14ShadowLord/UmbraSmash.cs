@@ -50,6 +50,8 @@ sealed class UmbraSmash(BossModule module) : Components.Exaflare(module, new AOE
             case (uint)AID.UmbraSmashAOEClone:
                 ++NumCasts;
                 var origin = caster.Position + 30f * spell.Rotation.ToDirection();
+                // first wave lands ~2.3s after the line resolves (later waves every ~1s); no clone recordings, keep its old 1s
+                var firstWave = spell.Action.ID == (uint)AID.UmbraSmashAOEClone ? 1d : 2.3d;
                 var count = Lines.Count;
                 for (var i = 0; i < count; ++i)
                 {
@@ -58,7 +60,7 @@ sealed class UmbraSmash(BossModule module) : Components.Exaflare(module, new AOE
                     {
                         l.Next = origin + l.Advance;
                         l.TimeToMove = 1f;
-                        l.NextExplosion = WorldState.FutureTime(l.TimeToMove);
+                        l.NextExplosion = WorldState.FutureTime(firstWave);
                         --l.ExplosionsLeft;
                     }
                 }
