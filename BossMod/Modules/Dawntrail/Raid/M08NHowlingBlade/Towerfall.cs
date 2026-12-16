@@ -19,6 +19,20 @@ sealed class Towerfall(BossModule module) : Components.GenericAOEs(module)
     {
         if (spell.Action.ID == (uint)AID.TerrestrialTitans)
             _aoes.Add(new(rect, spell.LocXZ, spell.Rotation, Module.CastFinishAt(spell, 7f)));
+        else if (spell.Action.ID == (uint)AID.Towerfall)
+        {
+            // the 7s guess is right for later sets but the first set of each sequence falls ~2.6s later; the cast itself is exact
+            var aoes = CollectionsMarshal.AsSpan(_aoes);
+            for (var i = 0; i < aoes.Length; ++i)
+            {
+                ref var aoe = ref aoes[i];
+                if (aoe.Origin.AlmostEqual(spell.LocXZ, 1f))
+                {
+                    aoe.Activation = Module.CastFinishAt(spell);
+                    break;
+                }
+            }
+        }
     }
 
     public override void OnCastFinished(Actor caster, ActorCastInfo spell)
