@@ -99,16 +99,7 @@ public struct NavigationDecision
         {
             var v = Volatile.Read(ref _pathLeewaySignal);
             cushion = BitConverter.Int32BitsToSingle(Volatile.Read(ref _pathCushionBits));
-            moveBy = DateTime.MaxValue;
-            var field = v & NoDeadline;
-            if (field == NoDeadline || v == 0)
-                return false;
-            var built = new DateTime((v >> 17) * TimeSpan.TicksPerMillisecond);
-            var age = (now - built).TotalSeconds;
-            if (age is < -SignalMaxAgeSeconds or > SignalMaxAgeSeconds)
-                return false;
-            moveBy = built.AddMilliseconds(field - SignedOffset);
-            return true;
+            return TryDecode(v, now, out moveBy, SignedOffset);
         }
 
         /// <summary>上一次 Build 選的目的地；沒有＝null。</summary>
@@ -135,7 +126,8 @@ public struct NavigationDecision
         /// <summary>上一次 Build 時玩家腳下那一格會被打，尋路要求在 <paramref name="deadline"/> 前動身；腳下安全、生效時間被壓平、或那次結果超過 0.5 秒＝false。</summary>
         public bool TryGetPathDeadline(DateTime now, out DateTime deadline) => TryDecode(Volatile.Read(ref _pathSignal), now, out deadline);
 
-        private static bool TryDecode(long v, DateTime now, out DateTime deadline)
+        // offset：低 17 位存的是「毫秒＋offset」（_pathLeewaySignal 帶正負，用 SignedOffset）
+        private static bool TryDecode(long v, DateTime now, out DateTime deadline, long offset = 0)
         {
             deadline = DateTime.MaxValue;
             var field = v & NoDeadline;
@@ -145,7 +137,7 @@ public struct NavigationDecision
             var age = (now - built).TotalSeconds;
             if (age is < -SignalMaxAgeSeconds or > SignalMaxAgeSeconds)
                 return false;
-            deadline = built.AddMilliseconds(field);
+            deadline = built.AddMilliseconds(field - offset);
             return true;
         }
     }
