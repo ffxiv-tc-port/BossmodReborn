@@ -4464,8 +4464,14 @@ public abstract partial class AutoClear : ZoneModule
             return null;
 
         var distance = (reported.Position - pos).Length();
+        var nearest = NearestFaceCenter(face, pos).Room;
+        return (distance, nearest, distance <= RoomTolerance && nearest == reportedRoom);
+    }
 
-        var nearest = -1;
+    // 該面版面表原始中心裡離 pos 最近的房（沒有中心的房略過、同距取房號小的）；一間都沒有＝(-1, float.MaxValue)
+    private static (int Room, float DistSq) NearestFaceCenter(Tileset<Wall> face, WPos pos)
+    {
+        var best = -1;
         var bestSq = float.MaxValue;
         for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
         {
@@ -4476,11 +4482,10 @@ public abstract partial class AutoClear : ZoneModule
             if (dsq < bestSq)
             {
                 bestSq = dsq;
-                nearest = i;
+                best = i;
             }
         }
-
-        return (distance, nearest, distance <= RoomTolerance && nearest == reportedRoom);
+        return (best, bestSq);
     }
 
     #endregion
@@ -4697,20 +4702,7 @@ public abstract partial class AutoClear : ZoneModule
         if (face == null)
             return (-1, -1f);
 
-        var best = -1;
-        var bestSq = float.MaxValue;
-        for (var i = 0; i < DeepDungeonState.NumRooms; ++i)
-        {
-            var c = face[i].Center;
-            if (c == default)
-                continue;
-            var dsq = (c.Position - pos).LengthSq();
-            if (dsq < bestSq)
-            {
-                bestSq = dsq;
-                best = i;
-            }
-        }
+        var (best, bestSq) = NearestFaceCenter(face, pos);
         return best < 0 ? (-1, -1f) : (best, MathF.Sqrt(bestSq));
     }
 
