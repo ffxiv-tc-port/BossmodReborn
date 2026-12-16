@@ -87,7 +87,26 @@ public enum TetherID : uint
     HolyChain = 9 // player->player
 }
 
-sealed class Attack(BossModule module) : Components.Cleave(module, (uint)AID.Attack, new AOEShapeCone(11.8f, 45f.Degrees()));
+// the first swing after a self-targeted boss cast goes along the facing left over from that cast, not at the target, so both directions are covered
+sealed class Attack(BossModule module) : Components.Cleave(module, (uint)AID.Attack, new AOEShapeCone(11.8f, 45f.Degrees()))
+{
+    private readonly List<(Actor origin, Actor target, Angle angle)> _withFacing = [];
+
+    public override List<(Actor origin, Actor target, Angle angle)> OriginsAndTargets()
+    {
+        var baseList = base.OriginsAndTargets();
+        _withFacing.Clear();
+        var count = baseList.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var e = baseList[i];
+            _withFacing.Add(e);
+            if (!e.angle.AlmostEqual(e.origin.Rotation, 0.1f))
+                _withFacing.Add((e.origin, e.target, e.origin.Rotation));
+        }
+        return _withFacing;
+    }
+}
 sealed class AscalonsMercyBoss(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AscalonsMercyBoss, new AOEShapeCone(34.8f, 10f.Degrees()));
 sealed class AscalonsMercy(BossModule module) : Components.SimpleAOEs(module, (uint)AID.AscalonsMercy, new AOEShapeCone(34.5f, 10f.Degrees()));
 sealed class Meteorain(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Meteorain, 6f);
@@ -187,22 +206,27 @@ sealed class BrightFlare(BossModule module) : Components.GenericAOEs(module, (ui
     }
 }
 
-// six raidwide hits from Light of Ascalon, starting ~10.8s after the boss's start visual
+// seven raidwide hits from Light of Ascalon, starting ~10.7s after the boss's start visual, then Ultimate End
 sealed class LightOfAscalonHits(BossModule module) : Components.CastCounter(module, (uint)AID.TheLightOfAscalon)
 {
     private int _remaining;
     private DateTime _next;
+    private DateTime _ultimateEnd; // instant raidwide ~1.2s after the last hit
 
     public override void AddGlobalHints(GlobalHints hints)
     {
         if (_remaining > 0)
             hints.Add($"Raidwide x{_remaining}");
+        else if (_ultimateEnd != default)
+            hints.Add("Raidwide");
     }
 
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (_remaining > 0)
             hints.AddPredictedDamage(Raid.WithSlot().Mask(), _next);
+        else if (_ultimateEnd != default)
+            hints.AddPredictedDamage(Raid.WithSlot().Mask(), _ultimateEnd);
     }
 
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
@@ -211,13 +235,18 @@ sealed class LightOfAscalonHits(BossModule module) : Components.CastCounter(modu
         {
             _remaining = 7;
             _next = WorldState.FutureTime(10.6d);
+            _ultimateEnd = default;
         }
         else if (spell.Action.ID == WatchedAction && _remaining > 0)
         {
             ++NumCasts;
             --_remaining;
             _next = WorldState.FutureTime(1.38d);
+            if (_remaining == 0)
+                _ultimateEnd = WorldState.FutureTime(1.2d);
         }
+        else if (spell.Action.ID == (uint)AID.UltimateEnd)
+            _ultimateEnd = default;
     }
 }
 
