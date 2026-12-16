@@ -1,7 +1,25 @@
 ﻿namespace BossMod.RealmReborn.Alliance.A32FiveheadedDragon;
 
-// 普攻是朝目標的無讀條扇形。
-class AutoAttackCleave(BossModule module) : Components.Cleave(module, (uint)AID.AutoAttack1, new AOEShapeCone(14f, 60f.Degrees()));
+// 普攻是無讀條扇形，沿首領當下朝向揮出；朝向和目標方向不一致時兩個方向都畫。
+class AutoAttackCleave(BossModule module) : Components.Cleave(module, (uint)AID.AutoAttack1, new AOEShapeCone(14f, 60f.Degrees()))
+{
+    private readonly List<(Actor origin, Actor target, Angle angle)> _withFacing = [];
+
+    public override List<(Actor origin, Actor target, Angle angle)> OriginsAndTargets()
+    {
+        var baseList = base.OriginsAndTargets();
+        _withFacing.Clear();
+        var count = baseList.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var e = baseList[i];
+            _withFacing.Add(e);
+            if (!e.angle.AlmostEqual(e.origin.Rotation, 0.1f))
+                _withFacing.Add((e.origin, e.target, e.origin.Rotation));
+        }
+        return _withFacing;
+    }
+}
 class WhiteBreath(BossModule module) : Components.SimpleAOEs(module, (uint)AID.WhiteBreath, new AOEShapeCone(30, 60.Degrees()));
 class BreathOfFire(BossModule module) : Components.SimpleAOEs(module, (uint)AID.BreathOfFire, 6);
 class BreathOfLight(BossModule module) : Components.SimpleAOEs(module, (uint)AID.BreathOfLight, 6);

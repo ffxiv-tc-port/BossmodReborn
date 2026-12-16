@@ -26,8 +26,26 @@ public enum SID : uint
     Invincibility = 325 // none->Boss, extra=0x0
 }
 
+// 猙獰命運沿首領當下朝向揮出，朝向和仇恨目標方向不一致時兩個方向都畫
 class GrimFate(BossModule module) : Components.Cleave(module, (uint)AID.GrimFate, new AOEShapeCone(12.6f, 60f.Degrees())) // TODO: verify angle
 {
+    private readonly List<(Actor origin, Actor target, Angle angle)> _withFacing = [];
+
+    public override List<(Actor origin, Actor target, Angle angle)> OriginsAndTargets()
+    {
+        var baseList = base.OriginsAndTargets();
+        _withFacing.Clear();
+        var count = baseList.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var e = baseList[i];
+            _withFacing.Add(e);
+            if (!e.angle.AlmostEqual(e.origin.Rotation, 0.1f))
+                _withFacing.Add((e.origin, e.target, e.origin.Rotation));
+        }
+        return _withFacing;
+    }
+
     // 刻意不給被盯上的人「別讓順劈掃到隊友」的禁區：那是朝每個隊友各一個 100 碼錐形，
     // 首領轉打遠程時會蓋掉大半個場地，閃荒蕪新星（直線打被盯上的人）只剩往首領身上跑一條路。
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)

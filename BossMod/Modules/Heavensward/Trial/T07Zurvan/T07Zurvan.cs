@@ -44,8 +44,26 @@ public enum IconID : uint
 
 class MetalCutterP1(BossModule module) : Components.Cleave(module, (uint)AID.MetalCutterP1, new AOEShapeCone(37.44f, 45f.Degrees()), [(uint)OID.Boss]);
 // 冰炎之紋的塔期間沒出現過金屬利刃，而白塔常落在首領正面：塔在場時不讓正面危險區把人擋在塔外
+// 金屬利刃沿首領當下朝向揮出，朝向和仇恨目標方向不一致時兩個方向都畫
 class MetalCutterP2(BossModule module) : Components.Cleave(module, (uint)AID.MetalCutterP2, new AOEShapeCone(35.27f, 45f.Degrees()), [(uint)OID.BossP2])
 {
+    private readonly List<(Actor origin, Actor target, Angle angle)> _withFacing = [];
+
+    public override List<(Actor origin, Actor target, Angle angle)> OriginsAndTargets()
+    {
+        var baseList = base.OriginsAndTargets();
+        _withFacing.Clear();
+        var count = baseList.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var e = baseList[i];
+            _withFacing.Add(e);
+            if (!e.angle.AlmostEqual(e.origin.Rotation, 0.1f))
+                _withFacing.Add((e.origin, e.target, e.origin.Rotation));
+        }
+        return _withFacing;
+    }
+
     public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
     {
         if (Module.FindComponent<BrokenSealTowers>()?.Active ?? false)
