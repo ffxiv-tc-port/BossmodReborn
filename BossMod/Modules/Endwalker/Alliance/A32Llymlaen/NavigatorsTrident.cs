@@ -46,7 +46,8 @@ class NavigatorsTridentKnockback(BossModule module) : Components.GenericKnockbac
     private SerpentsTide? _serpentsTide = module.FindComponent<SerpentsTide>();
     private readonly List<Knockback> _sources = new(2);
 
-    private static readonly AOEShapeCone _shape = new(30f, 90f.Degrees());
+    // The AOE is a 60x60 rect covering the whole arena; each side of the trident line is pushed outwards.
+    private static readonly AOEShapeRect _shape = new(30f, 60f);
 
     public override ReadOnlySpan<Knockback> ActiveKnockbacks(int slot, Actor actor) => CollectionsMarshal.AsSpan(_sources);
 
@@ -67,6 +68,34 @@ class NavigatorsTridentKnockback(BossModule module) : Components.GenericKnockbac
             }
         }
         return !Module.InBounds(pos);
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (_sources.Count < 2)
+            return;
+        var s = _sources[0];
+        if (IsImmune(slot, s.Activation))
+            return;
+        _serpentsTide ??= Module.FindComponent<SerpentsTide>();
+        var serpents = _serpentsTide != null ? _serpentsTide.AOEs.ToArray() : [];
+        var origin = s.Origin;
+        var dir = s.Direction.ToDirection();
+        var dist = s.Distance;
+        var center = Arena.Center;
+        var bounds = Arena.Bounds;
+        hints.AddForbiddenZone(p =>
+        {
+            var dest = p + dist * (dir.Dot(p - origin) >= 0f ? dir : -dir);
+            if (!bounds.Contains(dest - center))
+                return default;
+            for (var i = 0; i < serpents.Length; ++i)
+            {
+                if (serpents[i].Check(dest))
+                    return default;
+            }
+            return 1f;
+        }, s.Activation);
     }
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
