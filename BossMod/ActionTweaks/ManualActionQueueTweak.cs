@@ -763,12 +763,23 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
 
     /// <summary>
     /// 緊急模式那一發被 FindBest 選中後由 <c>ActionManagerEx.FinishActionGather</c> 呼叫（Draw 回呼、主執行緒）：
-    /// 目標是禁打且逃生鍵沒按著 ⇒ true＝這一幀不放、留在佇列（與一般模式同一條件，目標換掉或不再禁打照常放出）。
+    /// 目標是禁打、這一發是詠唱技且逃生鍵沒按著 ⇒ true＝這一幀不放、留在佇列（目標換掉或不再禁打照常放出）。
+    /// 瞬發技照放：要防的是 CancelCastTweak 起唱再取消的迴圈，瞬發技沒有詠唱可取消。
     /// </summary>
     public bool HoldEmergencyForForbiddenTarget(ActionQueue.Entry chosen)
     {
         if (hints.FindEnemy(chosen.Target)?.Priority != AIHints.Enemy.PriorityForbidden)
             return false;
+        // 緊急模式送進 FindBest 的 castTime 恆 0 ⇒ 讀佇列裡那一筆（RefreshCastTimes 照放出時會換成的技能刷新）；找不到就照舊擋
+        foreach (ref var e in _queue.AsSpan())
+        {
+            if (e.Action == chosen.Action)
+            {
+                if (!(e.CastTime > 0))
+                    return false;
+                break;
+            }
+        }
         ForbiddenTargetLog.Record(EscapeHatchHeld ? ForbiddenTargetLog.EmergencyForced : ForbiddenTargetLog.EmergencyHeld, chosen.Action, chosen.Target, ws.CurrentTime);
         return !EscapeHatchHeld;
     }

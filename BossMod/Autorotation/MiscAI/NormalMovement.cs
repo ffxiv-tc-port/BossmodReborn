@@ -500,7 +500,9 @@ public sealed class NormalMovement : RotationModule
         if (Hints.GoalZones.Count == 0 && primaryTarget is { IsAlly: false, IsDead: false } && Player.Statuses.Any(RotationModuleManager.IsTransformStatus))
             Hints.GoalZones.Add(_transformGoal.SingleTarget(Hints, primaryTarget, 3f));
         // 在上面「沒有目標區才補」之後加；AI 沒開時不做事（AIBehaviour 同一幀再呼叫只會沿用這份、不重複加）。
-        ExternalApproachRequest.AddGoal(Hints, World, Player);
+        // 不負責移動（Destination=None）時不加：由 AI 走，它在 LaunchNavigation 補完預設目標區後自己加；先加會讓它不補側／背身位。
+        if (_ownsMovement)
+            ExternalApproachRequest.AddGoal(Hints, World, Player);
 
         var speed = World.Client.MoveSpeed;
         // 滑桿值直接就是公尺數（拉到 0.5 / 1.5 / 3 時與舊檔位等價）。
