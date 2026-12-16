@@ -300,6 +300,9 @@ public struct NavigationDecision
     /// <summary>速度高於這個值就當作「沒讀到」。比任何坐騎都高，同時擋掉 ∞。</summary>
     private const float MaxValidPlayerSpeed = 200f;
 
+    /// <summary>速度不在 Build 認定的合理範圍（含 NaN）就換成 <see cref="NominalPlayerSpeed"/>。</summary>
+    public static float SanitizePlayerSpeed(float speed) => speed is > MinValidPlayerSpeed and < MaxValidPlayerSpeed ? speed : NominalPlayerSpeed;
+
     /// <summary>閃避預判裡「上一波打完到動身」預留的反應時間（秒）。</summary>
     /// <remarks>刻意不跟 activationTimeCushion：那是「多早離開危險區」的偏好，拿來扣兩波之間的時間會把
     /// 2 秒左右的連段整串判成接不起來（緩衝 2 秒時 2.1 秒的圓→甜甜圈只剩 0.1 秒），預判就整段失效。</remarks>

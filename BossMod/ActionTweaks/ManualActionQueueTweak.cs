@@ -866,9 +866,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
             return;
         }
 
-        var speed = ws.Client.MoveSpeed;
-        if (speed is not (> 0.1f and < 200f)) // 與 NavigationDecision 換成名目速度的範圍相同
-            speed = Pathfinding.NavigationDecision.NominalPlayerSpeed;
+        var speed = Pathfinding.NavigationDecision.SanitizePlayerSpeed(ws.Client.MoveSpeed);
         var pos = player.Position;
         DateTime globalEnd = now.AddSeconds(120d), clusterEnd = default, clusterStart = default;
         var castCushion = CastCancelCushion;

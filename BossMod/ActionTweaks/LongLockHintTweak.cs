@@ -90,9 +90,7 @@ public sealed class LongLockHintTweak : IDisposable
             return null;
         var now = ws.CurrentTime;
         var freeAt = requestedAt.AddSeconds(castTime + lockTime);
-        var speed = ws.Client.MoveSpeed;
-        if (speed is not (> 0.1f and < 200f))
-            speed = Pathfinding.NavigationDecision.NominalPlayerSpeed;
+        var speed = Pathfinding.NavigationDecision.SanitizePlayerSpeed(ws.Client.MoveSpeed);
         var pos = player.Position;
         var count = 0;
         var first = DateTime.MaxValue;
