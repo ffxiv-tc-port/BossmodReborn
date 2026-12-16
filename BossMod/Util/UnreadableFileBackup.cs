@@ -24,6 +24,16 @@ public static class UnreadableFileBackup
             _owed.Remove(path);
     }
 
+    // 另存並組出「{head}＋結果」那一行；log 等級由呼叫端決定（呼叫端用 ?. 寫 log 時先存進變數，否則 Logger 為 null 會連另存都跳過）。
+    // failWord：失敗句接在「另存原檔」之後的字（ConfigRoot 用「也」）。
+    public static string BackupAndDescribe(string path, string name, string head, string after, string failWord = "")
+        => Backup(path, out var backup, out var error) switch
+        {
+            Result.Created => $"{head}，原檔已另存為 {backup}。{after}",
+            Result.AlreadyBackedUp => $"{head}，相同內容先前已另存為 {backup}，這次不再另存。{after}",
+            _ => $"{head}，另存原檔{failWord}失敗: {error}。之後存檔前會再試一次，另存不成就不覆寫 {name}。",
+        };
+
     public static Result Backup(string path, out string backupPath, out string error, DateTime? now = null)
     {
         backupPath = "";

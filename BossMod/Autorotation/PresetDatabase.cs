@@ -168,18 +168,7 @@ public sealed class PresetDatabase
         var name = _dbPath.Name;
         var after = $"之後新增、修改、刪除或排序任何循環預設，都會用目前讀到的內容整份覆寫 {name}。";
         // 要使用者回報的診斷
-        switch (UnreadableFileBackup.Backup(_dbPath.FullName, out var backup, out var error))
-        {
-            case UnreadableFileBackup.Result.Created:
-                Service.Logger.Information($"[Autorotation] 循環預設資料庫{loss}，原檔已另存為 {backup}。{after}");
-                break;
-            case UnreadableFileBackup.Result.AlreadyBackedUp:
-                Service.Logger.Information($"[Autorotation] 循環預設資料庫{loss}，相同內容先前已另存為 {backup}，這次不再另存。{after}");
-                break;
-            default:
-                Service.Logger.Information($"[Autorotation] 循環預設資料庫{loss}，另存原檔失敗: {error}。之後存檔前會再試一次，另存不成就不覆寫 {name}。");
-                break;
-        }
+        Service.Logger.Information(UnreadableFileBackup.BackupAndDescribe(_dbPath.FullName, name, $"[Autorotation] 循環預設資料庫{loss}", after));
     }
 
     // loss：檔在但沒有完整讀進來時的說明（有略過的預設／模組／設定、或整份無法解析）；完整讀到或檔不存在時為 null

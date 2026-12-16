@@ -80,18 +80,8 @@ public sealed class ConfigRoot
     {
         var name = Path.GetFileName(path);
         var after = $"之後下一次存檔（改任何設定時）就會用目前的值整份覆寫 {name}。";
-        switch (UnreadableFileBackup.Backup(path, out var backup, out var error))
-        {
-            case UnreadableFileBackup.Result.Created:
-                Service.Logger?.Warning($"[Config] {reason}，原檔已另存為 {backup}。{after}");
-                break;
-            case UnreadableFileBackup.Result.AlreadyBackedUp:
-                Service.Logger?.Warning($"[Config] {reason}，相同內容先前已另存為 {backup}，這次不再另存。{after}");
-                break;
-            default:
-                Service.Logger?.Warning($"[Config] {reason}，另存原檔也失敗: {error}。之後存檔前會再試一次，另存不成就不覆寫 {name}。");
-                break;
-        }
+        var msg = UnreadableFileBackup.BackupAndDescribe(path, name, $"[Config] {reason}", after, "也");
+        Service.Logger?.Warning(msg);
     }
 
     public void SaveToFile(FileInfo file) => TrySaveToFile(file);
