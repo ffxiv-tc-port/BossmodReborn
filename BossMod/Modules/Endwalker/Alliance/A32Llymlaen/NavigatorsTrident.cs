@@ -19,7 +19,12 @@ class DireStraits(BossModule module) : Components.GenericAOEs(module)
     {
         if (spell.Action.ID is (uint)AID.DireStraitsVisualFirst or (uint)AID.DireStraitsVisualSecond)
         {
-            _aoes.Add(new(_shape, spell.LocXZ, spell.Rotation, Module.CastFinishAt(spell, 4.8f), _aoes.Count == 0 ? Colors.Danger : default, false));
+            // Both visuals start in the frame that activates this component, so arrival order is actor-table order; sort by hit time instead.
+            _aoes.Add(new(_shape, spell.LocXZ, spell.Rotation, Module.CastFinishAt(spell, 4.8f), default, false));
+            _aoes.Sort(static (a, b) => a.Activation.CompareTo(b.Activation));
+            var aoes = CollectionsMarshal.AsSpan(_aoes);
+            for (var i = 0; i < aoes.Length; ++i)
+                aoes[i].Color = i == 0 ? Colors.Danger : default;
         }
     }
 
