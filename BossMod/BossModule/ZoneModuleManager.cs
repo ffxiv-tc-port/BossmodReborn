@@ -26,12 +26,25 @@ public sealed class ZoneModuleManager : IDisposable
         ActiveModule?.Dispose();
     }
 
+    // 同 BossModuleManager.FireIsolated：訂閱者擲例外不可跳過後面的 Dispose／清 ActiveModule，也不可穿回 CurrentZoneChanged 的分發
+    private static void FireIsolated(Event<ZoneModule> ev, string name, ZoneModule m)
+    {
+        try
+        {
+            ev.Fire(m);
+        }
+        catch (Exception ex)
+        {
+            Service.Logger.Error(ex, $"[ZMM] 「{m.GetType().Name}」的 {name} 訂閱者擲出例外，已略過通知，模組照常處理。");
+        }
+    }
+
     private void OnZoneChanged(uint cfcid)
     {
         if (ActiveModule != null)
         {
             Service.Log($"[ZMM] Unloading zone module '{ActiveModule.GetType()}'");
-            ModuleUnloaded.Fire(ActiveModule);
+            FireIsolated(ModuleUnloaded, nameof(ModuleUnloaded), ActiveModule);
             // AutoClear 等覆寫會在這裡還 vnavmesh／WrathCombo 租約；擲例外也照樣清掉 ActiveModule，否則 Plugin.DrawUI 每幀繼續更新半釋放的模組
             try
             {
@@ -49,7 +62,7 @@ public sealed class ZoneModuleManager : IDisposable
         {
             Service.Log($"[ZMM] Loading module '{m.GetType()}' for zone {cfcid}");
             ActiveModule = m;
-            ModuleLoaded.Fire(m);
+            FireIsolated(ModuleLoaded, nameof(ModuleLoaded), m);
         }
     }
 }
