@@ -197,7 +197,8 @@ public sealed unsafe class ActionManagerEx : IDisposable
     public void UpdateDashIntercept(bool escapeHatchHeld)
     {
         // 先寫手動佇列的旗標：下面的快照擲例外時它照樣更新
-        var aiHolds = AI.AIManager.Instance?.Beh != null && !escapeHatchHeld;
+        var aiOn = AI.AIManager.Instance?.Beh != null;
+        var aiHolds = aiOn && !escapeHatchHeld;
         _manualQueue.HoldDashEmergency = aiHolds;
         _manualQueue.EscapeHatchHeld = escapeHatchHeld;
         _dashIntercept.Update(_hints, escapeHatchHeld);
@@ -209,7 +210,9 @@ public sealed unsafe class ActionManagerEx : IDisposable
             ? Math.Max(0f, _aiConfig.CastActivationTimeCushion) : float.NaN;
         CastYieldHeld = false;
         // 暫停狀態由 Plugin.DrawUI 在這支之前、同一幀寫好（UpdateAutoMovementPause 是 DrawUI 的第一步）
-        var stillReason = !aiHolds ? null
+        // 原因只看 AI 開關、不看逃生鍵：逃生鍵按著時下一行的 aiHolds 已經讓讓位停用，結果相同；
+        // 原因若隨逃生鍵切換，按放一次就記一對 log（PvP／騎乘時手動移動常按著它）
+        var stillReason = !aiOn ? null
             : _movement.PvPNoAutoMove ? "PvP 區域：只畫路線、不自動走位"
             : CastHazardStillReason(normalMovementOwns, _aiConfig.ForbidMovement, _aiConfig.ForbidAIMovementMounted, _ws.Party.Player() is { MountId: not 0 },
                 _movement.ExternalHoldActive, _movement.PauseKeyHeld, _aiConfig.PauseKeyYieldsToDanger);
