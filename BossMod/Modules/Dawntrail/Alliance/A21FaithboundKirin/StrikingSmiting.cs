@@ -48,7 +48,7 @@ sealed class StrikingSmiting(BossModule module) : Components.GenericAOEs(module)
         void AddAOEs(Actor? arm, double delayFirst = default)
         {
             AddAOE(circleSmall, null, delayFirst);
-            AddAOE(circleBig, arm, 5.1d);
+            AddAOE(circleBig, arm, delayFirst + 5.1d); // the arm's big circle always follows the small one by ~5.1s
             void AddAOE(AOEShape shape, Actor? actor = null, double delay = default)
             => _aoes.Add(new(shape, actor == null ? spell.LocXZ : actor.Position.Quantized(), default, Module.CastFinishAt(spell, delay)));
         }
