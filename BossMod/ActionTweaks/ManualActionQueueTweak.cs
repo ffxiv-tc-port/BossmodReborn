@@ -104,9 +104,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     // 鎖操作來自它給自己的狀態 4235（Status 表 LockControl=True），時長不在任何表裡，實機量約 10 秒。
     private const float RageLockSeconds = 10f;
     private static readonly ActionID RageAction = ActionID.MakeSpell(Data.PhantomID.Rage);
-    private ActionID _lockHoldAction;
-    private DateTime _lockHoldSince, _lockHoldLogTime;
-    private int _lockHoldSuppressed;
+    private HoldLogState _lockHold;
 
     /// <summary>「現在負責移動」那一份尋路的 Context；null＝不看閃避預判。由 Draw 回呼在 <see cref="UpdateCastHazard"/> 之前寫（主執行緒）。</summary>
     public Pathfinding.NavigationDecision.Context? CastHazardNavigation;
@@ -121,9 +119,40 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     private DateTime _cancelStraightBy, _cancelActivation;
 
     private const double CastHoldLogInterval = 5;
-    private ActionID _castHoldAction;
-    private DateTime _castHoldSince, _castHoldLogTime;
-    private int _castHoldSuppressed;
+    private HoldLogState _castHold;
+
+    // 詠唱讓位、鎖操作讓位各一份的診斷節流：同一招從第一次讓位起算，CastHoldLogInterval 秒內只印一次；收尾行補報吞掉的次數
+    private struct HoldLogState
+    {
+        public ActionID Action;
+        public DateTime Since, LogTime;
+        public int Suppressed;
+
+        public readonly bool Matches(ActionID action) => action == Action && Since != default;
+        public readonly string Repeats => Suppressed > 0 ? $"（上一行之後另有 {Suppressed} 次重送未印）" : "";
+
+        // false＝節流期間、這次不印（已計入 Suppressed）
+        public bool TryLog(ActionID action, DateTime now, out string repeats)
+        {
+            if (!Matches(action))
+            {
+                Action = action;
+                Since = now;
+                LogTime = default;
+                Suppressed = 0;
+            }
+            if (LogTime != default && (now - LogTime).TotalSeconds < CastHoldLogInterval)
+            {
+                ++Suppressed;
+                repeats = "";
+                return false;
+            }
+            repeats = Repeats;
+            LogTime = now;
+            Suppressed = 0;
+            return true;
+        }
+    }
 
     // 執行前才發現詠唱時間變長而先不放（HoldAtExecution）的診斷節流：同一招 CastHoldLogInterval 秒內只印一次
     private ActionID _swapHoldAction;
@@ -252,7 +281,7 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
         var lockTime = LockAfterUse(action);
         if (lockTime <= 0 || ws.CurrentTime.AddSeconds(lockTime) <= _castDeadline)
             return false;
-        if (action != _lockHoldAction || _lockHoldSince == default)
+        if (!_lockHold.Matches(action))
             LogLockHold(action, lockTime); // 只記開始：沒有重送時也留得下一行，之後的節流行交給 Push
         return true;
     }
@@ -1149,51 +1178,41 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     private void LogCastHold(ActionID action, float castTime, ActionID adjusted = default)
     {
         var now = ws.CurrentTime;
-        if (action != _castHoldAction || _castHoldSince == default)
-        {
-            _castHoldAction = action;
-            _castHoldSince = now;
-            _castHoldLogTime = default;
-            _castHoldSuppressed = 0;
-        }
-        if (_castHoldLogTime != default && (now - _castHoldLogTime).TotalSeconds < CastHoldLogInterval)
-        {
-            ++_castHoldSuppressed;
+        if (!_castHold.TryLog(action, now, out var repeats))
             return;
-        }
-
-        var repeats = _castHoldSuppressed > 0 ? $"（上一行之後另有 {_castHoldSuppressed} 次重送未印）" : "";
-        _castHoldLogTime = now;
-        _castHoldSuppressed = 0;
         var swap = adjusted != default && adjusted != action ? $"，放出時會換成「{adjusted.Name()}」" : "";
-        if (_castHazardLatched)
+        var cause = CurrentHoldCause();
+        var resume = cause switch
         {
-            Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=剛為了閃避取消詠唱）：{LatchDetail(now)} ⇒ 不升緊急模式、留在佇列，那一波過去照常放出。要強制放出請按住逃生鍵。{repeats}");
-            return;
-        }
-        if (_castHazardKnockback)
-        {
-            Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會被打斷（原因=擊退／吸引將至）：{KnockbackDetail(now)} ⇒ 不升緊急模式、留在佇列，擊退過後照常放出。要強制放出請按住逃生鍵。{repeats}");
-            return;
-        }
-        if (_castHazardAllySpread)
-        {
-            Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=隊友散開圈逼近）：{AllySpreadDetail(now)} ⇒ 不升緊急模式、留在佇列，來得及了照常放出。要強制放出請按住逃生鍵。{repeats}");
-            return;
-        }
-        if (_castHazardLookahead)
-        {
-            Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=接不上下一波）：閃避預判要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身才接得上下一波 ⇒ 不升緊急模式、留在佇列，來得及了照常放出。要強制放出請按住逃生鍵。{repeats}");
-            return;
-        }
-        var inSec = Math.Max(0d, (_castHazardActivation - now).TotalSeconds);
-        if (_castHazardPath)
-        {
-            Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=腳下危險區）：{PathHoldDetail(now, inSec)} ⇒ 不升緊急模式、留在佇列，危險過了照常放出。要強制放出請按住逃生鍵。{repeats}");
-            return;
-        }
-        Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒會來不及閃（原因=腳下危險區）：{StraightDetail(inSec, Pathfinding.NavigationDecision.ActivationTimeCushion, _castHazardExit, _castHazardSpeed)} ⇒ 不升緊急模式、留在佇列，危險過了照常放出。要強制放出請按住逃生鍵。{repeats}");
+            HoldCause.Latched => "那一波過去",
+            HoldCause.Knockback => "擊退過後",
+            HoldCause.AllySpread or HoldCause.Lookahead => "來得及了",
+            _ => "危險過了",
+        };
+        Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}{swap}）詠唱 {castTime:f2} 秒{(cause == HoldCause.Knockback ? "會被打斷" : "會來不及閃")}{HoldWhy(cause, now)} ⇒ 不升緊急模式、留在佇列，{resume}照常放出。要強制放出請按住逃生鍵。{repeats}");
     }
+
+    private enum HoldCause { Latched, Knockback, AllySpread, Lookahead, Path, Straight }
+
+    // 先後＝讓位期限來源的優先序
+    private HoldCause CurrentHoldCause()
+        => _castHazardLatched ? HoldCause.Latched
+        : _castHazardKnockback ? HoldCause.Knockback
+        : _castHazardAllySpread ? HoldCause.AllySpread
+        : _castHazardLookahead ? HoldCause.Lookahead
+        : _castHazardPath ? HoldCause.Path
+        : HoldCause.Straight;
+
+    // 「（原因=…）：細節」，詠唱讓位與鎖操作讓位兩行共用
+    private string HoldWhy(HoldCause cause, DateTime now) => cause switch
+    {
+        HoldCause.Latched => $"（原因=剛為了閃避取消詠唱）：{LatchDetail(now)}",
+        HoldCause.Knockback => $"（原因=擊退／吸引將至）：{KnockbackDetail(now)}",
+        HoldCause.AllySpread => $"（原因=隊友散開圈逼近）：{AllySpreadDetail(now)}",
+        HoldCause.Lookahead => $"（原因=接不上下一波）：閃避預判要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身才接得上下一波",
+        HoldCause.Path => $"（原因=腳下危險區）：{PathHoldDetail(now, Math.Max(0d, (_castHazardActivation - now).TotalSeconds))}",
+        _ => $"（原因=腳下危險區）：{StraightDetail(Math.Max(0d, (_castHazardActivation - now).TotalSeconds), Pathfinding.NavigationDecision.ActivationTimeCushion, _castHazardExit, _castHazardSpeed)}",
+    };
 
     private string KnockbackDetail(DateTime now)
         => $"會推動自己的擊退／吸引 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒後生效";
@@ -1234,60 +1253,28 @@ public sealed class ManualActionQueueTweak(WorldState ws, AIHints hints, Func<Ac
     private void FlushCastHoldLog(ActionID action, string outcome)
     {
         FlushLockHoldLog(action, outcome);
-        if (action != _castHoldAction || _castHoldSince == default)
+        if (!_castHold.Matches(action))
             return;
-        var repeats = _castHoldSuppressed > 0 ? $"（上一行之後另有 {_castHoldSuppressed} 次重送未印）" : "";
-        Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}）讓位 {(ws.CurrentTime - _castHoldSince).TotalSeconds:f1} 秒後{outcome}。{repeats}");
-        _castHoldAction = default;
-        _castHoldSince = default;
-        _castHoldLogTime = default;
-        _castHoldSuppressed = 0;
+        Service.Logger.Information($"[MAO][詠唱讓位] 「{action.Name()}」（{action}）讓位 {(ws.CurrentTime - _castHold.Since).TotalSeconds:f1} 秒後{outcome}。{_castHold.Repeats}");
+        _castHold = default;
     }
 
     // 與 LogCastHold 分開節流：硬詠唱與狂怒可能同時在佇列裡讓位，共用一組狀態會兩邊輪流重置、每幀各印一行
     private void LogLockHold(ActionID action, float lockTime)
     {
         var now = ws.CurrentTime;
-        if (action != _lockHoldAction || _lockHoldSince == default)
-        {
-            _lockHoldAction = action;
-            _lockHoldSince = now;
-            _lockHoldLogTime = default;
-            _lockHoldSuppressed = 0;
-        }
-        if (_lockHoldLogTime != default && (now - _lockHoldLogTime).TotalSeconds < CastHoldLogInterval)
-        {
-            ++_lockHoldSuppressed;
+        if (!_lockHold.TryLog(action, now, out var repeats))
             return;
-        }
-
-        var repeats = _lockHoldSuppressed > 0 ? $"（上一行之後另有 {_lockHoldSuppressed} 次重送未印）" : "";
-        _lockHoldLogTime = now;
-        _lockHoldSuppressed = 0;
-        var why = _castHazardLatched
-            ? $"（原因=剛為了閃避取消詠唱）：{LatchDetail(now)}"
-            : _castHazardKnockback
-            ? $"（原因=擊退／吸引將至）：{KnockbackDetail(now)}"
-            : _castHazardAllySpread
-            ? $"（原因=隊友散開圈逼近）：{AllySpreadDetail(now)}"
-            : _castHazardLookahead
-            ? $"（原因=接不上下一波）：閃避預判要求 {Math.Max(0d, (_castDeadline - now).TotalSeconds):f2} 秒內動身才接得上下一波"
-            : _castHazardPath
-                ? $"（原因=腳下危險區）：{PathHoldDetail(now, Math.Max(0d, (_castHazardActivation - now).TotalSeconds))}"
-                : $"（原因=腳下危險區）：{StraightDetail(Math.Max(0d, (_castHazardActivation - now).TotalSeconds), Pathfinding.NavigationDecision.ActivationTimeCushion, _castHazardExit, _castHazardSpeed)}";
+        var why = HoldWhy(CurrentHoldCause(), now);
         Service.Logger.Information($"[MAO][鎖操作讓位] 「{action.Name()}」（{action}）放出後約 {lockTime:f0} 秒不能操作，會來不及閃{why} ⇒ 留在佇列、先不放出，來得及了照常放出。要強制放出請按住逃生鍵。{repeats}");
     }
 
     private void FlushLockHoldLog(ActionID action, string outcome)
     {
-        if (action != _lockHoldAction || _lockHoldSince == default)
+        if (!_lockHold.Matches(action))
             return;
-        var repeats = _lockHoldSuppressed > 0 ? $"（上一行之後另有 {_lockHoldSuppressed} 次重送未印）" : "";
-        Service.Logger.Information($"[MAO][鎖操作讓位] 「{action.Name()}」（{action}）讓位 {(ws.CurrentTime - _lockHoldSince).TotalSeconds:f1} 秒後{outcome}。{repeats}");
-        _lockHoldAction = default;
-        _lockHoldSince = default;
-        _lockHoldLogTime = default;
-        _lockHoldSuppressed = 0;
+        Service.Logger.Information($"[MAO][鎖操作讓位] 「{action.Name()}」（{action}）讓位 {(ws.CurrentTime - _lockHold.Since).TotalSeconds:f1} 秒後{outcome}。{_lockHold.Repeats}");
+        _lockHold = default;
     }
 
     private bool ResolveTarget(ActionDefinition def, Actor player, ulong targetId, Func<(ulong, Vector3?)> getAreaTarget, Func<ulong> targetNearest, bool allowSmartTarget, out Actor? target, out Vector3 targetPos)
