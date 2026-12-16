@@ -22,6 +22,16 @@ class RheognosisKnockback(BossModule module) : Components.GenericKnockback(modul
     }
 }
 
+// 擊退本身打全場（無法躲）；從首領讀條起算，時間與 RheognosisKnockback 同一條。
+class RheognosisRaidwide(BossModule module) : Components.RaidwideCastDelay(module, (uint)AID.Rheognosis, (uint)AID.RheognosisKnockback, 20.3d)
+{
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID is (uint)AID.Rheognosis or (uint)AID.RheognosisPetrine)
+            Activation = Module.CastFinishAt(spell, Delay);
+    }
+}
+
 public class RheognosisCrash : Components.Exaflare
 {
     public RheognosisCrash(BossModule module) : base(module, new AOEShapeRect(10f, 12f)) => ImminentColor = Colors.AOE;

@@ -40,6 +40,8 @@ class A32LlymlaenStates : StateMachineBuilder
     private void Tempest(uint id, float delay)
     {
         Cast(id, (uint)AID.Tempest, delay, 5, "Raidwide")
+            .ActivateOnEnter<Tempest>()
+            .DeactivateOnExit<Tempest>()
             .SetHint(StateMachine.StateHint.Raidwide);
     }
 

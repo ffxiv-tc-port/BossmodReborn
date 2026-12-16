@@ -42,3 +42,6 @@ class P1ClimbingShot(BossModule module) : Components.GenericKnockback(module)
         }
     }
 }
+
+// 擊退同時打全場（無法躲）。
+class P1ClimbingShotRaidwide(BossModule module) : Components.RaidwideCasts(module, [(uint)AID.ClimbingShot1, (uint)AID.ClimbingShot2, (uint)AID.ClimbingShot3, (uint)AID.ClimbingShot4]);

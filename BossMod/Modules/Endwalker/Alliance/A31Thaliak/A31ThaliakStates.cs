@@ -43,21 +43,25 @@ class A31ThaliakStates : StateMachineBuilder
     private void Rheognosis(uint id, float delay)
     {
         Cast(id, (uint)AID.Rheognosis, delay, 5)
-            .ActivateOnEnter<RheognosisKnockback>();
+            .ActivateOnEnter<RheognosisKnockback>()
+            .ActivateOnEnter<RheognosisRaidwide>();
         ComponentCondition<RheognosisKnockback>(id + 0x10, 20.3f, comp => comp.NumCasts > 0, "Knockback")
             .SetHint(StateMachine.StateHint.Knockback)
             .DeactivateOnExit<RheognosisKnockback>()
+            .DeactivateOnExit<RheognosisRaidwide>()
             .SetHint(StateMachine.StateHint.Raidwide);
     }
 
     private void RheognosisPetrine(uint id, float delay)
     {
         Cast(id, (uint)AID.RheognosisPetrine, delay, 5)
-            .ActivateOnEnter<RheognosisKnockback>();
+            .ActivateOnEnter<RheognosisKnockback>()
+            .ActivateOnEnter<RheognosisRaidwide>();
         ComponentCondition<RheognosisKnockback>(id + 0x10, 20.3f, comp => comp.NumCasts > 0, "Knockback")
             .SetHint(StateMachine.StateHint.Knockback)
             .ActivateOnEnter<RheognosisCrash>()
             .DeactivateOnExit<RheognosisKnockback>()
+            .DeactivateOnExit<RheognosisRaidwide>()
             .SetHint(StateMachine.StateHint.Raidwide);
         ComponentCondition<RheognosisCrash>(id + 0x20, 1.8f, comp => comp.NumCasts >= 5, "Half-arena cleave")
             .DeactivateOnExit<RheognosisCrash>();

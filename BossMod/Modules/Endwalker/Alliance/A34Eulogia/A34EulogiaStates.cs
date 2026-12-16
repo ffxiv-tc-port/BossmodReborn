@@ -5,7 +5,8 @@ class A34EulogiaStates : StateMachineBuilder
     public A34EulogiaStates(BossModule module) : base(module)
     {
         DeathPhase(0, SinglePhase)
-             .ActivateOnEnter<ArenaChanges>();
+             .ActivateOnEnter<ArenaChanges>()
+             .ActivateOnEnter<DawnOfTimeWhorlAsAboveSoBelow>();
     }
 
     public void SinglePhase(uint id)

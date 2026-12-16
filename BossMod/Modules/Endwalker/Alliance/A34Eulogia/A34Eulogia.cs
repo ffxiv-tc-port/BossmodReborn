@@ -55,6 +55,8 @@ class HandOfTheDestroyerJudgment(BossModule module) : HoD(module, (uint)AID.Hand
 
 class SoaringMinuet(BossModule module) : Components.SimpleAOEs(module, (uint)AID.SoaringMinuet, new AOEShapeCone(40f, 135f.Degrees()));
 class EudaimonEorzea(BossModule module) : Components.CastCounter(module, (uint)AID.EudaimonEorzeaAOE);
+// AsAboveSoBelowThal 沒有錄影、未證實是全體傷害，刻意不列。
+class DawnOfTimeWhorlAsAboveSoBelow(BossModule module) : Components.RaidwideCasts(module, [(uint)AID.DawnOfTime, (uint)AID.Whorl, (uint)AID.AsAboveSoBelowNald]);
 
 [ModuleInfo(BossModuleInfo.Maturity.Verified, Contributors = "Malediktus, LTS", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 962, NameID = 11301, SortOrder = 7, PlanLevel = 90)]
 public class A34Eulogia(WorldState ws, Actor primary) : BossModule(ws, primary, ArenaChanges.Center, ArenaChanges.BigBounds);

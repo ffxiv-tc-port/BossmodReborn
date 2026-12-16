@@ -121,7 +121,9 @@ class A33OschonStates : StateMachineBuilder
         ActorCastMulti(id + 0x20, _module.BossP1, [(uint)AID.ClimbingShot1, (uint)AID.ClimbingShot2, (uint)AID.ClimbingShot3, (uint)AID.ClimbingShot4], 1.7f, 5, true, "Knockback")
             .SetHint(StateMachine.StateHint.Knockback)
             .ActivateOnEnter<P1ClimbingShot>()
-            .DeactivateOnExit<P1ClimbingShot>();
+            .ActivateOnEnter<P1ClimbingShotRaidwide>()
+            .DeactivateOnExit<P1ClimbingShot>()
+            .DeactivateOnExit<P1ClimbingShotRaidwide>();
         ComponentCondition<P1Downhill>(id + 0x30, 1.8f, comp => comp.NumCasts > 0, "Puddles")
             .DeactivateOnExit<P1Downhill>();
         ActorCast(id + 0x100, _module.BossP1, (uint)AID.SoaringMinuet2, 1.3f, 5, true, "Wide cone")

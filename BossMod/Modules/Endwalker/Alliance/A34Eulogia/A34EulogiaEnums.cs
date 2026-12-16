@@ -110,7 +110,7 @@ public enum AID : uint
     ThousandfoldThrustAOEFirst = 35417, // Helper->self, 6.3s cast, range 60 180-degree cone
     ThousandfoldThrustAOERest = 35418, // Helper->self, no cast, range 60 180-degree cone
 
-    AsAboveSoBelowNald = 35419, // Boss->self, 5.0s cast, range 40 circle, visual (nald mechanic - orange)
+    AsAboveSoBelowNald = 35419, // Boss->self, 5.0s cast, range 40 circle, raidwide + visual (nald mechanic - orange)
     AsAboveSoBelowThal = 35420, // Boss->self, 5.0s cast, range 40 circle, visual (thal mechanic - blue)
     OnceBurnedFake = 36094, // Helper->self, 9.0s cast, range 6 circle, orange
     EverFireFake = 36095, // Helper->self, 9.0s cast, range 6 circle, blue

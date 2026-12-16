@@ -13,6 +13,7 @@ class A31MustadioStates : StateMachineBuilder
             .ActivateOnEnter<MaintenanceLasers>()
             .ActivateOnEnter<Searchlight>()
             .ActivateOnEnter<BallisticSpread>()
-            .ActivateOnEnter<LastTestament>();
+            .ActivateOnEnter<LastTestament>()
+            .ActivateOnEnter<LastTestamentRaidwide>();
     }
 }
