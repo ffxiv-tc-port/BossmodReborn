@@ -7539,5 +7539,35 @@
       "ViewHeight": 60,
       "Filename": "1203.834.4.bmp"
     }
+  ],
+  "1142.238": [
+    {
+      "MinBoundsX": -89.5,
+      "MinBoundsY": -6.5,
+      "MinBoundsZ": -483.5,
+      "MaxBoundsX": 50,
+      "MaxBoundsY": 33,
+      "MaxBoundsZ": 488.5,
+      "OriginX": -89.5,
+      "OriginZ": -483.5,
+      "ViewWidth": 60,
+      "ViewHeight": 60,
+      "Filename": "1142.238.1.bmp"
+    }
+  ],
+  "1204.981": [
+    {
+      "MinBoundsX": -131.5,
+      "MinBoundsY": -42,
+      "MinBoundsZ": -454.5,
+      "MaxBoundsX": 181.5,
+      "MaxBoundsY": 4,
+      "MaxBoundsZ": 492.5,
+      "OriginX": -131.5,
+      "OriginZ": -454.5,
+      "ViewWidth": 60,
+      "ViewHeight": 60,
+      "Filename": "1204.981.1.bmp"
+    }
   ]
 }
