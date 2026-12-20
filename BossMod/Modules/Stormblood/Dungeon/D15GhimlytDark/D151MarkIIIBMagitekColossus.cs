@@ -58,7 +58,7 @@ class MagitektSlashRotation(BossModule module) : Components.GenericRotatingAOE(m
         if (spell.Action.ID == (uint)AID.MagitekSlashFirst)
         {
             _rotation = spell.Rotation;
-            _activation = Module.CastFinishAt(spell, 2.2d);
+            _activation = Module.CastFinishAt(spell);
         }
         if (_rotation != default)
             InitIfReady();
@@ -67,7 +67,13 @@ class MagitektSlashRotation(BossModule module) : Components.GenericRotatingAOE(m
     public override void OnEventCast(Actor caster, ActorCastEvent spell)
     {
         if (spell.Action.ID is (uint)AID.MagitekSlashFirst or (uint)AID.MagitekSlashRest)
+        {
+            var isFirst = spell.Action.ID == (uint)AID.MagitekSlashFirst;
             AdvanceSequence(0, WorldState.CurrentTime);
+            // first-to-second hit gap is longer than the rest of the sequence
+            if (isFirst && Sequences.Count != 0)
+                Sequences.Ref(0).NextActivation = WorldState.FutureTime(2.27d);
+        }
     }
 
     private void InitIfReady()
