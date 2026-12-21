@@ -44,7 +44,6 @@ public enum SID : uint
 {
     DeepFreeze = 487, // Boss->player, extra=0x1, after diamond dust
     ThinIce = 604, // none->player, extra=0xC8, 5s after permafrost, any step slides you ~20y
-    ThinIceAlt = 905, // Having trouble maintaining a solid foothold upon ice-covered ground.
     ThinIce911 = 911, // 冰面
     ThinIce1579 = 1579, // 冰面
     ThinIce1580 = 1580 // 冰面
@@ -97,10 +96,10 @@ sealed class Icebrand(BossModule module) : Components.Cleave(module, (uint)AID.I
     }
 }
 
-// 冰面：身上有冰面狀態時不要移動。上游記錄 604／905；台服另有三個同名狀態（911／1579／1580），一併認。
+// 冰面：身上有冰面狀態時不要移動。台服冰面是 604／911／1579／1580；905 在台服是凝凍（疊層減益），不收。
 sealed class Permafrost(BossModule module) : Components.StayMove(module)
 {
-    private static bool IsThinIce(uint id) => id is (uint)SID.ThinIce or (uint)SID.ThinIceAlt or (uint)SID.ThinIce911 or (uint)SID.ThinIce1579 or (uint)SID.ThinIce1580;
+    private static bool IsThinIce(uint id) => id is (uint)SID.ThinIce or (uint)SID.ThinIce911 or (uint)SID.ThinIce1579 or (uint)SID.ThinIce1580;
 
     public override void OnStatusGain(Actor actor, ActorStatus status)
     {
