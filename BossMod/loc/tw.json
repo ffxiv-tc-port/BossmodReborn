@@ -10288,5 +10288,14 @@
   },
   "When another plugin (for example WrathCombo) cannot use an action because you are too far from the target or cannot see it, it can ask the AI to walk you to a spot within range (and, if asked, with line of sight). The request only nudges the AI's choice between equally safe spots: dodging danger and the boss module's own positioning always come first, and it never starts walking while you are casting.\nThe request ends by itself a few seconds after the other plugin stops asking. Needs the AI to be on. Line of sight is an approximation based on terrain around the target.": {
     "message": "其他插件（例如 WrathCombo）因為離目標太遠或看不到目標而無法使用技能時，可以請 AI 把你帶到射程內（有要求時也要看得到目標）的位置。這個要求只影響 AI 在同樣安全的位置之間怎麼選：閃避危險區與首領模組自己的走位永遠優先，而且詠唱中不會為此起步。\n對方停止要求後幾秒內自動失效。需要開啟 AI。視線是依目標周圍地形估計的近似值。"
+  },
+  "Thin ice incoming. Stop moving!": {
+    "message": "冰面即將出現，不要移動！"
+  },
+  "Stack in front of Shiva to share Icebrand!": {
+    "message": "站在濕婆正面分攤冰印劍！"
+  },
+  "Get behind Shiva!": {
+    "message": "繞到濕婆背後！"
   }
 }

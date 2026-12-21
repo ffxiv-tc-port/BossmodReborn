@@ -1,10 +1,9 @@
 namespace BossMod.RealmReborn.Trial.T11ShivaH;
 
-// 首領 OID 沒有台服錄影：上游記錄的 0xC1C 為主；同模型（ModelChara 312）的 2.x 列 0xD01 一併註冊。
+// 首領 OID 沒有台服錄影，採上游記錄的 0xC1C。0xD01 是極濕婆（Ex6Shiva）的首領，不在此註冊。
 public enum OID : uint
 {
     Boss = 0xC1C, // R=2.000
-    BossCandidateB = 0xD01,
     IceSoldier = 0xC20, // R=1.900
     IcicleHelper = 0xC21, // R=0.500
     HailstormHelper = 0xC22, // R=0.500
@@ -173,6 +172,3 @@ public abstract class T11ShivaH(WorldState ws, Actor primary) : UnverifiedOidTri
 
 [ModuleInfo(BossModuleInfo.Maturity.Contributed, StatesType = typeof(T11ShivaHStates), PrimaryActorOID = (uint)OID.Boss, Contributors = "LTS, ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 79, NameID = 2994)]
 public sealed class T11ShivaHA(WorldState ws, Actor primary) : T11ShivaH(ws, primary);
-
-[ModuleInfo(BossModuleInfo.Maturity.Contributed, StatesType = typeof(T11ShivaHStates), PrimaryActorOID = (uint)OID.BossCandidateB, Contributors = "LTS, ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 79, NameID = 2994)]
-public sealed class T11ShivaHB(WorldState ws, Actor primary) : T11ShivaH(ws, primary);
