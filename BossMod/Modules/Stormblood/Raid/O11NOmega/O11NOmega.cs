@@ -1,11 +1,9 @@
 namespace BossMod.Stormblood.Raid.O11NOmega;
 
-// 首領 OID 沒有台服錄影：上游記錄的 0x2477（BNpcName 7695）為主；原本從同名模型推的 0x247C／0x247E（BNpcName 7635）一併註冊。
+// 首領 OID 沒有台服錄影，採上游記錄的 0x2477。0x247C／0x247E 是 O12N 歐米茄F 的 OID，不在此註冊。
 public enum OID : uint
 {
     Boss = 0x2477, // R6.750
-    BossCandidateB = 0x247C,
-    BossCandidateC = 0x247E,
     Helper = 0x233C, // R0.500
     RocketPunch = 0x2597, // R2.500
     RocketPunchBig = 0x2596, // R8.000
@@ -370,9 +368,3 @@ public abstract class O11NOmega(WorldState ws, Actor primary) : UnverifiedOidTri
 
 [ModuleInfo(BossModuleInfo.Maturity.Contributed, StatesType = typeof(O11NOmegaStates), PrimaryActorOID = (uint)OID.Boss, Contributors = "croizat (ported from upstream and modified by The Combat Reborn Team - LTS), ffxiv-tc-port", Expansion = BossModuleInfo.Expansion.Stormblood, Category = BossModuleInfo.Category.Raid, GroupType = BossModuleInfo.GroupType.CFC, GroupID = 589u, NameID = 7695u, SortOrder = 1)]
 public sealed class O11NOmegaA(WorldState ws, Actor primary) : O11NOmega(ws, primary);
-
-[ModuleInfo(BossModuleInfo.Maturity.Contributed, StatesType = typeof(O11NOmegaStates), PrimaryActorOID = (uint)OID.BossCandidateB, Contributors = "croizat (ported from upstream and modified by The Combat Reborn Team - LTS), ffxiv-tc-port", Expansion = BossModuleInfo.Expansion.Stormblood, Category = BossModuleInfo.Category.Raid, GroupType = BossModuleInfo.GroupType.CFC, GroupID = 589u, NameID = 7635u, SortOrder = 1)]
-public sealed class O11NOmegaB(WorldState ws, Actor primary) : O11NOmega(ws, primary);
-
-[ModuleInfo(BossModuleInfo.Maturity.Contributed, StatesType = typeof(O11NOmegaStates), PrimaryActorOID = (uint)OID.BossCandidateC, Contributors = "croizat (ported from upstream and modified by The Combat Reborn Team - LTS), ffxiv-tc-port", Expansion = BossModuleInfo.Expansion.Stormblood, Category = BossModuleInfo.Category.Raid, GroupType = BossModuleInfo.GroupType.CFC, GroupID = 589u, NameID = 7635u, SortOrder = 1)]
-public sealed class O11NOmegaC(WorldState ws, Actor primary) : O11NOmega(ws, primary);
