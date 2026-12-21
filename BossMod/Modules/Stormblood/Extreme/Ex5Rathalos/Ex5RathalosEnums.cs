@@ -37,6 +37,10 @@ public enum AID : uint
     RushVisual2 = 10337, // Boss->location, 1.0s cast, width 10 rect charge
     Rush2 = 11445, // Helper->location, no cast, width 9 rect charge
     VeniVidiVici = 21847, // Boss->location, no cast, width 10 rect charge
+    FireBreathBoss = 10327, // Boss->player, 4.7s cast, spread on cast targets, range 5 circle
+    FireBreath = 10814, // Helper->player, no cast, range 5 circle
+    FlamingRecoilBoss = 10331, // Boss->location, 2.0s cast, range 8 circle
+    FlamingRecoil = 11444, // Helper->location, no cast, range 8 circle
 
     GarulaRush = 10344, // Garula->Boss, 2.0s cast, width 8 rect charge, stuns boss
     CoeurlAuto = 870, // SteppeCoeurl->player/Boss, no cast, single-target
@@ -44,6 +48,8 @@ public enum AID : uint
     Lanolin = 10328, // SteppeYamaa1->self, 2.5s cast, single-target
     Lullaby = 10340, // SteppeSheep->self, 3.0s cast, range 3+R circle
     HeadButt = 10341, // SteppeYamaa1->location, 2.5s cast, range 3+R width 3 rect
+    Heave = 10343, // Garula->self, no cast, 9y cone + hitbox
+    WideBlaster = 10342, // SteppeCoeurl->self, 5.2s cast, range 31 120-degree cone
 }
 
 public enum SID : uint

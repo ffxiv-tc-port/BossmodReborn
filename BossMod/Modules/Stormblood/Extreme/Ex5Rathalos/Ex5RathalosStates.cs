@@ -49,6 +49,56 @@ class Mangle(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Mangle
 class GarulaRush(BossModule module) : Components.ChargeAOEs(module, (uint)AID.GarulaRush, 4f);
 class Lullaby(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Lullaby, 3.7f);
 class HeadButt(BossModule module) : Components.SimpleAOEs(module, (uint)AID.HeadButt, new AOEShapeRect(4.92f, 1.5f));
+class WideBlaster(BossModule module) : Components.SimpleAOEs(module, (uint)AID.WideBlaster, new AOEShapeCone(31f, 60.Degrees()));
+class Heave(BossModule module) : Components.Cleave(module, (uint)AID.Heave, new AOEShapeCone(13f, 60.Degrees()), [(uint)OID.Garula]);
+class FireBreath(BossModule module) : Components.SpreadFromCastTargets(module, (uint)AID.FireBreathBoss, 5f);
+
+// 龍顎（Mangle）讀條結束 0.3 秒後，龍尾在背後再掃一次（台服錄影：龍顎命中後 0.31 秒）。
+class TailSmash(BossModule module) : Components.GenericAOEs(module)
+{
+    private static readonly AOEShapeCone _shape = new(11f, 90.Degrees());
+    private readonly List<AOEInstance> _aoe = [];
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(_aoe);
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.MangleVisual)
+        {
+            _aoe.Clear();
+            _aoe.Add(new(_shape, spell.LocXZ, spell.Rotation + 180.Degrees(), Module.CastFinishAt(spell, 0.3d)));
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.TailSmash)
+            _aoe.Clear();
+    }
+}
+
+class FlamingRecoil(BossModule module) : Components.GenericAOEs(module)
+{
+    private static readonly AOEShapeCircle _shape = new(8f);
+    private readonly List<AOEInstance> _aoe = [];
+
+    public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(_aoe);
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.FlamingRecoilBoss)
+        {
+            _aoe.Clear();
+            _aoe.Add(new(_shape, spell.LocXZ, default, Module.CastFinishAt(spell, 0.6d)));
+        }
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.FlamingRecoil)
+            _aoe.Clear();
+    }
+}
 
 class Rush(BossModule module) : Components.GenericAOEs(module)
 {
@@ -554,6 +604,11 @@ class Ex5RathalosStates : StateMachineBuilder
             .ActivateOnEnter<GarulaRush>()
             .ActivateOnEnter<Lullaby>()
             .ActivateOnEnter<HeadButt>()
+            .ActivateOnEnter<WideBlaster>()
+            .ActivateOnEnter<Heave>()
+            .ActivateOnEnter<FireBreath>()
+            .ActivateOnEnter<TailSmash>()
+            .ActivateOnEnter<FlamingRecoil>()
             .ActivateOnEnter<Rush>()
             .ActivateOnEnter<TailSwing>()
             .ActivateOnEnter<Mangle2>()
