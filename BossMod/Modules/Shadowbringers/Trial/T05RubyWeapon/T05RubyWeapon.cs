@@ -1,11 +1,10 @@
 namespace BossMod.Shadowbringers.Trial.T05RubyWeapon;
 
-// 首領 OID 沒有台服錄影：上游記錄的 0x2CDC 為主；同模型（ModelChara 2814）的 0x2CE2 一併註冊。
+// 首領 OID 沒有台服錄影，採上游記錄的 0x2CDC。0x2CE2 是極 紅寶石武器（Ex4RubyWeapon）的首領，不在此註冊。
 // 奈爾型態由同一個模組追到戰鬥結束（照上游），不另外以奈爾型態當首領註冊，否則第二階段會同時有兩個模組。
 public enum OID : uint
 {
     Boss = 0x2CDC, // R=8.500
-    BossCandidateB = 0x2CE2,
     NaelForm = 0x2CDF, // R=8.500
     Helper = 0x233C, // R=0.500
     RavensImageHelper = 0x2DAD, // R=2.550
@@ -233,6 +232,3 @@ public abstract class T05RubyWeapon(WorldState ws, Actor primary) : UnverifiedOi
 
 [ModuleInfo(BossModuleInfo.Maturity.Contributed, StatesType = typeof(T05RubyWeaponStates), PrimaryActorOID = (uint)OID.Boss, Contributors = "LTS, ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 717, NameID = 9250)]
 public sealed class T05RubyWeaponA(WorldState ws, Actor primary) : T05RubyWeapon(ws, primary);
-
-[ModuleInfo(BossModuleInfo.Maturity.Contributed, StatesType = typeof(T05RubyWeaponStates), PrimaryActorOID = (uint)OID.BossCandidateB, Contributors = "LTS, ffxiv-tc-port", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 717, NameID = 9250)]
-public sealed class T05RubyWeaponB(WorldState ws, Actor primary) : T05RubyWeapon(ws, primary);

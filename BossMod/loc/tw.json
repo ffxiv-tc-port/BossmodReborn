@@ -10297,5 +10297,26 @@
   },
   "Get behind Shiva!": {
     "message": "繞到濕婆背後！"
+  },
+  "Quicksand: get to stable ground!": {
+    "message": "流沙：移動到堅固的地面！"
+  },
+  "Cracks become deadly: stay out of them!": {
+    "message": "地面裂縫會變成致命區域：不要踩進去！"
+  },
+  "Spread to the side edges!": {
+    "message": "分散到兩側邊緣！"
+  },
+  "Proximity damage: move away from the impact!": {
+    "message": "距離衰減傷害：離落點遠一點！"
+  },
+  "Hide behind a comet!": {
+    "message": "躲到彗星後面！"
+  },
+  "Lead the heads into the opposite colored image!": {
+    "message": "把頭引導到相反顏色的幻影裡！"
+  },
+  "Dodge the charge!": {
+    "message": "躲開突進！"
   }
 }
