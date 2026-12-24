@@ -981,7 +981,8 @@ public abstract partial class AutoClear : ZoneModule
 
     private WalkState _walkState;
     private string? _walkMessage;
-    private Task<List<Vector3>>? _walkTask;
+    private DeepDungeonNav.PendingPath? _walkTask;
+    private float _walkPartialGap = -1; // 這趟是部分路徑：路徑終點到目的地的水平距離；-1＝不是
 
     /// <summary>
     /// 按下停止時遞增，讓還在背景算的那條路徑作廢。
@@ -1607,7 +1608,9 @@ public abstract partial class AutoClear : ZoneModule
                 if (!DeepDungeonNav.IsOwnPathRunning())
                 {
                     _walkState = WalkState.Idle;
-                    _walkMessage = null;
+                    _walkMessage = _walkPartialGap < 0 ? null : string.Format(
+                        Loc.T("DD_WalkStoppedShort", "Stopped at the end of vnavmesh's route, {0:f1}y short of room {1}: it has no walkable route all the way there."),
+                        _walkPartialGap, _walkTargetRoom);
                 }
                 break;
         }
@@ -1647,7 +1650,7 @@ public abstract partial class AutoClear : ZoneModule
 
     private void PollWalkPathfind()
     {
-        if (_walkTask is not { IsCompleted: true } task)
+        if (_walkTask is not { IsCompleted: true } pending)
             return;
         _walkTask = null;
 
@@ -1658,20 +1661,8 @@ public abstract partial class AutoClear : ZoneModule
             return;
         }
 
-        if (task.IsFaulted)
-        {
-            // 讀一次 Exception 把它「觀察掉」，順便留下真正的原因；
-            // 只判 IsFaulted 而不碰 Exception 會留下 unobserved task exception。
-            Service.Log($"[DD nav] vnavmesh 算路徑失敗: {task.Exception?.InnerException?.Message ?? task.Exception?.Message}");
-            SetWalkBlocked(Loc.T("DD_WalkNoRoute", "vnavmesh could not find a route to that room."));
+        if (!TryTakeWalkPath(pending, out var path))
             return;
-        }
-
-        if (task.IsCanceled || task.Result is not { Count: > 0 } path)
-        {
-            SetWalkBlocked(Loc.T("DD_WalkNoRoute", "vnavmesh could not find a route to that room."));
-            return;
-        }
 
         // 🔴 路徑點驗證——整個功能的安全核心，不可省略。
         if (ValidateWalkPath(path) is string reason)
@@ -1688,6 +1679,65 @@ public abstract partial class AutoClear : ZoneModule
 
         _walkState = WalkState.Moving;
         _walkMessage = null;
+    }
+
+    /// <summary>取出算好的路徑；false＝狀態與訊息已設好，呼叫端直接返回。</summary>
+    /// <remarks>
+    /// 部分路徑（終點走不到）只走到路徑終點就停，照樣經過路徑驗證；提供端已去掉走不到的原終點
+    /// （舊端點會把它接在最後，於是從最後一點直線撞向它）。被取消／網格換代不算找不到路。
+    /// </remarks>
+    private bool TryTakeWalkPath(DeepDungeonNav.PendingPath pending, out List<Vector3> path)
+    {
+        path = [];
+        if (pending.WithStatus is { } withStatus)
+        {
+            if (!withStatus.IsCompletedSuccessfully)
+            {
+                // 提供端契約是不 Faulted／Canceled；萬一違約就照舊端點的失敗處理，並讀掉例外。
+                Service.Log($"[DD nav] vnavmesh 算路徑失敗: {withStatus.Exception?.InnerException?.Message ?? "canceled"}");
+                SetWalkBlocked(Loc.T("DD_WalkNoRoute", "vnavmesh could not find a route to that room."));
+                return false;
+            }
+            var r = withStatus.Result;
+            var status = (VnavPathStatus)r.Status;
+            switch (status)
+            {
+                case VnavPathStatus.Complete when r.Path is { Count: > 0 }:
+                    path = r.Path;
+                    return true;
+                case VnavPathStatus.Partial or VnavPathStatus.WithinRange when r.Path is { Count: > 0 }:
+                    path = r.Path;
+                    _walkPartialGap = r.GapToTarget;
+                    Service.Logger.Information($"[DD] 導航：vnavmesh 只算得出部分路徑（{status}），走到路徑終點就停，離目的地還有 {r.GapToTarget:f1}y（房間 {_walkTargetRoom}、{path.Count} 點）");
+                    return true;
+                case VnavPathStatus.Cancelled:
+                    Service.Logger.Information($"[DD] 導航：vnavmesh 的尋路被取消（別的插件取消全部尋路，或導航網格重新載入），沒有移動（房間 {_walkTargetRoom}）");
+                    SetWalkBlocked(Loc.T("DD_WalkPathfindCancelled", "vnavmesh stopped computing the route (another plugin cancelled it, or the navigation mesh reloaded). Nothing was moved; press the button again."));
+                    return false;
+                default:
+                    Service.Log($"[DD nav] vnavmesh 找不到路徑（狀態 {status}）");
+                    SetWalkBlocked(Loc.T("DD_WalkNoRoute", "vnavmesh could not find a route to that room."));
+                    return false;
+            }
+        }
+
+        var task = pending.Legacy!;
+        if (task.IsFaulted)
+        {
+            // 讀一次 Exception 把它「觀察掉」，順便留下真正的原因；
+            // 只判 IsFaulted 而不碰 Exception 會留下 unobserved task exception。
+            Service.Log($"[DD nav] vnavmesh 算路徑失敗: {task.Exception?.InnerException?.Message ?? task.Exception?.Message}");
+            SetWalkBlocked(Loc.T("DD_WalkNoRoute", "vnavmesh could not find a route to that room."));
+            return false;
+        }
+
+        if (task.IsCanceled || task.Result is not { Count: > 0 } legacyPath)
+        {
+            SetWalkBlocked(Loc.T("DD_WalkNoRoute", "vnavmesh could not find a route to that room."));
+            return false;
+        }
+        path = legacyPath;
+        return true;
     }
 
     /// <summary>
@@ -1942,6 +1992,7 @@ public abstract partial class AutoClear : ZoneModule
         _walkCorridor = [playerRoom, .. rooms];
         _walkTargetRoom = targetRoom;
         _walkTask = task;
+        _walkPartialGap = -1;
         _walkTaskGeneration = _walkGeneration;
         _walkState = WalkState.Pathfinding;
         _walkMessage = null;

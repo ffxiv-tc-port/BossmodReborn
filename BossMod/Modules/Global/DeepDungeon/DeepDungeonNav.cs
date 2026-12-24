@@ -366,9 +366,22 @@ static class DeepDungeonNav
         return true;
     }, false, logIpcError: true);
 
-    /// <summary>叫 vnavmesh 算一條路徑；回傳 null＝叫不動（沒安裝／網格沒好）。</summary>
-    public static Task<List<Vector3>>? Pathfind(Vector3 from, Vector3 to)
-        => Call("Nav.Pathfind", (from, to), static a => NavPathfind.Value.InvokeFunc(a.from, a.to, false), null, logIpcError: true);
+    /// <summary>叫 vnavmesh 算一條路徑：先試帶狀態的 <c>Nav.PathfindWithStatus</c>，不可用才走舊 <c>Nav.Pathfind</c>；回傳 null＝叫不動（沒安裝／網格沒好）。</summary>
+    public static PendingPath? Pathfind(Vector3 from, Vector3 to)
+    {
+        if (Pathfinding.VnavPathfindWithStatus.TryStart(from, to, default) is { } withStatus)
+            return new(withStatus, null);
+        var legacy = Call("Nav.Pathfind", (from, to), static a => NavPathfind.Value.InvokeFunc(a.from, a.to, false), null, logIpcError: true);
+        return legacy != null ? new(null, legacy) : null;
+    }
+
+    /// <summary>一筆還在算或算完的尋路：<see cref="WithStatus"/> 與 <see cref="Legacy"/> 恰有一個非 null。只輪詢、不掛接續。</summary>
+    public sealed class PendingPath(Task<(List<Vector3> Path, int Status, long Epoch, float GapToTarget)>? withStatus, Task<List<Vector3>>? legacy)
+    {
+        public readonly Task<(List<Vector3> Path, int Status, long Epoch, float GapToTarget)>? WithStatus = withStatus;
+        public readonly Task<List<Vector3>>? Legacy = legacy;
+        public bool IsCompleted => WithStatus?.IsCompleted ?? Legacy!.IsCompleted;
+    }
 
     /// <summary>
     /// 從指定位置<b>垂直往下</b>找地板，用來把只有 X／Z 的座標補成完整三維座標。

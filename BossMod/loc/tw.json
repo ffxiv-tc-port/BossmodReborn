@@ -4166,6 +4166,12 @@
   "DD_WalkHandoffFailed": {
     "message": "vnavmesh 拒絕了這條路線。"
   },
+  "DD_WalkPathfindCancelled": {
+    "message": "vnavmesh 中途停止計算路線（被其他插件取消，或導航網格重新載入），沒有移動。請再按一次。"
+  },
+  "DD_WalkStoppedShort": {
+    "message": "已在 vnavmesh 路線的終點停下，離房間 {1} 還有 {0:f1} 米：再過去沒有走得到的路。"
+  },
   "DD_WalkNoDestinationPoint": {
     "message": "這一層不知道那一間房的位置。"
   },

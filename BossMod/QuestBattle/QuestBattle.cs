@@ -509,18 +509,76 @@ public abstract class QuestBattle : ZoneModule
         PathfindTask = Task.Run(() => TryPathfind([new Waypoint(start), .. connections], cts.Token));
     }
 
-    private async Task<List<NavigationWaypoint>> TryPathfind(IEnumerable<Waypoint> connectionPoints, System.Threading.CancellationToken cancel)
+    // false＝等滿 MeshWaitMaxTries 次仍沒就緒（已記 log）。
+    private async Task<bool> WaitMeshReady(System.Threading.CancellationToken cancel)
     {
         for (var tries = 0; !MeshIsReady(); ++tries)
         {
             if (tries >= MeshWaitMaxTries)
             {
                 Service.Logger.Information($"[QBD] vnavmesh 的網格 {MeshWaitMaxTries / 2} 秒內沒有就緒，這次任務戰尋路放棄（換下一個目標或重進時再試）");
-                return [];
+                return false;
             }
             Log($"navmesh is not ready - waiting");
             await Task.Delay(500, cancel).ConfigureAwait(true);
         }
+        return true;
+    }
+
+    private const int PathfindCancelRetries = 2;
+
+    /// <summary>算一段路：先試帶狀態的 <c>Nav.PathfindWithStatus</c>，不可用才走舊 <c>Nav.Pathfind</c>；null＝這一段放棄（已記 log）。</summary>
+    /// <remarks>
+    /// 回傳的清單與舊端點同形（尾端是補上的原終點），呼叫端照舊去掉尾端那一點。
+    /// 部分路徑因此照舊停在走得到的最後一點；被別的插件取消或網格換代時等網格就緒後重算，最多 <see cref="PathfindCancelRetries"/> 次。
+    /// </remarks>
+    private async Task<List<Vector3>?> PathfindLeg(Vector3 from, Vector3 to, System.Threading.CancellationToken cancel)
+    {
+        for (var retry = 0; ; ++retry)
+        {
+            var withStatus = Pathfinding.VnavPathfindWithStatus.TryStart(from, to, cancel);
+            if (withStatus == null)
+            {
+                var task = Pathfind(from, to);
+                if (task == null)
+                {
+                    Log($"Pathfind failure");
+                    return null;
+                }
+                return await task.ConfigureAwait(true);
+            }
+
+            var r = await withStatus.ConfigureAwait(true);
+            var status = (Pathfinding.VnavPathStatus)r.Status;
+            switch (status)
+            {
+                case Pathfinding.VnavPathStatus.Complete:
+                    return r.Path ?? [];
+                case Pathfinding.VnavPathStatus.Partial or Pathfinding.VnavPathStatus.WithinRange when r.Path is { Count: > 0 }:
+                    Service.Logger.Information($"[QBD] vnavmesh 只算得出部分路徑：{Utils.Vec3String(from)} → {Utils.Vec3String(to)}，停在離終點 {r.GapToTarget:f1}y 處（{r.Path.Count} 點）");
+                    return [.. r.Path, to];
+                case Pathfinding.VnavPathStatus.Cancelled:
+                    cancel.ThrowIfCancellationRequested(); // 自己換新的尋路或卸載：同舊行為，這筆工作作廢
+                    if (retry >= PathfindCancelRetries)
+                    {
+                        Service.Logger.Information($"[QBD] vnavmesh 的尋路連續 {retry + 1} 次被取消（別的插件取消全部尋路，或導航網格重新載入）：{Utils.Vec3String(from)} → {Utils.Vec3String(to)}；這一段不自動走");
+                        return null;
+                    }
+                    Service.Logger.Information($"[QBD] vnavmesh 的尋路被取消（別的插件取消全部尋路，或導航網格重新載入）⇒ 等網格就緒後重算（第 {retry + 1} 次）");
+                    if (!await WaitMeshReady(cancel).ConfigureAwait(true))
+                        return null;
+                    continue;
+                default:
+                    Log($"pathfind status {status}");
+                    return []; // 起點／終點不在網格上、網格未就緒、內部錯誤：同舊端點的「0 點」
+            }
+        }
+    }
+
+    private async Task<List<NavigationWaypoint>> TryPathfind(IEnumerable<Waypoint> connectionPoints, System.Threading.CancellationToken cancel)
+    {
+        if (!await WaitMeshReady(cancel).ConfigureAwait(true))
+            return [];
         var points = connectionPoints.Take(3).ToList();
         if (points.Count < 2)
         {
@@ -534,14 +592,9 @@ public abstract class QuestBattle : ZoneModule
 
         if (end.Pathfind)
         {
-            var task = Pathfind(start.Position, end.Position);
-            if (task == null)
-            {
-                Log($"Pathfind failure");
+            var ptVecs = await PathfindLeg(start.Position, end.Position, cancel).ConfigureAwait(true);
+            if (ptVecs == null)
                 return [];
-            }
-
-            var ptVecs = await task.ConfigureAwait(true);
             // vnavmesh 找不到路時回空清單
             if (ptVecs.Count < 2)
             {
