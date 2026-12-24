@@ -58,6 +58,7 @@ public enum AID : uint
     BlindingLight = 33248, // Boss->self, 3.0s cast, single-target, visual
     BlindingLightAOE = 33249, // Helper->player, 5.2s cast, range 6 circle spread
     Katakrisis2 = 34704, // Helper->player, no cast, single-target, 不處理：站錯邊的結算
+    Katakrisis3 = 34705, // Helper->player, no cast, single-target, 不處理：站錯邊的結算
 
     Vortex = 34597, // Boss->self, 2.7s cast, single-target, visual
     VortexAOE = 34598, // Helper->location, 3.7s cast, range 4 circle

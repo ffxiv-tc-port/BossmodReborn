@@ -1,7 +1,7 @@
 namespace BossMod.Endwalker.Raid.P5NProtoCarbuncle;
 
 // 本檔契約：AID 列舉＝模組認領（有元件處理，或純演出）；列舉以外的敵方讀條由 UnclaimedCastAOEs 照後備猜法畫。
-// 沒有台服錄影：機制照上游；形狀已逐招對過台服 Action 表。場地＝(100,100) 半邊 15 正方形，台服靜態碰撞地板蓋得住。
+// 台服只有一場錄影，沒出現 StarvingStampede／TopazCluster／Impact，這幾招照上游。形狀已逐招對過台服 Action 表。場地＝(100,100) 半邊 15 正方形，台服靜態碰撞地板蓋得住。
 public enum OID : uint
 {
     Boss = 0x39E6, // R8.500, x1
@@ -57,12 +57,12 @@ public enum AID : uint
     Impact = 31263, // Helper->self, 4.5s cast, range 6 circle
 }
 
-// 沒有元件用到；cactbot 的頭上標記是散開 0x178、分攤 0x64，與這裡相反，未證實。
+// 沒有元件用到（散開與分攤都從讀條目標取）。
 public enum IconID : uint
 {
-    VenomRain = 100, // player
+    VenomPool = 100, // player
     Tankbuster = 218, // player
-    VenomPool = 376, // player
+    VenomRain = 376, // player
 }
 
 sealed class RubyGlow(BossModule module) : Components.RaidwideCast(module, (uint)AID.RubyGlowAOE);
@@ -159,13 +159,14 @@ sealed class SearingRayCage(BossModule module) : Components.GenericAOEs(module, 
     {
         if (spell.Action.ID == (uint)AID.SearingRayCage)
         {
-            _aoe = new(Shape, Module.Center, Angle.FromDirection(caster.Position - Module.Center), Module.CastFinishAt(spell, 0.5d));
+            // 台服這招讀條一結束就判定（比同半邊的反射早約 0.5 秒）；清除時間仍落在反射之後。
+            _aoe = new(Shape, Module.Center, Angle.FromDirection(caster.Position - Module.Center), Module.CastFinishAt(spell));
         }
     }
 
     public override void Update()
     {
-        if (_aoe is AOEInstance aoe && WorldState.CurrentTime > aoe.Activation.AddSeconds(1.2d))
+        if (_aoe is AOEInstance aoe && WorldState.CurrentTime > aoe.Activation.AddSeconds(1.7d))
         {
             _aoe = null;
         }
