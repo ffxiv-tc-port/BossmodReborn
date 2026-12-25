@@ -26,8 +26,25 @@ sealed class LitFuse(BossModule module) : Components.GenericAOEs(module)
 
     public override void OnCastStarted(Actor caster, ActorCastInfo spell)
     {
-        if (spell.Action.ID == (uint)AID.FusesOfFury)
+        var id = spell.Action.ID;
+        if (id == (uint)AID.FusesOfFury)
             fusesOfFury = true;
+        else if (id is (uint)AID.SelfDestruct1 or (uint)AID.SelfDestruct2)
+        {
+            // 上狀態時的固定延遲在部分輪次比實際早約 1 秒；炸彈開始讀條後改以讀條結束為準
+            var aoes = CollectionsMarshal.AsSpan(_aoes);
+            var pos = caster.Position;
+            for (var i = 0; i < aoes.Length; ++i)
+            {
+                ref var a = ref aoes[i];
+                if (a.Origin.AlmostEqual(pos, 1f))
+                {
+                    a.Activation = Module.CastFinishAt(spell);
+                    _aoes.Sort((x, y) => x.Activation.CompareTo(y.Activation));
+                    return;
+                }
+            }
+        }
     }
 
     public override void Update()
