@@ -850,8 +850,64 @@ public sealed class AIHints
     public Func<WPos, float> GoalSingleTarget(WPos target, float radius, float weight = 1f)
     {
         var effRsq = radius * radius;
-        return p => (p - target).LengthSq() <= effRsq ? weight : default;
+        var g = _lastSingleTargetGoal;
+        if (g != null && g.Matches(target, effRsq, weight))
+            return g.Fn;
+        g = new(target, effRsq, weight);
+        _lastSingleTargetGoal = g;
+        return g.Fn;
     }
+
+    // 目標區委派同參數（逐位元相同）沿用上一次的，只記一筆：AI 跟隨目標站著不動時每次執行都會用同一組參數重建。
+    // 委派只讀建構時的唯讀欄位＝純函式，可與背景尋路共用；持有者整顆換掉、不就地改，併發呼叫最多少一次沿用。
+    private SingleTargetGoal? _lastSingleTargetGoal;
+    private DonutGoal? _lastDonutGoal;
+
+    private sealed class SingleTargetGoal
+    {
+        private readonly WPos _target;
+        private readonly float _effRsq, _weight;
+        public readonly Func<WPos, float> Fn;
+
+        public SingleTargetGoal(WPos target, float effRsq, float weight)
+        {
+            _target = target;
+            _effRsq = effRsq;
+            _weight = weight;
+            Fn = Eval;
+        }
+
+        public bool Matches(WPos target, float effRsq, float weight) => SameBits(_target.X, target.X) && SameBits(_target.Z, target.Z) && SameBits(_effRsq, effRsq) && SameBits(_weight, weight);
+        private float Eval(WPos p) => (p - _target).LengthSq() <= _effRsq ? _weight : default;
+    }
+
+    private sealed class DonutGoal
+    {
+        private readonly WPos _center;
+        private readonly float _innerSQ, _outerSQ, _weight;
+        public readonly Func<WPos, float> Fn;
+
+        public DonutGoal(WPos center, float innerSQ, float outerSQ, float weight)
+        {
+            _center = center;
+            _innerSQ = innerSQ;
+            _outerSQ = outerSQ;
+            _weight = weight;
+            Fn = Eval;
+        }
+
+        public bool Matches(WPos center, float innerSQ, float outerSQ, float weight) => SameBits(_center.X, center.X) && SameBits(_center.Z, center.Z) && SameBits(_innerSQ, innerSQ) && SameBits(_outerSQ, outerSQ) && SameBits(_weight, weight);
+
+        private float Eval(WPos p)
+        {
+            var distSq = (p - _center).LengthSq();
+            if (distSq <= _innerSQ || distSq >= _outerSQ)
+                return default;
+            return _weight;
+        }
+    }
+
+    private static bool SameBits(float a, float b) => BitConverter.SingleToInt32Bits(a) == BitConverter.SingleToInt32Bits(b);
     public Func<WPos, float> GoalSingleTarget(Actor target, float range, float weight = 1f) => GoalSingleTarget(target.Position, range + target.HitboxRadius, weight);
 
     // simple goal zone that returns 1 if target is in range (usually melee), 2 if it's also in correct positional
@@ -863,10 +919,13 @@ public sealed class AIHints
     {
         if (positional == Positional.Any)
             return GoalSingleTarget(target, radius); // more efficient implementation
-        var effRsq = radius * radius;
-        var targetDir = rotation.ToDirection();
         const float sqrt2 = 1.41421356f;
-        var cushionThreshold = cushion * sqrt2;
+        return GoalPositional(target, rotation.ToDirection(), positional, radius * radius, cushion * sqrt2);
+    }
+
+    // lambda 獨立成方法：寫在上面那個方法裡，編譯器會在方法入口就配閉包＝Positional.Any 那條路也白配一個
+    private static Func<WPos, float> GoalPositional(WPos target, WDir targetDir, Positional positional, float effRsq, float cushionThreshold)
+    {
         return p =>
         {
             var offset = p - target;
@@ -1039,13 +1098,12 @@ public sealed class AIHints
         var outerR = Math.Max(innerR + 1f, outerRadius);
         var innerSQ = innerR * innerR;
         var outerSQ = outerR * outerR;
-        return p =>
-        {
-            var distSq = (p - center).LengthSq();
-            if (distSq <= innerSQ || distSq >= outerSQ)
-                return default;
-            return weight;
-        };
+        var g = _lastDonutGoal;
+        if (g != null && g.Matches(center, innerSQ, outerSQ, weight))
+            return g.Fn;
+        g = new(center, innerSQ, outerSQ, weight);
+        _lastDonutGoal = g;
+        return g.Fn;
     }
 
     public Func<WPos, float> PullTargetToLocation(Actor target, WPos destination, float destRadius = 2f)
