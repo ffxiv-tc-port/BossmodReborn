@@ -11,6 +11,7 @@ public sealed class BossModuleMainWindow : UIWindow
     private readonly GenericTrialRadar _genericRadar;
     private readonly string _genericRadarWindowName;
     private bool _showGenericRadar; // PreOpenCheck 決定、同一幀的 Draw 沿用
+    private readonly BossComponent.MovementHints _movementHints = []; // 世界箭頭每幀重填，只在 PreOpenCheck 內用
 
     private const string _windowID = "###Boss module";
     private const string _moduleListWindowName = "Loaded boss modules" + _windowID;
@@ -53,7 +54,10 @@ public sealed class BossModuleMainWindow : UIWindow
         ForceMainWindow = BossModuleManager.Config.TrishaMode; // NoBackground flag without ForceMainWindow works incorrectly for whatever reason
 
         if (BossModuleManager.Config.ShowWorldArrows && _mgr.ActiveModule != null && _mgr.WorldState.Party[PartyState.PlayerSlot] is var pc && pc != null)
-            DrawMovementHints(_mgr.ActiveModule.CalculateMovementHintsForRaidMember(PartyState.PlayerSlot, ref pc), pc.PosRot.Y);
+        {
+            _mgr.ActiveModule.FillMovementHintsForRaidMember(PartyState.PlayerSlot, pc, _movementHints);
+            DrawMovementHints(_movementHints, pc.PosRot.Y);
+        }
     }
 
     public override void OnOpen()

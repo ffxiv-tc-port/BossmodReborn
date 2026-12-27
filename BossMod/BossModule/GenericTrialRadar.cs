@@ -741,7 +741,7 @@ public sealed class GenericTrialRadar : IDisposable
         }
     }
 
-    // 與 MiniArena.Actor 相同，只是牆外的角色貼到最近的外框上時不經過 ArenaBoundsCustom.ClampToBounds（它每次呼叫都會配置）
+    // 與 MiniArena.Actor 相同，只是牆外的角色貼到最近的外框上時不經過 ArenaBoundsCustom.ClampToBounds
     private void DrawActor(Actor actor, uint color, bool allowDeadAndUntargetable)
     {
         if (actor.IsDestroyed || !allowDeadAndUntargetable && (!actor.IsTargetable || actor.IsDead))

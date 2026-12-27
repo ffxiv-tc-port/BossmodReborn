@@ -340,10 +340,17 @@ public abstract class BossModule : IDisposable
     public BossComponent.MovementHints CalculateMovementHintsForRaidMember(int slot, ref Actor actor)
     {
         BossComponent.MovementHints hints = [];
+        FillMovementHintsForRaidMember(slot, actor, hints);
+        return hints;
+    }
+
+    // 每幀呼叫端（主視窗的世界箭頭）自己留一個清單重複用；先清空再填，內容與上面那個版本相同
+    public void FillMovementHintsForRaidMember(int slot, Actor actor, BossComponent.MovementHints hints)
+    {
+        hints.Clear();
         var count = Components.Count;
         for (var i = 0; i < count; ++i)
             Components[i].AddMovementHints(slot, actor, hints);
-        return hints;
     }
 
     // if damageTypes is provided, it is filled with one entry per hint, telling whether the damage the hint warns about is physical or magical

@@ -318,24 +318,36 @@ public record class ArenaBoundsCustom : ArenaBounds
 
     public override bool Contains(WDir offset) => poly.Contains(offset);
 
+    // 鍵與值都是值型別的專用快取：同一組鍵、同一個比較器（ValueTuple 預設相等），只是不再裝箱進 Cache（雷達每幀對牆外每個角色各查一次）。
+    // 結果只由鍵決定，快取何時清空不影響回傳值。
+    private readonly Dictionary<(RelSimplifiedComplexPolygon, WDir, WDir), float> _rayCache = [];
+    private readonly Dictionary<(RelSimplifiedComplexPolygon, WDir), WDir> _clampCache = [];
+
+    private static void AddBounded<TKey, TValue>(Dictionary<TKey, TValue> cache, TKey key, TValue value) where TKey : notnull
+    {
+        if (cache.Count > 500)
+            cache.Clear();
+        cache[key] = value;
+    }
+
     public override float IntersectRay(WDir originOffset, WDir dir)
     {
         var cacheKey = (poly, originOffset, dir);
-        if (Cache.TryGetValue(cacheKey, out var cachedResult))
-            return (float)cachedResult;
+        if (_rayCache.TryGetValue(cacheKey, out var cachedResult))
+            return cachedResult;
         var result = Intersect.RayPolygon(originOffset, dir, poly);
-        AddToInstanceCache(cacheKey, result);
+        AddBounded(_rayCache, cacheKey, result);
         return result;
     }
 
     public override WDir ClampToBounds(WDir offset)
     {
         var cacheKey = (poly, offset);
-        if (Cache.TryGetValue(cacheKey, out var cachedResult))
-            return (WDir)cachedResult;
+        if (_clampCache.TryGetValue(cacheKey, out var cachedResult))
+            return cachedResult;
         if (Contains(offset) || offset.AlmostEqual(default, 1f) || Math.Abs(offset.X) < 0.1f) // if actor is almost in the center of the arena, do nothing (eg donut arena)
         {
-            Cache[(poly, offset)] = offset;
+            AddBounded(_clampCache, cacheKey, offset);
             return offset;
         }
         var minDistance = float.MaxValue;
@@ -357,7 +369,7 @@ public record class ArenaBoundsCustom : ArenaBounds
             }
         }
 
-        AddToInstanceCache(cacheKey, nearestPoint);
+        AddBounded(_clampCache, cacheKey, nearestPoint);
         return nearestPoint;
     }
 

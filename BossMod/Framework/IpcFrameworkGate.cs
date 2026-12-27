@@ -27,7 +27,12 @@ internal static class IpcFrameworkGate
     {
         if (Service.Framework.IsInFrameworkUpdateThread)
             return body();
+        return GetOffThread(endpoint, body, unavailable);
+    }
 
+    // 慢路徑獨立成方法：lambda 捕獲參數時編譯器在方法入口就配閉包，留在 Get 裡的話主執行緒的快路徑也每次配一個
+    private static T GetOffThread<T>(string endpoint, Func<T> body, T unavailable)
+    {
         if (IsUnloading(endpoint)) return unavailable;
 
         var state = StatePending;
@@ -54,7 +59,11 @@ internal static class IpcFrameworkGate
             body();
             return;
         }
+        RunOffThread(endpoint, body);
+    }
 
+    private static void RunOffThread(string endpoint, Action body)
+    {
         if (IsUnloading(endpoint)) return;
 
         var state = StatePending;
