@@ -122,7 +122,7 @@ public abstract partial class AutoClear
                     key = key * 31 + m.InstanceID;
                 }
             }
-            var threat = SkipForThreat(t, player) ? MonsterDexThreatIpc.GetThreat(t.NameID) : 0;
+            var threat = SkipForThreat(t, player) ? GetThreat(t.NameID) : 0;
             if (count >= DeepDungeonPullSafety.UnsafeCompanions || threat > 0)
                 _pullUnsafe.Add((t, count, key, threat));
         }

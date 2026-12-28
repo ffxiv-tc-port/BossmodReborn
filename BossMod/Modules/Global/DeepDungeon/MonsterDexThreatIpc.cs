@@ -6,6 +6,7 @@ namespace BossMod.Global.DeepDungeon;
 // 本檔假設與契約：
 // - 對 MonsterDex（InternalName DeepDungeonDex）的唯讀查詢：MonsterDex.GetMobThreat，Func<uint,int>，參數＝BNpcName（Actor.NameID）。
 //   回 1～4＝容易／注意／危險／極度危險，-1＝不知道。名稱與型別是雙方的契約，不可改；要改就開新端點名。
+// - 只給內建表 MobThreatData 查不到的怪用（AutoClear.GetThreat）。
 // - 只在框架執行緒呼叫（AutoClear 的 CalculateAIHints），所以快取不加鎖。
 // - 對方沒載入、端點沒註冊、擲任何例外 ⇒ 回 -1（＝不避開），並退避一段時間不再呼叫。
 static class MonsterDexThreatIpc
@@ -51,7 +52,7 @@ static class MonsterDexThreatIpc
             if (!_loggedMissing)
             {
                 _loggedMissing = true;
-                Service.Logger.Information($"[DD] 深層推進：MonsterDex 已載入但沒有 {Endpoint}（版本較舊或還沒註冊），高風險怪一律當成「不知道」、照舊開打。");
+                Service.Logger.Information($"[DD] 深層推進：MonsterDex 已載入但沒有 {Endpoint}（版本較舊或還沒註冊），內建威脅表以外的怪當成「不知道」、照舊開打。");
             }
             return ThreatAvoidRules.Unknown;
         }
@@ -61,7 +62,7 @@ static class MonsterDexThreatIpc
             if (!_loggedFailed)
             {
                 _loggedFailed = true;
-                Service.Logger.Information($"[DD] 深層推進：呼叫 {Endpoint} 失敗，{FailedBackoffMs / 1000} 秒內照舊開打：{ex.Message}");
+                Service.Logger.Information($"[DD] 深層推進：呼叫 {Endpoint} 失敗，{FailedBackoffMs / 1000} 秒內不再問它，內建威脅表以外的怪照舊開打：{ex.Message}");
             }
             return ThreatAvoidRules.Unknown;
         }
@@ -110,8 +111,8 @@ static class MonsterDexThreatIpc
         }
         if (!_presenceKnown || present != _present)
             Service.Logger.Information(present
-                ? "[DD] 深層推進：偵測到 MonsterDex，開始依威脅程度判斷要不要主動開怪。"
-                : "[DD] 深層推進：MonsterDex 沒有載入，高風險怪一律當成「不知道」、照舊開打。");
+                ? "[DD] 深層推進：偵測到 MonsterDex，內建威脅表以外的怪改問它的威脅程度。"
+                : "[DD] 深層推進：MonsterDex 沒有載入，內建威脅表以外的怪當成「不知道」、照舊開打。");
         _presenceKnown = true;
         _present = present;
         _presenceAt = now;

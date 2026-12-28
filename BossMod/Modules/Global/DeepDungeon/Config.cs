@@ -560,8 +560,8 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertySlider(1, 3)]
     public int DeepProgressionLateMinStock = 3;
 
-    [PropertyDisplay("Deep progression: do not start fights with high-risk enemies (needs MonsterDex)",
-        tooltip: "Needs the deep progression strategy above. The threat level comes from the MonsterDex plugin. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If MonsterDex is not loaded, is an older version, or has no threat level for an enemy, that enemy is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.")]
+    [PropertyDisplay("Deep progression: do not start fights with high-risk enemies",
+        tooltip: "Needs the deep progression strategy above. The threat level comes from a built-in table made from MonsterDex's data; for enemies not in the table, the MonsterDex plugin is asked if it is loaded. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If an enemy has no threat level in the table or from MonsterDex, it is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.")]
     public bool DeepProgressionAvoidThreat = false;
 
     [PropertyDisplay("Deep progression: high-risk means this threat level or above")]

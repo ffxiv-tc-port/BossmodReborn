@@ -10208,11 +10208,11 @@
   "In the late stage, Frailty / Petrification / Lethargy / Storms and Flight are only used early when you hold at least this many. Serenity on a floor with a single pressure uses the same number.": {
     "message": "後段時，弱化敵人／石化敵人／緩速／大漩渦與減少敵人要手上至少有這麼多個才提早用。只有一種壓力的樓層用魔法效果解除也看這個數。"
   },
-  "Deep progression: do not start fights with high-risk enemies (needs MonsterDex)": {
-    "message": "深層推進：不主動開打高風險怪（需要 MonsterDex）"
+  "Deep progression: do not start fights with high-risk enemies": {
+    "message": "深層推進：不主動開打高風險怪"
   },
-  "Needs the deep progression strategy above. The threat level comes from the MonsterDex plugin. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If MonsterDex is not loaded, is an older version, or has no threat level for an enemy, that enemy is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.": {
-    "message": "需要開啟上面的深層推進策略。威脅程度來自 MonsterDex 插件。達到下面門檻的敵人：自動選怪不會選、不打開怪第一擊，也會向 WrathCombo 的深層迷宮拉怪安全檢查回報不安全。\n\n已經在打你的敵人照常應戰。MonsterDex 沒有載入、版本較舊，或某隻敵人沒有威脅程度資料時，當成「不知道」、照常開打。\n\n每層第一次略過某種敵人時在 log 記一行。"
+  "Needs the deep progression strategy above. The threat level comes from a built-in table made from MonsterDex's data; for enemies not in the table, the MonsterDex plugin is asked if it is loaded. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If an enemy has no threat level in the table or from MonsterDex, it is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.": {
+    "message": "需要開啟上面的深層推進策略。威脅程度來自內建表（由 MonsterDex 的資料產生）；表裡沒有的敵人，有載入 MonsterDex 插件時再問它。達到下面門檻的敵人：自動選怪不會選、不打開怪第一擊，也會向 WrathCombo 的深層迷宮拉怪安全檢查回報不安全。\n\n已經在打你的敵人照常應戰。某隻敵人在內建表與 MonsterDex 都沒有威脅程度資料時，當成「不知道」、照常開打。\n\n每層第一次略過某種敵人時在 log 記一行。"
   },
   "Deep progression: high-risk means this threat level or above": {
     "message": "深層推進：高風險＝威脅程度達到"

@@ -3054,6 +3054,13 @@ public abstract partial class AutoClear : ZoneModule
             $"持有：{(held.Length > 0 ? held.ToString() : "無")}");
     }
 
+    /// <summary>威脅程度：先查內建表（由 MonsterDex 的資料產生），表裡沒有才問 MonsterDex 插件。</summary>
+    private static int GetThreat(uint nameId)
+    {
+        var threat = MobThreatData.Lookup(nameId);
+        return threat >= 1 ? threat : MonsterDexThreatIpc.GetThreat(nameId);
+    }
+
     private readonly HashSet<uint> _threatSkipLogged = [];
     private (DeepDungeonState.DungeonType, byte) _threatSkipLogFloor = (default, 255);
 
@@ -3065,7 +3072,7 @@ public abstract partial class AutoClear : ZoneModule
         var engaged = a.InCombat || a.AggroPlayer || a.TargetID == player.InstanceID;
         if (engaged)
             return false;
-        var threat = MonsterDexThreatIpc.GetThreat(a.NameID);
+        var threat = GetThreat(a.NameID);
         if (!ThreatAvoidRules.ShouldSkip(threat, (int)Config.DeepProgressionAvoidThreatLevel, false))
             return false;
         var key = (Palace.DungeonId, Palace.Floor);
