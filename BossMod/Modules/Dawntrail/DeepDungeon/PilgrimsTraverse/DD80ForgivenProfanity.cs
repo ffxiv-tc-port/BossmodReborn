@@ -26,6 +26,11 @@ public enum AID : uint
     ProwlingDeath = 43475 // ForgivenProfanity->self, 3.0s cast, range 40 circle, applies Nowhere to Run or Shadow of Death
 }
 
+public enum TetherID : uint
+{
+    Lightning = 21 // BallOfLevin->BallOfLevin
+}
+
 public enum SID : uint
 {
     NowhereToRun = 4519, // none->player, extra=0x1/0x2/0x3/0x4/0x5/0x6/0x7
@@ -46,28 +51,77 @@ sealed class StalkingStaticShock(BossModule module) : Components.GenericAOEs(mod
     private readonly List<AOEInstance> _aoes = new(9);
     private readonly AOEShapeCircle circle = new(30f);
     private readonly List<Actor> levins = module.Enemies((uint)OID.BallOfLevin);
+    private readonly Dictionary<ulong, ulong> _next = new(8); // tether source -> target
+    private DateTime _spawnTime;
 
     public override ReadOnlySpan<AOEInstance> ActiveAOEs(int slot, Actor actor) => CollectionsMarshal.AsSpan(_aoes);
 
     public override void OnActorCreated(Actor actor)
     {
-        if (actor.OID == (uint)OID.BallOfLevin && levins.Count == 9)
+        if (actor.OID != (uint)OID.BallOfLevin)
         {
-            levins.Sort(static (a, b) => b.InstanceID.CompareTo(a.InstanceID));
-            var activation = WorldState.CurrentTime;
-
-            for (var i = 0; i < 8; ++i)
-            {
-                var pos = levins[i].Position;
-                var dir = levins[i + 1].Position.Quantized() - pos;
-                var rot = Angle.FromDirection(dir);
-                var shape = new AOEShapeRect(dir.Length(), 2f);
-                _aoes.Add(new(shape, pos, rot, activation.AddSeconds(7.5d + 0.4d * i)));
-            }
-            var loc = levins[^1].Position.Quantized();
-            _aoes.Add(new(circle, loc, default, activation.AddSeconds(11.7d)));
-            _aoes.Ref(0).Color = Colors.Danger;
+            return;
         }
+        if (levins.Count == 1)
+        {
+            _next.Clear(); // drop leftovers of an incomplete previous set
+        }
+        else if (levins.Count == 9)
+        {
+            // 台服的連線 ID 未驗證：先照 InstanceID 推算順序顯示，連線到齊且串得起來才換成連線的順序。
+            _spawnTime = WorldState.CurrentTime;
+            levins.Sort(static (a, b) => b.InstanceID.CompareTo(a.InstanceID));
+            SetChain(levins);
+            TryUseTethers();
+        }
+    }
+
+    public override void OnTethered(Actor source, ActorTetherInfo tether)
+    {
+        if (tether.ID == (uint)TetherID.Lightning && source.OID == (uint)OID.BallOfLevin)
+        {
+            _next[source.InstanceID] = tether.Target;
+            TryUseTethers();
+        }
+    }
+
+    private void TryUseTethers()
+    {
+        // 連鎖已經開始結算就不重排，否則會把打完的段落加回來。
+        if (_next.Count != 8 || _aoes.Count is not (0 or 9))
+        {
+            return;
+        }
+
+        var start = _next.Keys.FirstOrDefault(id => !_next.ContainsValue(id));
+        List<Actor> chain = new(9);
+        for (var current = WorldState.Actors.Find(start); current != null && !chain.Contains(current);)
+        {
+            chain.Add(current);
+            current = _next.TryGetValue(current.InstanceID, out var next) ? WorldState.Actors.Find(next) : null;
+        }
+        if (chain.Count == 9)
+        {
+            SetChain(chain);
+            _next.Clear();
+        }
+    }
+
+    private void SetChain(List<Actor> chain)
+    {
+        _aoes.Clear();
+        var activation = _spawnTime != default ? _spawnTime : WorldState.CurrentTime;
+        for (var i = 0; i < 8; ++i)
+        {
+            var pos = chain[i].Position;
+            var dir = chain[i + 1].Position.Quantized() - pos;
+            var rot = Angle.FromDirection(dir);
+            var shape = new AOEShapeRect(dir.Length(), 2f);
+            _aoes.Add(new(shape, pos, rot, activation.AddSeconds(7.5d + 0.4d * i)));
+        }
+        var loc = chain[8].Position.Quantized();
+        _aoes.Add(new(circle, loc, default, activation.AddSeconds(11.7d)));
+        _aoes.Ref(0).Color = Colors.Danger;
     }
 
     public override void OnCastFinished(Actor caster, ActorCastInfo spell)
@@ -221,7 +275,7 @@ ConfigType = null,
 ObjectIDType = typeof(OID),
 ActionIDType = typeof(AID),
 StatusIDType = typeof(SID),
-TetherIDType = null,
+TetherIDType = typeof(TetherID),
 IconIDType = null,
 PrimaryActorOID = (uint)OID.ForgivenProfanity,
 Contributors = "The Combat Reborn Team (Malediktus)",
