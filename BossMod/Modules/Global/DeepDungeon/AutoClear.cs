@@ -6413,7 +6413,10 @@ public abstract partial class AutoClear : ZoneModule
                 m = AggroInsideShrinkMargin(pv);
             else
             {
-                m = AggroMarginFor(shape, margin, pp, coffer?.Position, waitHere ? null : passage?.Position, hoardLight?.Position);
+                // 巡邏怪會走過來：卡住放寬邊距期間一併不加
+                var mobMargin = !marginRelaxed && Config.AggroAvoidPatrolExtraMargin > 0f && MobTraitsData.IsPatrol(a.NameID)
+                    ? margin + Config.AggroAvoidPatrolExtraMargin : margin;
+                m = AggroMarginFor(shape, mobMargin, pp, coffer?.Position, waitHere ? null : passage?.Position, hoardLight?.Position);
                 if (m > 0f)
                     ++margined;
             }

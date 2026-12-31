@@ -335,6 +335,12 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertySlider(0f, 5f, Speed = 0.1f)]
     public float AggroAvoidMargin = 2f;
 
+    // 新功能＝預設 0（關）
+    [PropertyDisplay("Patrolling mobs: extra safety margin (yalms)",
+        tooltip: "Added on top of the safety margin above for mobs that walk a patrol route (the built-in list, taken from NecroLens), so the route keeps further away from them while they move. Shrinks the same way as the margin above, and is dropped together with it when you get stuck.\n\n0 = off (same as other mobs).")]
+    [PropertySlider(0f, 5f, Speed = 0.1f)]
+    public float AggroAvoidPatrolExtraMargin = 0f;
+
     // 新鍵：缺鍵的既有設定檔拿到初始值（BMR 反序列化只遍歷 JSON 鍵）。距離 0 或半角 45 以下＝舊的單一 90 度扇形。
     [PropertyDisplay("Sight mobs: wider cone up close - distance (yalms, added to the mob's hitbox)",
         tooltip: "Used with \"Route around mobs that have not noticed you yet\" and kiting. Within this distance a sight mob's cone is widened to the angle below; further out it stays the 90-degree cone. In recordings, sight mobs often noticed you from the side of the cone when you passed close by.\n\nNever reaches further than the assumed aggro radius. The minimap draws the same shape. 0 = no widening (the old cone).")]
