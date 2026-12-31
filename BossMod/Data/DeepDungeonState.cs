@@ -42,18 +42,21 @@ public sealed class DeepDungeonState
     // 朝聖者之路 99 樓是首領層（照上游）；其他深宮維持原判斷。
     public bool IsBossFloor => Progress.Floor % 10 == 0 || DungeonId == DungeonType.PT && Progress.Floor == 99;
 
-    public Lumina.Excel.Sheets.DeepDungeon GetDungeonDefinition() => Service.LuminaRow<Lumina.Excel.Sheets.DeepDungeon>((uint)DungeonId)!.Value;
+    /// <summary>查不到列＝null：剛進深層迷宮的頭一幀 <see cref="DungeonId"/> 可能還是無效值。</summary>
+    public Lumina.Excel.Sheets.DeepDungeon? GetDungeonDefinition() => Service.LuminaRow<Lumina.Excel.Sheets.DeepDungeon>((uint)DungeonId);
     // 每幀都會走到（GetPomanderState）：直接走表，不建捕獲 pid 的委派
     public int GetPomanderSlot(PomanderID pid)
     {
-        var slots = GetDungeonDefinition().PomanderSlot;
+        if (GetDungeonDefinition() is not { } def)
+            return -1;
+        var slots = def.PomanderSlot;
         for (var i = 0; i < slots.Count; ++i)
             if (slots[i].RowId == (uint)pid)
                 return i;
         return -1;
     }
     public PomanderState GetPomanderState(PomanderID pid) => GetPomanderSlot(pid) is var s && s >= 0 ? Pomanders[s] : default;
-    public PomanderID GetPomanderID(int slot) => GetDungeonDefinition().PomanderSlot is var slots && slot >= 0 && slot < slots.Count ? (PomanderID)slots[slot].RowId : PomanderID.None;
+    public PomanderID GetPomanderID(int slot) => GetDungeonDefinition()?.PomanderSlot is { } slots && slot >= 0 && slot < slots.Count ? (PomanderID)slots[slot].RowId : PomanderID.None;
 
     public List<WorldState.Operation> CompareToInitial()
     {
