@@ -3065,16 +3065,27 @@ public abstract partial class AutoClear : ZoneModule
     private readonly HashSet<uint> _threatSkipLogged = [];
     private (DeepDungeonState.DungeonType, byte) _threatSkipLogFloor = (default, 255);
 
-    /// <summary>深層推進開著、這隻還沒在打你、MonsterDex 說牠的威脅程度達門檻 ⇒ 不主動開打。只在框架執行緒呼叫。</summary>
-    private bool SkipForThreat(Actor a, Actor player)
+    /// <summary>深層推進開著、這隻還沒在打你、威脅程度達門檻或在本層的不主動開打名單 ⇒ 不主動開打。只在框架執行緒呼叫。</summary>
+    private bool SkipForThreat(Actor a, Actor player) => SkipForThreat(a, player, out _);
+
+    /// <param name="threat">跳過時：威脅程度 1～4，只因名單而跳過＝<see cref="ThreatAvoidRules.Listed"/>；不跳過＝0。</param>
+    private bool SkipForThreat(Actor a, Actor player, out int threat)
     {
-        if (!Config.DeepProgression || !Config.DeepProgressionAvoidThreat)
+        threat = 0;
+        if (!Config.DeepProgression || !Config.DeepProgressionAvoidThreat && !Config.DeepProgressionAvoidListed)
             return false;
         var engaged = a.InCombat || a.AggroPlayer || a.TargetID == player.InstanceID;
         if (engaged)
             return false;
-        var threat = GetThreat(a.NameID);
-        if (!ThreatAvoidRules.ShouldSkip(threat, (int)Config.DeepProgressionAvoidThreatLevel, false))
+        if (Config.DeepProgressionAvoidThreat)
+        {
+            var t = GetThreat(a.NameID);
+            if (ThreatAvoidRules.ShouldSkip(t, (int)Config.DeepProgressionAvoidThreatLevel, false))
+                threat = t;
+        }
+        if (threat == 0 && Config.DeepProgressionAvoidListed && MobTraitsData.AvoidPull(a.NameID, Palace.Floor))
+            threat = ThreatAvoidRules.Listed;
+        if (threat == 0)
             return false;
         var key = (Palace.DungeonId, Palace.Floor);
         if (_threatSkipLogFloor != key)
@@ -3083,7 +3094,9 @@ public abstract partial class AutoClear : ZoneModule
             _threatSkipLogged.Clear();
         }
         if (_threatSkipLogged.Add(a.NameID))
-            Service.Logger.Information($"[DD] 深層推進：樓層 {Palace.Floor} 不主動開打「{a.Name}」（NameID {a.NameID}，MonsterDex 威脅程度 {ThreatAvoidRules.Name(threat)}，門檻 {ThreatAvoidRules.Name((int)Config.DeepProgressionAvoidThreatLevel)} 以上）");
+            Service.Logger.Information(threat == ThreatAvoidRules.Listed
+                ? $"[DD] 深層推進：樓層 {Palace.Floor} 不主動開打「{a.Name}」（NameID {a.NameID}，在本層的內建不主動開打名單）"
+                : $"[DD] 深層推進：樓層 {Palace.Floor} 不主動開打「{a.Name}」（NameID {a.NameID}，MonsterDex 威脅程度 {ThreatAvoidRules.Name(threat)}，門檻 {ThreatAvoidRules.Name((int)Config.DeepProgressionAvoidThreatLevel)} 以上）");
         return true;
     }
 

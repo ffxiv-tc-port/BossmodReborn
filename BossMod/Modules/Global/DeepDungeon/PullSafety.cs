@@ -11,7 +11,7 @@ public static class DeepDungeonPullSafety
     private const long StaleMs = 2000;
     private const long LogIntervalMs = 10000;
 
-    /// <param name="Threat">深層推進「不主動開高風險怪」判定的 MonsterDex 威脅程度；0＝不是因為這條而不安全。</param>
+    /// <param name="Threat">深層推進「不主動開高風險怪」判定的 MonsterDex 威脅程度，因內建名單＝<see cref="ThreatAvoidRules.Listed"/>；0＝不是因為這條而不安全。</param>
     public sealed record class Entry(ulong Id, string Name, int Floor, int Companions, ulong CompanionKey, string Detail, int Threat = 0);
 
     private static volatile Entry[] _unsafe = [];
@@ -66,6 +66,8 @@ public static class DeepDungeonPullSafety
         }
         if (e.Companions >= UnsafeCompanions)
             Service.Logger.Information($"[DD] 拉怪安全：樓層 {e.Floor}，拉「{e.Name}」（{e.Id:X}）會一起帶上 {e.Companions} 隻沒仇恨的怪（{e.Detail}），回報不安全");
+        else if (e.Threat == ThreatAvoidRules.Listed)
+            Service.Logger.Information($"[DD] 拉怪安全：樓層 {e.Floor}，「{e.Name}」（{e.Id:X}）在內建不主動開打名單，深層推進不主動開打，回報不安全");
         else
             Service.Logger.Information($"[DD] 拉怪安全：樓層 {e.Floor}，「{e.Name}」（{e.Id:X}）是高風險怪（MonsterDex 威脅程度 {ThreatAvoidRules.Name(e.Threat)}），深層推進不主動開打，回報不安全");
     }
@@ -122,7 +124,7 @@ public abstract partial class AutoClear
                     key = key * 31 + m.InstanceID;
                 }
             }
-            var threat = SkipForThreat(t, player) ? GetThreat(t.NameID) : 0;
+            SkipForThreat(t, player, out var threat);
             if (count >= DeepDungeonPullSafety.UnsafeCompanions || threat > 0)
                 _pullUnsafe.Add((t, count, key, threat));
         }

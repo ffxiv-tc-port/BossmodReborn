@@ -567,6 +567,10 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertyDisplay("Deep progression: high-risk means this threat level or above")]
     public DeepProgressionThreat DeepProgressionAvoidThreatLevel = DeepProgressionThreat.Dangerous;
 
+    [PropertyDisplay("Deep progression: also do not start fights with enemies on the built-in avoid list",
+        tooltip: "Needs the deep progression strategy above; works with or without the threat-level setting.\n\nThe list is per floor range: in the Palace of the Dead, flood dragons, nightmare gnats (41-50), palace anzus (71-80), palace worms (81-90), deep palace slimes (111-115), deep palace keds (141-145), deep palace anzus (176 and up) and deep palace wamouras (181 and up); in Heaven-on-High, heavenly jinbas; in Eureka Orthos, Orthos hecteyes, Orthos catoblepas, the Lamia Queen, the Meracydian Clone and the Demi-Cochma. Taken from DeepDungeonHelper's pull rules and checked against MonsterDex's floor lists.\n\nSkipped the same way as above: not picked by automatic targeting, no opening shot, reported as unsafe to WrathCombo. Enemies already attacking you are fought as before.")]
+    public bool DeepProgressionAvoidListed = false;
+
     /// <summary>數值＝MonsterDex 威脅程度編號（沒有 0：預設值由欄位初始式給，消費端另把 &lt;2 當成不避開）。</summary>
     public enum DeepProgressionThreat : byte
     {

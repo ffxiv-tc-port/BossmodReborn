@@ -141,6 +141,9 @@ public static class ThreatAvoidRules
 {
     public const int Unknown = -1;
 
+    /// <summary>不是因為威脅程度、而是在內建不主動開打名單裡（MonsterDex 沒有 5 這一級）。</summary>
+    public const int Listed = 5;
+
     /// <summary>不知道、已經在打你、門檻不合理（&lt;2）一律不避開。</summary>
     public static bool ShouldSkip(int threat, int minLevel, bool alreadyEngaged)
         => !alreadyEngaged && threat >= 1 && minLevel >= 2 && threat >= minLevel;
@@ -151,6 +154,7 @@ public static class ThreatAvoidRules
         2 => "注意",
         3 => "危險",
         4 => "極度危險",
+        Listed => "不主動開打名單",
         _ => "不知道",
     };
 }
