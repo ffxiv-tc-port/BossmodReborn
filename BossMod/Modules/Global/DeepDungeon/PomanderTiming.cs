@@ -12,7 +12,7 @@ public enum PomanderTiming : byte
     FloorStart,
     /// <summary>BOSS 層、進層後的時段內。</summary>
     BossFloorStart,
-    /// <summary>自動前往傳送裝置已經開始走（效果作用在下一層）。</summary>
+    /// <summary>自動前往傳送裝置已經開始走（效果作用在下一層；下一層是 BOSS 層時不用）。</summary>
     ApproachPassage,
     /// <summary>戰鬥外、本層還沒接過戰。</summary>
     BeforeFirstPull,
@@ -27,7 +27,8 @@ public readonly record struct PomanderTimingSituation(
     bool EngagedThisFloor,
     bool HarmfulEnchantment,
     bool BeneficialEnchantment,
-    bool ItemPenalty);
+    bool ItemPenalty,
+    bool NextFloorIsBoss = false);
 
 /// <summary>一個魔陶器槽位的當幀內容。</summary>
 public readonly record struct PomanderSlotView(PomanderID Id, byte Count, bool Usable, bool Active);
@@ -66,7 +67,7 @@ public static class PomanderTimingRules
         PomanderTiming.BossFloorStart => s.BossFloor && s.InEntryWindow,
         PomanderTiming.FloorStart => !s.BossFloor && s.InEntryWindow
             && (!IsSerenity(p) || s.HarmfulEnchantment && !s.BeneficialEnchantment),
-        PomanderTiming.ApproachPassage => !s.BossFloor && s.WalkingToPassage,
+        PomanderTiming.ApproachPassage => !s.BossFloor && !s.NextFloorIsBoss && s.WalkingToPassage,
         PomanderTiming.BeforeFirstPull => !s.InCombat && !s.EngagedThisFloor && !(s.BossFloor && NotForBossFloor(p)),
         _ => false,
     };

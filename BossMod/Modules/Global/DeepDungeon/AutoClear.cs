@@ -2929,7 +2929,8 @@ public abstract partial class AutoClear : ZoneModule
             EngagedThisFloor: _timedEngaged,
             HarmfulEnchantment: harmful,
             BeneficialEnchantment: beneficial,
-            ItemPenalty: itemPenalty);
+            ItemPenalty: itemPenalty,
+            NextFloorIsBoss: PomanderProgressionRules.IsBossFloor(Palace.Floor + 1, Palace.DungeonId == DeepDungeonState.DungeonType.PT));
 
         // 數量不足 3 的槽位也放進來：PomanderTimingRules.Pick 自己會跳過，深層推進要看得到。
         Span<PomanderSlotView> slots = stackalloc PomanderSlotView[DeepDungeonState.NumPomanderSlots];

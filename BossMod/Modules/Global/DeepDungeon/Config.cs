@@ -783,7 +783,7 @@ public sealed class AutoDDConfig : ConfigNode
     {
         PomanderTiming.BossFloorStart => Loc.T("DD_PomanderTimingBoss", "When you enter a boss floor"),
         PomanderTiming.FloorStart => Loc.T("DD_PomanderTimingFloor", "Right after entering a floor (Serenity: only when the floor has a harmful enchantment)"),
-        PomanderTiming.ApproachPassage => Loc.T("DD_PomanderTimingPassage", "When \"walk to the Cairn of Passage\" starts walking there (the effect is on the next floor)"),
+        PomanderTiming.ApproachPassage => Loc.T("DD_PomanderTimingPassage", "When \"walk to the Cairn of Passage\" starts walking there (the effect is on the next floor; not when the next floor is a boss floor)"),
         PomanderTiming.BeforeFirstPull => Loc.T("DD_PomanderTimingPull", "Out of combat, before your first fight on the floor"),
         _ => "",
     };
