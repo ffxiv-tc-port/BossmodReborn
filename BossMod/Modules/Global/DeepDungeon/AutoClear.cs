@@ -44,6 +44,7 @@ enum SID : uint
     ItemPenalty = 1094,
     // 1549 只擋魔石／亞靈複製體；1094（禁止使用道具）擋的是道具與特殊道具那一層。
     MagicitePenalty = 1549,
+    DemicloneForbidden = 3489, // 禁止亞靈複製體
 
     PhysicalDamageUp = 53,
     DamageUp = 61,
@@ -3341,6 +3342,7 @@ public abstract partial class AutoClear : ZoneModule
         UpdateBossFightLog(player, true);
         UpdatePotions(player, hints);
         UpdateBossFloorPomanders(player, hints, _healPushing || _regenPushing);
+        UpdateStagedMagicite(player, hints);
     }
 
     private byte _potionBossLoggedFloor = 255;
@@ -3365,6 +3367,7 @@ public abstract partial class AutoClear : ZoneModule
         UpdatePomanderTimedUse(player, hints);
         UpdateTacticalPomanders(player, hints);
         UpdateBossFloorPomanders(player, hints, _timedPushedThisFrame || _healPushing || _regenPushing);
+        UpdateStagedMagicite(player, hints);
 
         if (Palace.IsBossFloor || BetweenFloors)
         {
@@ -3609,7 +3612,7 @@ public abstract partial class AutoClear : ZoneModule
         // 身上有「禁止使用道具」(1094) 或「禁用魔石」(1549) 任一時不送。
         // ⚠️ ActionType.Magicite 的 id 是「槽位 + 1」（註冊的是 1..3），
         //    ActionManagerEx 會再減回 0 基底交給 UseStone。
-        if (Config.AutoUseMagiciteWhenCapped && !isStunned && magiciteSlotToSpend is int mslot
+        if (Config.AutoUseMagiciteWhenCapped && !isStunned && magiciteSlotToSpend is int mslot && !_stagedMagicitePushedThisFrame
             && player.FindStatus((uint)SID.ItemPenalty) == null && player.FindStatus((uint)SID.MagicitePenalty) == null)
         {
             var kind = Palace.Magicite[mslot];

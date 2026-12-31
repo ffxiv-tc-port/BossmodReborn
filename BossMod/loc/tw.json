@@ -10223,6 +10223,12 @@
   "Deep progression: Pomander of Intuition when what you hold covers the rest of this set of ten floors": {
     "message": "深層推進：存量撐得到本組剩下的層數時就用「魔陶器：感知寶藏」"
   },
+  "Deep progression: Heaven-on-High, use one magicite per normal floor in the final stage": {
+    "message": "深層推進：天之御柱最後階段每個一般層用一顆魔石"
+  },
+  "Needs the deep progression strategy above. On each normal floor of the final stage, one Ifrit, Titan or Garuda you hold is used while the Cairn of Passage is not yet active, to clear the floor faster. Odin is never used here; it is kept for the boss.\n\nOnly one per floor: a magicite used any other way on that floor (by you, or to open a silver coffer) counts. Not used under Item Penalty or Magicite Penalty, or while transformed.\n\nOff by default: it spends magicite that could otherwise be saved for the boss floor.": {
+    "message": "需要先開啟上面的「深層推進策略：越接近終點越早用魔陶器」。最後階段的每個一般層，在下一層傳送點還沒開啟前，用一顆持有的伊弗利特、泰坦或迦樓羅的魔石，讓本層清得更快。奧汀的魔石不在這裡用，留給首領。\n\n每層只用一顆：本層用其他方式用掉的魔石（你自己用的、或為了開銀寶箱騰位置）也算。身上有「禁止使用道具」或「禁用魔石」時、變身中不使用。\n\n預設關：會用掉原本可以留到首領層的魔石。"
+  },
   "Needs the deep progression strategy above, and Pomander of Intuition (Protomander of Intuition) ticked under \"Use one at the right moment when you hold three\". Right after entering a normal floor, one is used even with fewer than three when what you hold is at least the number of normal floors left in this set of ten (up to the end floor), so none is left over when the set ends.\n\nOff by default: it only helps when you are hunting the Accursed Hoard.": {
     "message": "需要開啟上面的深層推進策略，並在「拿滿 3 個時，在適合的時機自動用掉一個」裡勾選「魔陶器：感知寶藏」（「魔科學器：感知寶藏」）。剛進一般層時，只要存量不少於本組（十層一組，算到終點為止）剩下的一般層數，即使不到 3 個也用一個，免得這一組結束時還有剩。\n\n預設關：只有在找埋藏的寶藏時才有幫助。"
   },
@@ -10276,6 +10282,12 @@
   },
   "Boss floors: during the fight, only while the boss has at least this much HP (%)": {
     "message": "首領層：戰鬥中只在首領 HP 不低於此值時使用（%）"
+  },
+  "Boss floors: Eureka Orthos, summon a demiclone once the fight starts": {
+    "message": "首領層：正統優雷卡開打後叫出亞靈複製體"
+  },
+  "Separate from the boss-floor pomanders above: it does not need \"Allow automatic pomander use\", and the floor setting above does not apply (every Eureka Orthos boss floor).\n\nOnce you are fighting the boss, one demiclone you hold is summoned: Unei first, then the Onion Knight, then Doga. At most one per floor, and none while one of yours is already out.\n\nNot used under Item Penalty, Magicite Penalty or Demiclone Forbidden, while transformed, or within 10 seconds of a demiclone being used.": {
+    "message": "與上面的首領層魔陶器分開：不需要「允許自動使用魔陶器／魔科學器」，上面的層數設定也不適用（正統優雷卡每個首領層都會用）。\n\n和首領開打後，從持有的亞靈複製體叫出一個：先「烏內亞靈複製體」，其次「洋蔥騎士亞靈複製體」，最後「多加亞靈複製體」。每層最多一個，場上已經有你的亞靈複製體時不叫。\n\n身上有「禁止使用道具」「禁用魔石」或「禁止亞靈複製體」時、變身中、或任何亞靈複製體剛用過 10 秒內不使用。"
   },
   "Before the pull the HP is not checked. 20 keeps pomanders out of floor 180's last stretch (Ecliptic Meteor starts at 15%), where every second of attacking counts.": {
     "message": "開打前不看首領 HP。20 會避開 180 層最後一段（首領 15% 起開始放黃道隕石），那時每一秒都要拿來輸出。"

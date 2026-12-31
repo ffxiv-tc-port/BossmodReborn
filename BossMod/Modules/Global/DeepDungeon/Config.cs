@@ -539,6 +539,11 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertySlider(0, 100)]
     public int BossFloorPomanderMinBossHP = 20;
 
+    // 新功能＝預設關
+    [PropertyDisplay("Boss floors: Eureka Orthos, summon a demiclone once the fight starts",
+        tooltip: "Separate from the boss-floor pomanders above: it does not need \"Allow automatic pomander use\", and the floor setting above does not apply (every Eureka Orthos boss floor).\n\nOnce you are fighting the boss, one demiclone you hold is summoned: Unei first, then the Onion Knight, then Doga. At most one per floor, and none while one of yours is already out.\n\nNot used under Item Penalty, Magicite Penalty or Demiclone Forbidden, while transformed, or within 10 seconds of a demiclone being used.")]
+    public bool BossFloorDemiclone = false;
+
     [PropertyDisplay("Only flag must-interrupt casts on normal floors",
         tooltip: "BMR tells your rotation (its own, or WrathCombo through IPC) which enemy casts should be interrupted. With this on, on normal floors only the casts that cannot be dodged or stall the fight are flagged (for example Infatuation, Horrisonous Blast, Mucin, Void Blizzard); casts you can walk out of or avoid with line of sight are left alone so the interrupt is ready for the ones that matter.\n\nBoss floors are unchanged. This only changes what BMR flags; whether your rotation plugin follows the flags is up to that plugin.\n\nWrathCombo's deep dungeon selective interrupt option only filters while this is on and this module is running; otherwise it interrupts as usual.")]
     public bool DeepDungeonSelectiveInterrupt = false;
@@ -576,6 +581,10 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertyDisplay("Deep progression: Pomander of Intuition when what you hold covers the rest of this set of ten floors",
         tooltip: "Needs the deep progression strategy above, and Pomander of Intuition (Protomander of Intuition) ticked under \"Use one at the right moment when you hold three\". Right after entering a normal floor, one is used even with fewer than three when what you hold is at least the number of normal floors left in this set of ten (up to the end floor), so none is left over when the set ends.\n\nOff by default: it only helps when you are hunting the Accursed Hoard.")]
     public bool DeepProgressionIntuitionCeiling = false;
+
+    [PropertyDisplay("Deep progression: Heaven-on-High, use one magicite per normal floor in the final stage",
+        tooltip: "Needs the deep progression strategy above. On each normal floor of the final stage, one Ifrit, Titan or Garuda you hold is used while the Cairn of Passage is not yet active, to clear the floor faster. Odin is never used here; it is kept for the boss.\n\nOnly one per floor: a magicite used any other way on that floor (by you, or to open a silver coffer) counts. Not used under Item Penalty or Magicite Penalty, or while transformed.\n\nOff by default: it spends magicite that could otherwise be saved for the boss floor.")]
+    public bool DeepProgressionMagicite = false;
 
     [PropertyDisplay("Deep progression: do not start fights with high-risk enemies",
         tooltip: "Needs the deep progression strategy above. The threat level comes from a built-in table made from MonsterDex's data; for enemies not in the table, the MonsterDex plugin is asked if it is loaded. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If an enemy has no threat level in the table or from MonsterDex, it is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.")]

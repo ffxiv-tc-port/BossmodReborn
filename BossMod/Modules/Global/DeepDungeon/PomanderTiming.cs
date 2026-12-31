@@ -122,3 +122,50 @@ public static class TacticalPomanderRules
     /// <summary>有存量、遊戲說可用、身上還沒生效（生效後會保留到觸發，所以早用不浪費）。</summary>
     public static bool RaisingWanted(in PomanderSlotView raising) => raising.Count > 0 && raising.Usable && !raising.Active;
 }
+
+/// <summary>魔石／亞靈複製體「在特定時機用一個」的判斷（溢出騰位置那條在 AutoClear 本體）。</summary>
+/// <remarks>槽位內容＝型別編號：天之御柱 1..4＝伊弗利特／泰坦／迦樓羅／奧汀；正統優雷卡 1..3＝烏內／多加／洋蔥騎士；0＝空。</remarks>
+public static class MagiciteStageRules
+{
+    public const byte HohOdin = 4;
+    public const byte EoUnei = 1, EoDoga = 2, EoOnion = 3;
+
+    // 首領層召喚順序：烏內（補血）→ 洋蔥騎士 → 多加
+    private static readonly byte[] BossDemicloneOrder = [EoUnei, EoOnion, EoDoga];
+
+    public static int HeldCount(ReadOnlySpan<byte> magicite)
+    {
+        var n = 0;
+        foreach (var k in magicite)
+            if (k != 0)
+                ++n;
+        return n;
+    }
+
+    /// <summary>天之御柱最後階段的一般層：通道還沒開、本層還沒用過任何一顆。</summary>
+    public static bool HohFloorClearWanted(bool finalStage, bool bossFloor, bool passageOpen, bool usedThisFloor)
+        => finalStage && !bossFloor && !passageOpen && !usedThisFloor;
+
+    /// <summary>第一個伊弗利特／泰坦／迦樓羅的槽位；奧汀不在這裡用（留給首領）。沒有回 null。</summary>
+    public static int? PickHohFloorClear(ReadOnlySpan<byte> magicite)
+    {
+        for (var i = 0; i < magicite.Length; ++i)
+            if (magicite[i] is >= 1 and < HohOdin)
+                return i;
+        return null;
+    }
+
+    /// <summary>正統優雷卡首領層、戰鬥中、首領還活著、本層還沒用過、場上沒有我方的複製體、身上沒有「禁止亞靈複製體」。</summary>
+    /// <remarks>每層最多一個：刻意不在複製體消失後補叫，免得一場首領戰吃光三格。</remarks>
+    public static bool BossDemicloneWanted(bool bossFloor, bool inCombat, bool bossAlive, bool usedThisFloor, bool friendlyPresent, bool forbidden)
+        => bossFloor && inCombat && bossAlive && !usedThisFloor && !friendlyPresent && !forbidden;
+
+    public static int? PickBossDemiclone(ReadOnlySpan<byte> magicite)
+    {
+        foreach (var want in BossDemicloneOrder)
+            for (var i = 0; i < magicite.Length; ++i)
+                if (magicite[i] == want)
+                    return i;
+        return null;
+    }
+}
