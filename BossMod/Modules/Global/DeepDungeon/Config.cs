@@ -503,6 +503,14 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertySlider(0, 100)]
     public int WitchingHP = 60;
 
+    [PropertyDisplay("Eureka Orthos: use Protomander of Storms only when several enemies are attacking you",
+        tooltip: "Needs \"Allow automatic pomander use\".\n\nStorms brings every enemy on the floor down to single-digit HP. With this on, it is no longer used before the first fight of a floor (even if ticked under \"Use one at the right moment when you hold three\"); instead, in combat on a normal floor, one is used when at least the number of enemies set below are on your enmity list. After one is used, none is used for 30 seconds.\n\nNever used on boss floors, while transformed, or under item penalty, or within 10 seconds of you using a pomander yourself.")]
+    public bool UseStormsWhenSwarmed = false;
+
+    [PropertyDisplay("Protomander of Storms: at least this many enemies on your enmity list")]
+    [PropertySlider(2, 6)]
+    public int StormsMinEnemies = 3;
+
     [PropertyDisplay("Use a Pomander of Raising as soon as you have one and it is not active",
         tooltip: "Needs \"Allow automatic pomander use\".\n\nOnce Raising is active it stays until it triggers, so using it early does not waste it. Works on any floor the module is running on (Protomander of Raising in Eureka Orthos), not while transformed or under item penalty.\n\nIn a party, Raising revives the first party member who falls, which may not be you. You also keep one fewer Raising in hand to make room when a gold coffer holds a fourth.")]
     public bool KeepRaisingActive = false;

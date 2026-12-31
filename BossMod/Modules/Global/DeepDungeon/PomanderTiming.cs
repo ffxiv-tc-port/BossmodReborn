@@ -114,6 +114,11 @@ public static class TacticalPomanderRules
             && (hpPercent <= 0 || maxHP > 0 && (long)curHP * 100 < (long)maxHP * hpPercent)
             && witching.Count > 0 && witching.Usable && !witching.Active;
 
+    /// <summary>大漩渦（只有正統優雷卡）：非 BOSS 層、交戰中、仇恨列表裡的敵人 ≥ <paramref name="minEnemies"/>、有可用的存量。</summary>
+    /// <remarks>效果作用於整層的敵人，所以不看距離。</remarks>
+    public static bool StormsWanted(bool bossFloor, bool inCombat, int enemiesOnPlayer, int minEnemies, in PomanderSlotView storms)
+        => !bossFloor && inCombat && minEnemies > 0 && enemiesOnPlayer >= minEnemies && storms.Count > 0 && storms.Usable && !storms.Active;
+
     /// <summary>有存量、遊戲說可用、身上還沒生效（生效後會保留到觸發，所以早用不浪費）。</summary>
     public static bool RaisingWanted(in PomanderSlotView raising) => raising.Count > 0 && raising.Usable && !raising.Active;
 }

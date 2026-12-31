@@ -9698,6 +9698,15 @@
   "Pomander of Witching: only when your HP is below this (%, 0 = at any HP)": {
     "message": "形態變化：只在 HP 低於多少時使用（%，0＝不看血量）"
   },
+  "Eureka Orthos: use Protomander of Storms only when several enemies are attacking you": {
+    "message": "正統優雷卡：被多隻敵人圍攻時才用「魔科學器：大漩渦」"
+  },
+  "Needs \"Allow automatic pomander use\".\n\nStorms brings every enemy on the floor down to single-digit HP. With this on, it is no longer used before the first fight of a floor (even if ticked under \"Use one at the right moment when you hold three\"); instead, in combat on a normal floor, one is used when at least the number of enemies set below are on your enmity list. After one is used, none is used for 30 seconds.\n\nNever used on boss floors, while transformed, or under item penalty, or within 10 seconds of you using a pomander yourself.": {
+    "message": "需要先開啟「允許自動使用魔陶器／魔科學器」。\n\n大漩渦會把本層所有敵人的 HP 降到個位數。開啟後不再於本層第一場戰鬥前使用（即使在「拿滿 3 個時，在適合的時機自動用掉一個」裡有勾選）；改為在一般層戰鬥中、仇恨列表裡的敵人達到下面設定的數量時用一個。用過之後 30 秒內不再使用。\n\nBOSS 層、變身中、禁止使用道具時不使用；你自己手動用過魔陶器後 10 秒內也不使用。"
+  },
+  "Protomander of Storms: at least this many enemies on your enmity list": {
+    "message": "大漩渦：仇恨列表裡的敵人至少幾隻"
+  },
   "In your own recordings, being targeted by 3 or more enemies happened about 50 times in 20 hours; with HP below 60% it was 7 times, which are the ones that actually hurt. Witching only stacks up to 3, so using it every time would run out quickly.": {
     "message": "在你自己的錄影裡，20 小時內被 3 隻以上敵人盯上約 50 次；其中 HP 曾低於 60% 的有 7 次，也就是真的被打痛的那幾次。形態變化最多只能存 3 個，每次都用很快就會用完。"
   },

@@ -2949,6 +2949,9 @@ public abstract partial class AutoClear : ZoneModule
         Span<bool> enabled = stackalloc bool[kinds.Length];
         for (var i = 0; i < kinds.Length; ++i)
             enabled[i] = kinds[i] && !_pomanderGiveUp.Contains((PomanderID)i);
+        // 「大漩渦改成被圍時才用」開著時，戰前不用（交給戰況魔陶器）
+        if (Config.UseStormsWhenSwarmed && (int)PomanderID.ProtoStorms < enabled.Length)
+            enabled[(int)PomanderID.ProtoStorms] = false;
 
         var pick = timedOn ? PomanderTimingRules.Pick(situation, slots, enabled) : PomanderID.None;
         var progression = default(ProgressionSituation);
@@ -3118,6 +3121,9 @@ public abstract partial class AutoClear : ZoneModule
     private DateTime _raisingCountChangedAt;
     // 這一波被圍已經用掉一個形態變化：同一波不再用第二個，盯上的敵人數掉到門檻以下才重新起算
     private bool _witchingUsedThisSwarm;
+    // 大漩渦用成功後 30 秒內不再用（同一波的殘血敵人很快就會倒）
+    private static readonly TimeSpan StormsCooldown = TimeSpan.FromSeconds(30);
+    private DateTime _stormsUsedAt;
 
     // 節流形狀與 ShouldAttemptTimedPomander 相同（3 秒一次、連續 3 次數量沒變就本層放棄、放棄名單共用），狀態各自一份
     private bool ShouldAttemptTacticalPomander(PomanderID p)
@@ -3154,6 +3160,19 @@ public abstract partial class AutoClear : ZoneModule
         return n;
     }
 
+    private static int CountAggroedEnemies(AIHints hints)
+    {
+        var n = 0;
+        var count = hints.PotentialTargets.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var a = hints.PotentialTargets[i].Actor;
+            if (a.AggroPlayer && !a.IsDeadOrDestroyed)
+                ++n;
+        }
+        return n;
+    }
+
     private void UpdateTacticalPomanders(Actor player, AIHints hints)
     {
         var now = World.CurrentTime;
@@ -3166,7 +3185,7 @@ public abstract partial class AutoClear : ZoneModule
             _tacticalPushedCount = 0;
             _witchingUsedThisSwarm = false;
         }
-        if (!Config.AllowPomander || !Config.UseWitchingWhenSwarmed && !Config.KeepRaisingActive || Palace.Floor == 0 || BetweenFloors)
+        if (!Config.AllowPomander || !Config.UseWitchingWhenSwarmed && !Config.KeepRaisingActive && !Config.UseStormsWhenSwarmed || Palace.Floor == 0 || BetweenFloors)
             return;
 
         var eo = Palace.DungeonId == DeepDungeonState.DungeonType.EO;
@@ -3193,6 +3212,8 @@ public abstract partial class AutoClear : ZoneModule
                 Service.Logger.Information($"[DD] 戰況魔陶器：「{PomanderLogName(_tacticalAttemptKind)}」已使用（數量 {_tacticalPushedCount}→{c}），樓層 {Palace.Floor}。");
                 if (_tacticalAttemptKind == witchingId)
                     _witchingUsedThisSwarm = true;
+                else if (_tacticalAttemptKind == PomanderID.ProtoStorms)
+                    _stormsUsedAt = now;
                 _tacticalAttemptKind = PomanderID.None;
                 _tacticalAttempts = 0;
                 _tacticalPushedCount = 0;
@@ -3200,6 +3221,9 @@ public abstract partial class AutoClear : ZoneModule
         }
 
         var enemies = Config.UseWitchingWhenSwarmed ? CountEnemiesOnPlayerInWitchingRange(player, hints) : 0;
+        var stormsOn = Config.UseStormsWhenSwarmed && eo;
+        var storms = stormsOn ? Palace.GetPomanderState(PomanderID.ProtoStorms) : default;
+        var stormsEnemies = stormsOn ? CountAggroedEnemies(hints) : 0;
         if (enemies < Config.WitchingMinEnemies)
             _witchingUsedThisSwarm = false;
 
@@ -3219,6 +3243,10 @@ public abstract partial class AutoClear : ZoneModule
             && TacticalPomanderRules.WitchingWanted(Palace.IsBossFloor, player.InCombat, enemies, Config.WitchingMinEnemies, player.HPMP.CurHP, player.HPMP.MaxHP, Config.WitchingHP,
                 new PomanderSlotView(witchingId, witching.Count, witching.Usable, witching.Active)))
             pick = witchingId;
+        else if (stormsOn && now >= _stormsUsedAt + StormsCooldown && !_pomanderGiveUp.Contains(PomanderID.ProtoStorms)
+            && TacticalPomanderRules.StormsWanted(Palace.IsBossFloor, player.InCombat, stormsEnemies, Config.StormsMinEnemies,
+                new PomanderSlotView(PomanderID.ProtoStorms, storms.Count, storms.Usable, storms.Active)))
+            pick = PomanderID.ProtoStorms;
         else if (Config.KeepRaisingActive && !_pomanderGiveUp.Contains(raisingId) && now >= _raisingCountChangedAt + RaisingSettle
             && TacticalPomanderRules.RaisingWanted(new PomanderSlotView(raisingId, raising.Count, raising.Usable, raising.Active)))
             pick = raisingId;
@@ -3239,6 +3267,8 @@ public abstract partial class AutoClear : ZoneModule
         var hpPct = player.HPMP.MaxHP > 0 ? player.HPMP.CurHP * 100 / player.HPMP.MaxHP : 0;
         Service.Logger.Information(pick == witchingId
             ? $"[DD] 戰況魔陶器：送出「{PomanderLogName(pick)}」第 {_tacticalAttempts}/{SpecialItemMaxAttempts} 次；盯上你的敵人 {enemies} 隻（{TacticalPomanderRules.WitchingRange:f0} 碼內，門檻 {Config.WitchingMinEnemies}）、HP {hpPct}%（門檻 {(Config.WitchingHP > 0 ? $"{Config.WitchingHP}%" : "不看")}）、存量 {witching.Count}、樓層 {Palace.Floor}"
+            : pick == PomanderID.ProtoStorms
+            ? $"[DD] 戰況魔陶器：送出「{PomanderLogName(pick)}」第 {_tacticalAttempts}/{SpecialItemMaxAttempts} 次；仇恨列表裡的敵人 {stormsEnemies} 隻（門檻 {Config.StormsMinEnemies}）、存量 {storms.Count}、樓層 {Palace.Floor}"
             : $"[DD] 戰況魔陶器：送出「{PomanderLogName(pick)}」第 {_tacticalAttempts}/{SpecialItemMaxAttempts} 次；身上沒有生效中的復生、存量 {raising.Count}、樓層 {Palace.Floor}、戰鬥中={player.InCombat}");
         hints.ActionsToExecute.Push(new ActionID(ActionType.Pomander, (uint)pick), null, ActionQueue.Priority.VeryHigh);
         _timedPushedThisFrame = true;
