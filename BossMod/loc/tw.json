@@ -4391,6 +4391,12 @@
   "Potion advisor: keep this many deep dungeon potions for manual use": {
     "message": "喝藥判斷模組：保留這麼多瓶深層迷宮專屬藥水給手動使用"
   },
+  "Potion advisor: tell me in chat when this few potions are left (0 = off)": {
+    "message": "喝藥判斷模組：剩下這麼少時在聊天欄提示（0＝關）"
+  },
+  "Right after the advisor drinks a deep dungeon potion or a healing potion, if this many or fewer of that kind are left, a line is printed in chat. Healing potions are counted together (Max / Hyper / Super, NQ and HQ). At most once per kind for each set of ten floors.\n\nOnly a notice: drinking and the run carry on as usual.": {
+    "message": "喝藥判斷模組剛喝掉一瓶深層迷宮專屬藥水或治療劑後，該類剩下的數量在這個值以下時，在聊天欄印一行提示。治療劑合併計算（頂級／聖級／上級治療劑，含 HQ）。每 10 層一組、每類最多提示一次。\n\n只是提示：喝藥與攻略照常進行。"
+  },
   "The advisor does not drink the deep dungeon potion when you have this many or fewer left. 0 = it may use all of them.": {
     "message": "剩下的深層迷宮專屬藥水不多於此數量時，判斷模組不會自動喝。0＝可以全部用掉。"
   },

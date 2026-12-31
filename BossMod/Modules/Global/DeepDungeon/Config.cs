@@ -906,6 +906,12 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertySlider(0, 20)]
     public int RegenPotionReserve = 0;
 
+    // 新功能＝預設 0（關）
+    [PropertyDisplay("Potion advisor: tell me in chat when this few potions are left (0 = off)",
+        tooltip: "Right after the advisor drinks a deep dungeon potion or a healing potion, if this many or fewer of that kind are left, a line is printed in chat. Healing potions are counted together (Max / Hyper / Super, NQ and HQ). At most once per kind for each set of ten floors.\n\nOnly a notice: drinking and the run carry on as usual.")]
+    [PropertySlider(0, 20)]
+    public int PotionLowStockNotice = 0;
+
     // 首領層三個門檻是新欄位：缺鍵的既有設定檔拿到這裡的初始值；取與上面對應欄位的較大者，只會更早喝。
     [PropertyDisplay("Potion advisor: on boss floors, drink the deep dungeon potion below this HP (%)",
         tooltip: "Boss floors use the higher of this and the normal threshold above, so the deep dungeon potion goes in earlier during a boss fight instead of being saved.\n\nNeeds \"also drink the deep dungeon's own potions\".")]

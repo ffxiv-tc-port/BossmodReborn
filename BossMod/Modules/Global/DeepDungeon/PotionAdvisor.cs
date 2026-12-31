@@ -340,6 +340,13 @@ public abstract partial class AutoClear
             if (!_healPushing)
             {
                 ++_potHealCount;
+                if (Config.PotionLowStockNotice > 0 && !_lowHealNoticed)
+                {
+                    var total = 0;
+                    foreach (var c in HealPotionCandidates)
+                        total += inv->GetInventoryItemCount(c.ID % 1000000u, c.ID >= 1000000u, false, false);
+                    _lowHealNoticed = NoticeLowPotionStock("治療劑", total - 1);
+                }
                 if (topUpHeal)
                 {
                     ++_fightTopUpCount;
@@ -360,6 +367,8 @@ public abstract partial class AutoClear
             if (!_regenPushing)
             {
                 ++_potRegenCount;
+                if (Config.PotionLowStockNotice > 0 && !_lowRegenNoticed)
+                    _lowRegenNoticed = NoticeLowPotionStock(regenAid.Name(), regenCount - 1);
                 if (topUpRegen)
                 {
                     ++_fightTopUpCount;
@@ -394,6 +403,20 @@ public abstract partial class AutoClear
     }
 
     private DateTime _topUpShortLoggedFor;
+
+    // 區域模組換 CFC（每 10 層一組）就重建 ⇒ 每組每種最多提示一次
+    private bool _lowRegenNoticed, _lowHealNoticed;
+
+    /// <summary>剩餘量（不含這次喝掉的）到門檻以下就在聊天欄提示；回傳是否提示了。</summary>
+    private bool NoticeLowPotionStock(string name, int remaining)
+    {
+        if (remaining > Config.PotionLowStockNotice)
+            return false;
+        remaining = Math.Max(0, remaining);
+        Service.ChatGui.Print($"[BMR] 深層迷宮：{name}只剩 {remaining} 瓶（自動喝藥照常，不會停下）。");
+        Service.Logger.Information($"[DD] 低存量提示：{name}剩 {remaining} 瓶（門檻 {Config.PotionLowStockNotice}），樓層 {Palace.Floor}");
+        return true;
+    }
 
     private static string HitName(uint aid) => new ActionID(ActionType.Spell, aid).Name();
 
