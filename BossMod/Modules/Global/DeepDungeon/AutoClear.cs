@@ -657,6 +657,7 @@ public abstract partial class AutoClear : ZoneModule
         _hoardFound = false;
         _pullLoggedFloor = 255;
         _lastTargetCorrection = default;
+        _lastPriorityTarget = default;
         _openerLoggedFloor = 255;
         _aggroAvoidLoggedFloor = 255;
         _aggroCrossLoggedFloor = 255;
@@ -3706,6 +3707,8 @@ public abstract partial class AutoClear : ZoneModule
         //    輸出與跟著目標走的走位一起指過去，把原本還沒醒的那隻也拉起來 ＝ 同時引戰多隻。
         if (CorrectTargetToAggroedEnemy(player, hints))
             return;
+        if (PrioritizeAggroedEnemy(player, hints))
+            return;
 
         // 🔴 開怪第一擊也必須放在提早返回之前，而且刻意不放在 TryPullTarget 裡：
         //    TryPullTarget 只有在「玩家手上沒有敵性目標」的那些幀才跑得到（下面那個提早返回
@@ -3989,6 +3992,52 @@ public abstract partial class AutoClear : ZoneModule
                 $"（OID {best.OID:X}、距離 {bestDist:f1}y）。");
         }
 
+        return true;
+    }
+
+    /// <summary>上一次「仇恨優先序」換目標的配對（InstanceID），只用來一次事件印一行。</summary>
+    private (ulong From, ulong To) _lastPriorityTarget;
+
+    /// <summary>
+    /// 正在打的目標之外，自己仇恨列表裡、射程內有即死／遠程類的怪 ⇒ 先打類別最高、剩餘 HP 最低的那隻（Config.PrioritizeAggroedThreats）。
+    /// </summary>
+    /// <remarks>候選只取 AggroPlayer（自己的仇恨列表），不碰沒仇恨的怪、不碰別人在打的怪；射程外照舊由既有邏輯處理。</remarks>
+    private bool PrioritizeAggroedEnemy(Actor player, AIHints hints)
+    {
+        if (!Config.PrioritizeAggroedThreats || Palace.IsBossFloor || Palace.Floor == 0)
+            return false;
+        if (World.Actors.Find(player.TargetID) is not Actor current || current.IsAlly || current.IsDeadOrDestroyed || !(current.AggroPlayer || current.InCombat))
+            return false;
+
+        int floor = Palace.Floor;
+        var currentRank = MobTraitsData.Priority(current.NameID, floor);
+        var range = player.Role is Role.Melee or Role.Tank ? AggroPriorityRules.MeleeRange : AggroPriorityRules.RangedRange;
+        Actor? best = null;
+        var bestRank = MobAggroPriority.Normal;
+        uint bestHp = uint.MaxValue;
+        var bestId = ulong.MaxValue;
+        var count = hints.PotentialTargets.Count;
+        for (var i = 0; i < count; ++i)
+        {
+            var c = hints.PotentialTargets[i].Actor;
+            if (!c.AggroPlayer || c.IsDeadOrDestroyed || c.InstanceID == current.InstanceID || player.DistanceToHitbox(c) > range)
+                continue;
+            var rank = MobTraitsData.Priority(c.NameID, floor);
+            if (!AggroPriorityRules.Outranks(rank, currentRank) || best != null && !AggroPriorityRules.Better(rank, c.HPMP.CurHP, c.InstanceID, bestRank, bestHp, bestId))
+                continue;
+            (best, bestRank, bestHp, bestId) = (c, rank, c.HPMP.CurHP, c.InstanceID);
+        }
+        if (best == null)
+            return false;
+
+        hints.ForcedTarget = best;
+        if (_lastPriorityTarget != (current.InstanceID, best.InstanceID))
+        {
+            _lastPriorityTarget = (current.InstanceID, best.InstanceID);
+            Service.Logger.Information(
+                $"[DD] 仇恨優先序：樓層 {floor}，目標「{current.Name}」（NameID {current.NameID}、{currentRank}）改為「{best.Name}」" +
+                $"（NameID {best.NameID}、{bestRank}、HP {bestHp}、距離 {player.DistanceToHitbox(best):f1}y，射程 {range:f0}y）。");
+        }
         return true;
     }
 
