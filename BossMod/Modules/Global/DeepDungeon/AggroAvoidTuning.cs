@@ -216,7 +216,7 @@ public abstract partial class AutoClear
             Service.Logger.Information(
                 $"[DD] 仇恨迴避本層摘要：樓層 {_aggroSumFloor}，進範圍 {AggroKindCounts(_aggroSumEntered)}；" +
                 $"被發現 {AggroKindCounts(_aggroSumSpotted)}（另有變身中 {_aggroSumSpottedTransformed}；逐行記了 {_aggroSumSpottedLogged}）；" +
-                $"已在範圍內改成不准更深 {_aggroSumShrunk} 次、先往外退 {_aggroSumRetreat} 次（退出去 {_aggroSumRetreatDone}）；放寬邊距 {_aggroSumRelax} 次、讓路 {_aggroSumYield} 次（其中 10 秒兜底 {_aggroSumFallback}）、" +
+                $"已在範圍內改成不准更深 {_aggroSumShrunk} 次、先往外退 {_aggroSumRetreat} 次（退出去 {_aggroSumRetreatDone}）、引開擋路的怪 {_aggroSumPull} 次（打起來 {_aggroSumPullDone}）；放寬邊距 {_aggroSumRelax} 次、讓路 {_aggroSumYield} 次（其中 10 秒兜底 {_aggroSumFallback}）、" +
                 $"不是被形狀擋住而沒放寬的停頓 {_aggroSumUnattributed} 次；目標被蓋住而照舊走進去 {_aggroSumCoverSkipIds.Count} 個、" +
                 $"延後的寶箱／光點 {_aggroSumPostponed.Count} 個、在傳送裝置旁等怪走開 {_aggroSumPassageWaits} 次（逾時 {_aggroSumPassageTimeouts}）。");
         }
@@ -230,6 +230,7 @@ public abstract partial class AutoClear
         _aggroSumRetreat = _aggroSumRetreatDone = 0;
         _aggroRetreat = default;
         _aggroRetreatManualAt = default;
+        ResetAggroPull();
 
         _aggroNoticed.Clear();
         _aggroTargetedAt.Clear();

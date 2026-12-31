@@ -198,8 +198,8 @@ public abstract partial class AutoClear
             if (v > 0f)
                 continue;
             inside = true;
-            // 目標或下一個門口在同一隻的範圍裡＝非走進去不可，退出來只會再走進去。
-            coversGoal |= _aggroTravelDoor is WPos door && AggroShapeAt(a, radius, inPotd, door) <= 0f || AggroCovers(a, radius, inPotd, coffer) || AggroCovers(a, radius, inPotd, passage) || AggroCovers(a, radius, inPotd, hoardLight);
+            // 目標或下一個門口在同一隻的範圍裡＝非走進去不可，退出來只會再走進去（會引開或等空檔的例外）。
+            coversGoal |= !Config.AggroPullBlocker && _aggroTravelDoor is WPos door && AggroShapeAt(a, radius, inPotd, door) <= 0f || AggroCovers(a, radius, inPotd, coffer) || AggroCovers(a, radius, inPotd, passage) || AggroCovers(a, radius, inPotd, hoardLight);
             if (v < depth)
                 (depth, deepest) = (v, a);
         }

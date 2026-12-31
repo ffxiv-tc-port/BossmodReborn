@@ -9791,6 +9791,12 @@
   "Used with \"Route around mobs that have not noticed you yet\". When you are already standing inside a mob's detection range, its shape is no longer dropped altogether (which let the route cut straight through the middle); instead it shrinks to just behind where you stand, so you can still walk outwards but not further in (for sight mobs, also not closer to the mob while inside its cone).\n\nUntick for the old behaviour (the shape is ignored once you are inside it).": {
     "message": "搭配「繞開還沒發現你的怪」使用。已經站在某隻怪的偵測範圍裡時，不再整個不管牠的形狀（那會讓路線直接從中間穿過），改成把形狀縮到你身後一點：可以往外走，但不能再往裡面走（視覺型的怪，在牠的扇形裡也不能更靠近牠）。\n\n取消勾選＝舊行為（人一進範圍就不再避開那隻怪）。"
   },
+  "Way ahead completely inside a mob's range: pull that mob out and fight it": {
+    "message": "去路整個在怪的範圍內時：把牠引到範圍外打"
+  },
+  "Used with \"Route around mobs that have not noticed you yet\". When the only way to the next room is completely inside a mob's detection range and the exit is not open yet, BMR stays outside the range, hits that mob with your job's ranged opener and fights it there, so it counts towards the kills you need anyway. Jobs without a usable ranged opener walk up to it instead.\n\nIt never starts a fight with more than one mob: it only does this out of combat, when neither you (nor the mob, if you have to walk up to it) are inside another mob's range. High-risk mobs (by the \"Deep progression\" threat level and built-in avoid list, even when those options are off), mobs with a dangerous buff, and mobs that do not come within 12 seconds are left alone, and it stops while your HP is below the travel limit, while transformed, or as soon as you move yourself.\n\nOnce the exit is open it does not fight; it waits outside the range for the mob to walk or turn away, up to the time set in \"Exit inside a mob's range: wait at most this long\", then goes through as before.\n\nThis starts fights on its own.": {
+    "message": "搭配「繞開還沒發現你的怪」使用。去下一個房間的路整個在某隻怪的偵測範圍裡、傳送裝置又還沒開時，會站在範圍外用你職業的遠程開怪技把那隻引過來打，順便計入開啟傳送裝置需要的擊殺數。沒有遠程開怪技可用的職業改成走過去打。\n\n一次只引一隻：只在脫離戰鬥時做，而且你的位置（要走過去時也包括那隻怪的位置）不能在別隻怪的偵測範圍裡。高風險怪（看「深層推進」的威脅程度門檻與內建名單，那邊的開關關著也一樣算）、身上有危險增益的怪、12 秒還引不過來的怪都不碰；血量低於停止趕路的門檻、變身中，或你自己一移動就停手。\n\n傳送裝置開了之後不再開打，改在範圍外等牠走開或轉向，最多等「傳送裝置在怪的範圍內時最多等幾秒」設定的時間，之後照舊走過去。\n\n⚠️ 這個選項會主動開打。"
+  },
   "Already inside a mob's range: step out first, then plan the route again": {
     "message": "已經在怪的範圍內時：先退到範圍外，再重新規劃路線"
   },

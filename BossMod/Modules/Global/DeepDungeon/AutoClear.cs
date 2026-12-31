@@ -1413,6 +1413,7 @@ public abstract partial class AutoClear : ZoneModule
             && !Palace.IsBossFloor
             && DesiredRoom > 0
             && !player.InCombat
+            && !AggroHolding
             && AI.AIManager.Instance?.Beh != null;
 
         if (!navigating)
@@ -3775,6 +3776,9 @@ public abstract partial class AutoClear : ZoneModule
             _ => false
         };
 
+        if (UpdateAggroPull(player, hints))
+            return;
+
         // 🔴 目標修正必須放在下面那個提早返回**之前**。
         //    `player.InCombat` 一成立，下面整段選目標邏輯就完全不執行，而 ForcedTarget 每幀都被 AIHints.Clear() 清成 null
         //    ⇒ 遊戲裡的鎖定會一直停在交戰前選的那一隻（即使牠還沒醒、而別的怪已經咬上來）；
@@ -4263,6 +4267,12 @@ public abstract partial class AutoClear : ZoneModule
         if (SkipForThreat(target, player))
             return;
 
+        PushOpenerShot(player, hints, target);
+    }
+
+    /// <summary>把第一個用得出來、射程也到了的開怪技推進動作佇列；一個都不行就什麼都不做。該不該開打由呼叫端先判完。</summary>
+    private void PushOpenerShot(Actor player, AIHints hints, Actor target)
+    {
         // 依序挑第一個「這個等級真的會了、而且射程也到了」的候選。
         // 🔴 IsUnlocked 這一關不能省：不查的話 L1 龍騎會一直推還沒學會的貫穿尖，
         //    FindBest 會把它整個丟掉（同樣的 IsUnlocked 檢查），而我們也就永遠不會
@@ -6371,7 +6381,9 @@ public abstract partial class AutoClear : ZoneModule
         var destBlocked = false;
         var passageCovered = false;
         var passageWaiting = false;
-        var retreating = UpdateAggroRetreat(player, hints, picked[..pickedCount], radius, inPotd, coffer, passage, hoardLight, now);
+        Actor? doorMob = null, nearMob = null; // 蓋住下一個門口的／人最貼近的那隻（真形狀）
+        var nearMobDist = float.MaxValue;
+        var retreating = _aggroPullId == 0 && UpdateAggroRetreat(player, hints, picked[..pickedCount], radius, inPotd, coffer, passage, hoardLight, now);
 
         for (var i = 0; i < pickedCount; ++i)
         {
@@ -6467,6 +6479,10 @@ public abstract partial class AutoClear : ZoneModule
             hints.AddForbiddenZone(drawn, default, a.InstanceID);
             _aggroDrawCur.Add(a.InstanceID, shrinkInside ? retreating ? AggroDraw.Retreat : AggroDraw.Shrunk : AggroDraw.Drawn, m);
             nearestDrawn = Math.Min(nearestDrawn, pv);
+            if (pv < nearMobDist)
+                (nearMobDist, nearMob) = (pv, a);
+            if (_aggroTravelDoor is WPos nextDoor && shape(nextDoor) <= 0f)
+                doorMob ??= a;
             nearestDrawnInflated = Math.Min(nearestDrawnInflated, pv - m);
             if (_aggroTravelDoor is WPos door && drawn(door) <= 0f)
                 destBlocked = true;
@@ -6521,9 +6537,12 @@ public abstract partial class AutoClear : ZoneModule
             _aggroInteractFuseBlown = false;
         }
 
-        if (interacting || passageWaiting || retreating)
+        if (nearMobDist > AggroStuckNearSlack)
+            nearMob = null;
+        bool Unblock(bool final) => TryUnblockAggro(player, hints, doorMob, nearMob, approaching, skippedInside + shrunk > 0, final, radius, inPotd, now);
+        if (UpdateAggroGap(player, hints, doorMob, skippedInside + shrunk > 0, now) || interacting || passageWaiting || retreating || _aggroPullId != 0)
         {
-            // 暫停＝把取樣基準推到現在，於是這段時間完全不計入「原地不動」。等傳送裝置、往範圍外退都是刻意的，同樣不算。
+            // 暫停＝把取樣基準推到現在，於是這段時間完全不計入「原地不動」。等傳送裝置、往範圍外退、引怪都是刻意的，同樣不算。
             _aggroProgressSample = (pp, now);
             _aggroStallNoted = false;
             _aggroRetreat.EndedAt = default;
@@ -6552,6 +6571,8 @@ public abstract partial class AutoClear : ZoneModule
         }
         else if (_aggroInTheWay && AggroRetreatNoProgress(ref _aggroRetreat, now, pp) is var after && after != AggroStuckAction.None)
         {
+            if (Unblock(after == AggroStuckAction.Yield))
+                return;
             if (after == AggroStuckAction.RelaxMargin)
             {
                 // 往外退那一行已經記過這次退避，這裡只計數
@@ -6585,7 +6606,10 @@ public abstract partial class AutoClear : ZoneModule
                 var attributable = nearestDrawn <= margin + AggroStuckNearSlack || destBlocked;
                 string StuckWhy() => $"最近的有畫形狀 {(nearestDrawn == float.MaxValue ? "無" : $"{nearestDrawn:f1}y（加邊距後 {nearestDrawnInflated:f1}y）")}、" +
                     $"下一個門口被形狀擋住 {(destBlocked ? "是" : "否")}、尋路目的地 {AggroNavDestText(now)}";
-                switch (DecideAggroStuck(stalled, margined > 0, attributable, Config.AggroStuckOnlyNearShapes))
+                var action = DecideAggroStuck(stalled, margined > 0, attributable, Config.AggroStuckOnlyNearShapes);
+                if (action is AggroStuckAction.RelaxMargin or AggroStuckAction.Yield && Unblock(action == AggroStuckAction.Yield))
+                    return;
+                switch (action)
                 {
                     case AggroStuckAction.RelaxMargin:
                         // 卡住的第一階：先拿掉安全邊距（回到貼邊繞），還是卡住才整個讓路。
