@@ -727,6 +727,17 @@ public abstract partial class AutoClear : ZoneModule
             Circles.Add((Source, Range));
     }
 
+    /// <summary>超過自動提示「全場攻擊」門檻、但跑得出去的大圓：讀條開始時以標準跑速算得出來才畫。</summary>
+    /// <remarks>跑不出去就不畫：畫了只會讓 AI 停手去追一個到不了的安全點，照樣挨打。</remarks>
+    protected void AddCircleIfEscapable(Actor source, float radius)
+    {
+        if (World.Party.Player() is not { } player || source.CastInfo is not { } cast)
+            return;
+        var dist = (player.Position - source.Position).Length();
+        if (dist >= radius || dist + NavigationDecision.NominalPlayerSpeed * Math.Max(0f, cast.NPCRemainingTime - 0.5f) >= radius + 1f)
+            Circles.Add((source, radius));
+    }
+
     private bool OpenGold => Config.GoldCoffer;
     private bool OpenSilver => SilverCofferState() == SilverState.Open;
 

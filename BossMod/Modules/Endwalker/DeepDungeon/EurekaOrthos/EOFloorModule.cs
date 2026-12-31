@@ -52,7 +52,11 @@ public enum AID : uint
     GoobSneeze = 32473, // 3E04->self, 1.0s cast, range 7 90-degree cone
 
     GourmInhale = 32748, // 3E5B->self, instant cast, range 40 90-degree cone
-    GourmSneeze = 32749 // 3E5B->self, 1.0s cast, range 6 90-degree cone
+    GourmSneeze = 32749, // 3E5B->self, 1.0s cast, range 6 90-degree cone
+
+    WinterWind = 33194, // BNpcName 12209, 5.0s cast, range 40 circle, can be LOSed
+    RuthlessRoar = 32937, // BNpcName 12230, 5.0s cast, range 30 circle
+    Holy = 32931 // BNpcName 12227, 5.0s cast, range 30 circle
 }
 
 public enum SID : uint
@@ -144,6 +148,15 @@ public abstract class EOFloorModule(WorldState ws, bool autoRaiseOnEnter = false
                 break;
             case (uint)AID.SelfDetonate:
                 AddLOS(actor, 40f);
+                break;
+            case (uint)AID.WinterWind:
+                AddLOS(actor, 40f);
+                break;
+
+            // 30 碼以上會被自動提示當全場攻擊丟掉、但讀條 5 秒跑得出去的大圓
+            case (uint)AID.RuthlessRoar:
+            case (uint)AID.Holy:
+                AddCircleIfEscapable(actor, 30f);
                 break;
 
             // knockbacks (can be ignored on kb penalty floors or if arms length is up)

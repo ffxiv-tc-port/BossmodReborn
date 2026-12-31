@@ -17,6 +17,9 @@ public enum AID : uint
     Hex = 12442, // 2314->self, 4.0s cast, range 30 circle
     HorrisonousBlast = 12258, // 230D->self, 4.0s cast, range 16+R circle
     Northerlies = 12227, // 230C->self, 5.0s cast, range 40+R circle
+    WinterWind = 12225, // BNpcName 7359, 4.0s cast, range 40 circle, can be LOSed
+    PrimordialRoar = 12220, // BNpcName 7357, 3.0s cast, range 60+R circle
+    DarkNebula = 12298, // BNpcName 7389, 6.0s cast, range 50+R circle
 }
 
 public abstract class HoHFloorModule(WorldState ws) : AutoClear(ws, 70)
@@ -30,8 +33,21 @@ public abstract class HoHFloorModule(WorldState ws) : AutoClear(ws, 70)
                 break;
             case (uint)AID.Malice:
             case (uint)AID.HorrisonousBlast:
+                Interrupts.Add(actor);
+                break;
             case (uint)AID.Northerlies:
                 Interrupts.Add(actor);
+                AddLOS(actor, 40f + actor.HitboxRadius);
+                break;
+            case (uint)AID.WinterWind:
+                AddLOS(actor, 40f);
+                break;
+            // 30 碼以上會被自動提示當全場攻擊丟掉的大圓；跑不出去就不畫
+            case (uint)AID.PrimordialRoar:
+                AddCircleIfEscapable(actor, 60f + actor.HitboxRadius);
+                break;
+            case (uint)AID.DarkNebula:
+                AddCircleIfEscapable(actor, 50f + actor.HitboxRadius);
                 break;
             case (uint)AID.StoneGaze:
                 AddGaze(actor, 100f); // actually a single target cast

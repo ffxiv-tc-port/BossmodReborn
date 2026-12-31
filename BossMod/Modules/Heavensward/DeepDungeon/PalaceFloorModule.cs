@@ -18,6 +18,9 @@ enum AID : uint
     BladeOfSuffering = 7029, // 3s cast, applies drain touch to self
     HorroisonousBlast = 7058, // 4s cast, 20 radius, interruptible, can't be dodged due to the heavy
 
+    // draw-in, followed by Flood (6373, 8 radius)
+    Sucker = 6372, // BNpcName 5404, 2.5s cast, 30 radius
+
     // should be ignored
     Chirp = 6365, // 2.5s cast, 21.6 radius, deals no damage, inflicts sleep
 }
@@ -46,6 +49,10 @@ public abstract class PalaceFloorModule(WorldState ws) : AutoClear(ws, 60)
                 break;
             case (uint)AID.Chirp:
                 HintDisabled.Add(actor);
+                break;
+            // 同正統優雷卡的吸蝕：吸進來接腳下 8 碼；被自動提示當全場攻擊丟掉，這裡當擊退區處理（有防擊退效果時不躲）
+            case (uint)AID.Sucker:
+                KnockbackZones.Add((actor, 30f));
                 break;
             // 必要：躲不掉的負面效果、拖時間的自身強化（虛空暴雪躲不掉，只是緩速也算必要）
             case (uint)AID.Infatuation:
