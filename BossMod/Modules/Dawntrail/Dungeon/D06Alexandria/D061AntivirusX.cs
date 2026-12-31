@@ -156,7 +156,7 @@ sealed class Quarantine(BossModule module) : Components.StackWithIcon(module, (u
         if (ActiveStacks.Count != 0 && !_tb.CurrentBaits.Any(x => x.Target == actor) && actor == ActiveStacks[0].Target)
         {
             var party = Raid.WithoutSlot(false, true, true).Where(x => !x.IsDead);
-            List<Actor> exclude = [actor, _tb.CurrentBaits[0].Target];
+            List<Actor> exclude = _tb.CurrentBaits.Count != 0 ? [actor, _tb.CurrentBaits[0].Target] : [actor];
             var closestAlly = party.Exclude(exclude).Closest(actor.Position);
             if (closestAlly != null)
                 hints.AddForbiddenZone(ShapeDistance.InvertedCircle(closestAlly.Position, 3f), ActiveStacks[0].Activation);
