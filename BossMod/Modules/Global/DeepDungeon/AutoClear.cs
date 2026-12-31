@@ -3100,8 +3100,14 @@ public abstract partial class AutoClear : ZoneModule
             if (ThreatAvoidRules.ShouldSkip(t, (int)Config.DeepProgressionAvoidThreatLevel, false))
                 threat = t;
         }
-        if (threat == 0 && Config.DeepProgressionAvoidListed && MobTraitsData.AvoidPull(a.NameID, Palace.Floor))
-            threat = ThreatAvoidRules.Listed;
+        var droneNoHeal = false;
+        if (threat == 0 && Config.DeepProgressionAvoidListed)
+        {
+            if (MobTraitsData.AvoidPull(a.NameID, Palace.Floor))
+                threat = ThreatAvoidRules.Listed;
+            else if (droneNoHeal = IsOrthosDroneWithoutHealing(a, player))
+                threat = ThreatAvoidRules.Listed;
+        }
         if (threat == 0)
             return false;
         var key = (Palace.DungeonId, Palace.Floor);
@@ -3111,9 +3117,32 @@ public abstract partial class AutoClear : ZoneModule
             _threatSkipLogged.Clear();
         }
         if (_threatSkipLogged.Add(a.NameID))
-            Service.Logger.Information(threat == ThreatAvoidRules.Listed
+            Service.Logger.Information(droneNoHeal
+                ? $"[DD] 深層推進：樓層 {Palace.Floor} 不主動開打「{a.Name}」（NameID {a.NameID}，身上沒有可用的治療劑：禁止使用道具中，或正統治療劑與治療劑都用完）"
+                : threat == ThreatAvoidRules.Listed
                 ? $"[DD] 深層推進：樓層 {Palace.Floor} 不主動開打「{a.Name}」（NameID {a.NameID}，在本層的內建不主動開打名單）"
                 : $"[DD] 深層推進：樓層 {Palace.Floor} 不主動開打「{a.Name}」（NameID {a.NameID}，MonsterDex 威脅程度 {ThreatAvoidRules.Name(threat)}，門檻 {ThreatAvoidRules.Name((int)Config.DeepProgressionAvoidThreatLevel)} 以上）");
+        return true;
+    }
+
+    private const uint OrthosDroneNameID = 12223;
+
+    /// <summary>正統優雷卡 91～98 層的正統無人機，且身上沒有能喝的治療劑（禁止使用道具中，或專屬再生藥與治療劑都是 0）。</summary>
+    /// <remarks>名稱與樓層先篩掉才查背包，平常不碰原生。背包查不到（換區途中）當作有藥＝照舊開打。</remarks>
+    private unsafe bool IsOrthosDroneWithoutHealing(Actor a, Actor player)
+    {
+        if (a.NameID != OrthosDroneNameID || Palace.DungeonId != DeepDungeonState.DungeonType.EO || Palace.Floor is < 91 or > 98)
+            return false;
+        if (player.FindStatus((uint)SID.ItemPenalty) != null)
+            return true;
+        var inv = FFXIVClientStructs.FFXIV.Client.Game.InventoryManager.Instance();
+        if (inv == null)
+            return false;
+        if (inv->GetInventoryItemCount(ActionDefinitions.IDPotionOrthos.ID, false, false, false) > 0)
+            return false;
+        foreach (var c in HealPotionCandidates)
+            if (inv->GetInventoryItemCount(c.ID % 1000000u, c.ID >= 1000000u, false, false) > 0)
+                return false;
         return true;
     }
 
