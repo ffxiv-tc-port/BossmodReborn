@@ -27,13 +27,15 @@ public enum FloorPressure : byte
 }
 
 /// <summary>深層推進的可調門檻。</summary>
-public readonly record struct ProgressionThresholds(int FinalFloors, int LateFloors, int LateMinStock);
+/// <param name="IntuitionCeiling">感知寶藏：存量撐得到本組剩下每個有怪層就用（預設關）。</param>
+public readonly record struct ProgressionThresholds(int FinalFloors, int LateFloors, int LateMinStock, bool IntuitionCeiling = false);
 
 /// <summary>本層、本次判斷用的推進狀態；全部是呼叫端算好的值。</summary>
 /// <param name="NormalFloorsLeft">本層起到終點（含）不是首領層的層數。</param>
 /// <param name="NormalFloorsAfter">下一層起到終點（含）不是首領層的層數。</param>
 /// <param name="NextFloorIsBoss">下一層是首領層，或下一層已超過終點。</param>
-public readonly record struct ProgressionSituation(ProgressionStage Stage, FloorPressure Pressure, int NormalFloorsLeft, int NormalFloorsAfter, bool NextFloorIsBoss);
+/// <param name="NormalFloorsLeftInSet">本層起到本組（十層一組）首領層前、且不超過終點的有怪層數。</param>
+public readonly record struct ProgressionSituation(ProgressionStage Stage, FloorPressure Pressure, int NormalFloorsLeft, int NormalFloorsAfter, bool NextFloorIsBoss, int NormalFloorsLeftInSet = 0);
 
 public static class PomanderProgressionRules
 {
@@ -79,11 +81,15 @@ public static class PomanderProgressionRules
         : weakening || fog ? FloorPressure.Single
         : FloorPressure.None;
 
+    /// <summary>本組（十層一組）的最後一層＝首領層。</summary>
+    public static int SetLastFloor(int floor) => floor <= 0 ? 0 : ((floor - 1) / 10 + 1) * 10;
+
     /// <summary>每層用一個也撐得到終點。</summary>
     public static bool StockLasts(int stock, int floorsNeeding) => stock > 0 && stock >= floorsNeeding;
 
     public static bool IsFloorClear(PomanderID p) => p is PomanderID.Frailty or PomanderID.Petrification or PomanderID.ProtoLethargy or PomanderID.ProtoStorms;
     private static bool IsFlight(PomanderID p) => p is PomanderID.Flight or PomanderID.ProtoFlight;
+    private static bool IsIntuition(PomanderID p) => p is PomanderID.Intuition or PomanderID.ProtoIntuition;
     private static bool IsSelfBuff(PomanderID p) => p is PomanderID.Strength or PomanderID.Steel or PomanderID.ProtoStrength or PomanderID.ProtoSteel;
 
     /// <summary>不看時機，只看「推進狀態下值不值得現在用一個」。</summary>
@@ -111,6 +117,8 @@ public static class PomanderProgressionRules
             });
         if (IsSelfBuff(p))
             return s.Stage != ProgressionStage.Early;
+        if (IsIntuition(p))
+            return t.IntuitionCeiling && StockLasts(stock, s.NormalFloorsLeftInSet);
         return false;
     }
 

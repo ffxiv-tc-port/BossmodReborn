@@ -10211,6 +10211,12 @@
   "Deep progression: late-stage minimum you must hold": {
     "message": "深層推進：後段最低持有數"
   },
+  "Deep progression: Pomander of Intuition when what you hold covers the rest of this set of ten floors": {
+    "message": "深層推進：存量撐得到本組剩下的層數時就用「魔陶器：感知寶藏」"
+  },
+  "Needs the deep progression strategy above, and Pomander of Intuition (Protomander of Intuition) ticked under \"Use one at the right moment when you hold three\". Right after entering a normal floor, one is used even with fewer than three when what you hold is at least the number of normal floors left in this set of ten (up to the end floor), so none is left over when the set ends.\n\nOff by default: it only helps when you are hunting the Accursed Hoard.": {
+    "message": "需要開啟上面的深層推進策略，並在「拿滿 3 個時，在適合的時機自動用掉一個」裡勾選「魔陶器：感知寶藏」（「魔科學器：感知寶藏」）。剛進一般層時，只要存量不少於本組（十層一組，算到終點為止）剩下的一般層數，即使不到 3 個也用一個，免得這一組結束時還有剩。\n\n預設關：只有在找埋藏的寶藏時才有幫助。"
+  },
   "In the late stage, Frailty / Petrification / Lethargy / Storms and Flight are only used early when you hold at least this many. Serenity on a floor with a single pressure uses the same number.": {
     "message": "後段時，弱化敵人／石化敵人／緩速／大漩渦與減少敵人要手上至少有這麼多個才提早用。只有一種壓力的樓層用魔法效果解除也看這個數。"
   },

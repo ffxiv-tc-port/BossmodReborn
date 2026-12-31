@@ -2990,7 +2990,7 @@ public abstract partial class AutoClear : ZoneModule
     private int _progressionWeather = -1;
 
     private ProgressionThresholds ProgressionThresholdsFromConfig()
-        => new(Config.DeepProgressionFinalFloors, Config.DeepProgressionLateFloors, Config.DeepProgressionLateMinStock);
+        => new(Config.DeepProgressionFinalFloors, Config.DeepProgressionLateFloors, Config.DeepProgressionLateMinStock, Config.DeepProgressionIntuitionCeiling);
 
     private static int DungeonLastFloor(DeepDungeonState.DungeonType d) => d switch
     {
@@ -3011,7 +3011,8 @@ public abstract partial class AutoClear : ZoneModule
             PomanderProgressionRules.PressureOf(weakening, IsGloomWeather(), itemPenalty),
             PomanderProgressionRules.NormalFloorsBetween(floor, endFloor, pilgrims),
             PomanderProgressionRules.NormalFloorsBetween(floor + 1, endFloor, pilgrims),
-            floor + 1 > endFloor || PomanderProgressionRules.IsBossFloor(floor + 1, pilgrims));
+            floor + 1 > endFloor || PomanderProgressionRules.IsBossFloor(floor + 1, pilgrims),
+            PomanderProgressionRules.NormalFloorsBetween(floor, Math.Min(endFloor, PomanderProgressionRules.SetLastFloor(floor)), pilgrims));
     }
 
     /// <summary>妖霧＝Weather 17／27（台服 Weather 表兩列同名）；讀不到當成沒有。</summary>

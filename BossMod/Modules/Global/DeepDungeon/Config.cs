@@ -565,6 +565,10 @@ public sealed class AutoDDConfig : ConfigNode
     [PropertySlider(1, 3)]
     public int DeepProgressionLateMinStock = 3;
 
+    [PropertyDisplay("Deep progression: Pomander of Intuition when what you hold covers the rest of this set of ten floors",
+        tooltip: "Needs the deep progression strategy above, and Pomander of Intuition (Protomander of Intuition) ticked under \"Use one at the right moment when you hold three\". Right after entering a normal floor, one is used even with fewer than three when what you hold is at least the number of normal floors left in this set of ten (up to the end floor), so none is left over when the set ends.\n\nOff by default: it only helps when you are hunting the Accursed Hoard.")]
+    public bool DeepProgressionIntuitionCeiling = false;
+
     [PropertyDisplay("Deep progression: do not start fights with high-risk enemies",
         tooltip: "Needs the deep progression strategy above. The threat level comes from a built-in table made from MonsterDex's data; for enemies not in the table, the MonsterDex plugin is asked if it is loaded. Enemies at or above the level below are not picked by automatic targeting, do not get the opening shot, and are reported as unsafe to WrathCombo's deep dungeon pull safety check.\n\nEnemies that are already attacking you are fought as before. If an enemy has no threat level in the table or from MonsterDex, it is treated as unknown and fought as before.\n\nWrites one line to the log the first time each kind of enemy is skipped on a floor.")]
     public bool DeepProgressionAvoidThreat = false;
