@@ -9791,6 +9791,12 @@
   "Used with \"Route around mobs that have not noticed you yet\". When you are already standing inside a mob's detection range, its shape is no longer dropped altogether (which let the route cut straight through the middle); instead it shrinks to just behind where you stand, so you can still walk outwards but not further in (for sight mobs, also not closer to the mob while inside its cone).\n\nUntick for the old behaviour (the shape is ignored once you are inside it).": {
     "message": "搭配「繞開還沒發現你的怪」使用。已經站在某隻怪的偵測範圍裡時，不再整個不管牠的形狀（那會讓路線直接從中間穿過），改成把形狀縮到你身後一點：可以往外走，但不能再往裡面走（視覺型的怪，在牠的扇形裡也不能更靠近牠）。\n\n取消勾選＝舊行為（人一進範圍就不再避開那隻怪）。"
   },
+  "Already inside a mob's range: step out first, then plan the route again": {
+    "message": "已經在怪的範圍內時：先退到範圍外，再重新規劃路線"
+  },
+  "Used with \"Route around mobs that have not noticed you yet\". When you end up inside a mob's detection range (it turned or walked towards you, or you just opened a coffer next to it), BMR first takes the shortest way out of the range and only then carries on.\n\nOnly done while BMR is walking for you, out of combat, and only when there is a clean way out within 7 yalms that does not cross another mob's range, a trap or a wall. Otherwise the option above applies. Each attempt lasts at most 2 seconds with a pause in between, and it steps aside for 3 seconds after you move yourself.\n\nUntick for the old behaviour (carry on from where you stand).": {
+    "message": "搭配「繞開還沒發現你的怪」使用。人已經在某隻怪的偵測範圍裡時（牠轉身或走過來，或你剛在牠旁邊開完寶箱），BMR 先走最短的路退到範圍外，再繼續往目標走。\n\n只在 BMR 替你走路、不在戰鬥中，而且 7 碼內有乾淨的退路（不會走進別隻怪的範圍、陷阱或牆）時才做，否則照上一個選項處理。每次最多退 2 秒，中間會隔一段時間；你自己動手走過之後 3 秒內不會退。\n\n取消勾選＝舊行為（直接從你站的地方繼續走）。"
+  },
   "Only relax the avoidance when a mob's range is actually in the way": {
     "message": "只在真的被怪的範圍擋住時才放寬繞怪"
   },

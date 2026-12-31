@@ -6371,6 +6371,7 @@ public abstract partial class AutoClear : ZoneModule
         var destBlocked = false;
         var passageCovered = false;
         var passageWaiting = false;
+        var retreating = UpdateAggroRetreat(player, hints, picked[..pickedCount], radius, inPotd, coffer, passage, hoardLight, now);
 
         for (var i = 0; i < pickedCount; ++i)
         {
@@ -6393,7 +6394,7 @@ public abstract partial class AutoClear : ZoneModule
             }
             var cover = InsideShape(shape, coffer) ? AggroDraw.CoversCoffer : coversPassage && !waitHere ? AggroDraw.CoversPassage
                 : InsideShape(shape, hoardLight) ? AggroDraw.CoversLight : AggroDraw.Drawn;
-            var shrinkInside = inside && cover == AggroDraw.Drawn && Config.AggroInsideNoDeeper;
+            var shrinkInside = inside && cover == AggroDraw.Drawn && (Config.AggroInsideNoDeeper || retreating);
             if (inside)
             {
                 if (shrinkInside)
@@ -6423,7 +6424,7 @@ public abstract partial class AutoClear : ZoneModule
                         $"（OID {a.OID:X}）的{shapeName}（距離 {pickedDist[i]:f1}y、" +
                         $"半徑 hitbox+{effRadius:f1}y{(isMimic ? "，死者宮殿擬態怪加成" : "")}）。" +
                         $"上一幀這個形狀：{_aggroDrawPrev.Describe(a.InstanceID)}；設定邊距 {Config.AggroAvoidMargin:f1}y{(marginRelaxed ? "（放寬中）" : "")}；{AggroMoverText(now)}。" +
-                        (shrinkInside ? "本幀起改成只禁止往更深處走（可以往外）。" : "本幀起這個形狀被跳過（安全裝置 #1）。"));
+                        (retreating ? "先往範圍外退，退出去再重新規劃。" : shrinkInside ? "本幀起改成只禁止往更深處走（可以往外）。" : "本幀起這個形狀被跳過（安全裝置 #1）。"));
                 }
                 if (!shrinkInside && cover == AggroDraw.Drawn)
                 {
@@ -6464,7 +6465,7 @@ public abstract partial class AutoClear : ZoneModule
             var drawn = shrinkInside ? AggroInsideShape(a, radius, inPotd, shape, pp) : m != 0f ? InflateAggroShapeReused(shape, m) : shape;
             // activation 用預設值：RasterizeForbiddenZones 會把它夾到 current ⇒ g = 0 ⇒ 真的擋。
             hints.AddForbiddenZone(drawn, default, a.InstanceID);
-            _aggroDrawCur.Add(a.InstanceID, shrinkInside ? AggroDraw.Shrunk : AggroDraw.Drawn, m);
+            _aggroDrawCur.Add(a.InstanceID, shrinkInside ? retreating ? AggroDraw.Retreat : AggroDraw.Shrunk : AggroDraw.Drawn, m);
             nearestDrawn = Math.Min(nearestDrawn, pv);
             nearestDrawnInflated = Math.Min(nearestDrawnInflated, pv - m);
             if (_aggroTravelDoor is WPos door && drawn(door) <= 0f)
@@ -6520,11 +6521,12 @@ public abstract partial class AutoClear : ZoneModule
             _aggroInteractFuseBlown = false;
         }
 
-        if (interacting || passageWaiting)
+        if (interacting || passageWaiting || retreating)
         {
-            // 暫停＝把取樣基準推到現在，於是這段時間完全不計入「原地不動」。等傳送裝置時站著是刻意的，同樣不算。
+            // 暫停＝把取樣基準推到現在，於是這段時間完全不計入「原地不動」。等傳送裝置、往範圍外退都是刻意的，同樣不算。
             _aggroProgressSample = (pp, now);
             _aggroStallNoted = false;
+            _aggroRetreat.EndedAt = default;
             if (interacting && _aggroInteractLoggedFloor != Palace.Floor)
             {
                 _aggroInteractLoggedFloor = Palace.Floor;
@@ -6544,6 +6546,29 @@ public abstract partial class AutoClear : ZoneModule
             Service.Logger.Information(
                 $"[DD] 仇恨迴避讓路：樓層 {Palace.Floor}，已在 {shrunk} 隻怪的範圍內、只准往外走，但尋路 {(now - noDest).TotalSeconds:f1} 秒算不出目的地" +
                 $"（最近的有畫形狀 {nearestDrawn:f1}y）⇒ 接下來 {AggroSuppressSeconds:f0} 秒不迴避、照舊行為直穿。");
+            AggroRetreatHoldOff(now);
+            NoteCofferAggroYield(player, coffer, now);
+            return;
+        }
+        else if (_aggroInTheWay && AggroRetreatNoProgress(ref _aggroRetreat, now, pp) is var after && after != AggroStuckAction.None)
+        {
+            if (after == AggroStuckAction.RelaxMargin)
+            {
+                // 往外退那一行已經記過這次退避，這裡只計數
+                _aggroMarginRelaxedUntil = now.AddSeconds(AggroSuppressSeconds);
+                _aggroProgressSample = null;
+                AggroSumTouch();
+                ++_aggroSumRelax;
+                return;
+            }
+            _aggroSuppressUntil = now.AddSeconds(AggroSuppressSeconds);
+            _aggroProgressSample = null;
+            AggroSumTouch();
+            ++_aggroSumYield;
+            Service.Logger.Information(
+                $"[DD] 仇恨迴避讓路：樓層 {Palace.Floor}，往範圍外退完 {AggroRetreatSettleSeconds:f0} 秒後還在原地附近" +
+                $"（最近的有畫形狀 {nearestDrawn:f1}y、下一個門口被形狀擋住 {(destBlocked ? "是" : "否")}）⇒ 判定繞不過去，接下來 {AggroSuppressSeconds:f0} 秒不迴避、照舊行為直穿。");
+            AggroRetreatHoldOff(now);
             NoteCofferAggroYield(player, coffer, now);
             return;
         }
@@ -6587,6 +6612,7 @@ public abstract partial class AutoClear : ZoneModule
                             $"{AggroStuckDistance:f1}y（本幀 {added} 個迴避形狀；{StuckWhy()}）⇒ " +
                             (fallback ? "不像是被形狀擋住，但停太久（兜底），" : "判定繞不過去，") +
                             $"接下來 {AggroSuppressSeconds:f0} 秒不迴避、照舊行為直穿。");
+                        AggroRetreatHoldOff(now);
                         NoteCofferAggroYield(player, coffer, now);
                         return;
                     case AggroStuckAction.UnattributedStall:

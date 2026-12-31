@@ -362,6 +362,11 @@ public sealed class AutoDDConfig : ConfigNode
         tooltip: "Used with \"Route around mobs that have not noticed you yet\". When you are already standing inside a mob's detection range, its shape is no longer dropped altogether (which let the route cut straight through the middle); instead it shrinks to just behind where you stand, so you can still walk outwards but not further in (for sight mobs, also not closer to the mob while inside its cone).\n\nUntick for the old behaviour (the shape is ignored once you are inside it).")]
     public bool AggroInsideNoDeeper = true;
 
+    // 新鍵，預設開：缺鍵的既有設定檔也會拿到（BMR 反序列化只遍歷 JSON 鍵）。
+    [PropertyDisplay("Already inside a mob's range: step out first, then plan the route again",
+        tooltip: "Used with \"Route around mobs that have not noticed you yet\". When you end up inside a mob's detection range (it turned or walked towards you, or you just opened a coffer next to it), BMR first takes the shortest way out of the range and only then carries on.\n\nOnly done while BMR is walking for you, out of combat, and only when there is a clean way out within 7 yalms that does not cross another mob's range, a trap or a wall. Otherwise the option above applies. Each attempt lasts at most 2 seconds with a pause in between, and it steps aside for 3 seconds after you move yourself.\n\nUntick for the old behaviour (carry on from where you stand).")]
+    public bool AggroRetreatFirst = true;
+
     [PropertyDisplay("Only relax the avoidance when a mob's range is actually in the way",
         tooltip: "Used with \"Route around mobs that have not noticed you yet\". Dropping the safety margin (after about 1 second without progress) and switching the avoidance off (after about 2.5 seconds) now only happen when you are standing next to one of the ranges being avoided, or the next doorway is inside one. Other pauses (the AI having nowhere to go, no mob nearby) leave the avoidance alone.\n\nIf you still make no progress for 10 seconds, the avoidance switches off anyway, so it can never keep you stuck.\n\nUntick for the old behaviour (any pause counts).")]
     public bool AggroStuckOnlyNearShapes = true;
