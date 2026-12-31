@@ -9245,23 +9245,23 @@
   "DD_WalkPathNearTrap": {
     "message": "拒絕移動：vnavmesh 給的路線第 {0} 段（共 {1} 段）距離已知陷阱只有 {2:f1} 米（門檻 {3:f1} 米）。什麼都不會動。這一段請自己走過去；如果你確定那個標記是錯的，可以用「將最近的陷阱位置設為忽略」。"
   },
-  "Also use PalacePal's own trap data when it is installed": {
-    "message": "裝有 PalacePal 時也一併採用它自己的陷阱資料"
+  "Also use trap data from DeepDungeonLens or PalacePal when installed": {
+    "message": "裝有 DeepDungeonLens 或 PalacePal 時也一併採用它的陷阱資料"
   },
-  "BMR ships a snapshot of PalacePal's trap data, but PalacePal itself keeps learning new locations. With this on, whatever PalacePal currently knows for this deep dungeon is merged in on top of the built-in table (duplicates within 1y are dropped).\n\nIf PalacePal is not installed, is disabled, or speaks a version of the interface this build does not know, everything silently falls back to the built-in table - nothing breaks and nothing changes from before.\n\nTraps only. PalacePal's Accursed Hoard records are deliberately not drawn: that list covers all ten floors of the deep dungeon at once, so on a single floor's 5x5 map it lights up almost every room - that is noise, not information. PalacePal also draws its own hoard markers in the world already. The hoards BMR does show come from the objects the game itself places, and are unaffected by this setting.\n\nRead-only - BMR never writes anything back to PalacePal.": {
-    "message": "BMR 內建的是 PalacePal 陷阱資料的一份快照，而 PalacePal 本身會持續學到新的點位。打開這個之後，PalacePal 目前對這座深層迷宮知道的東西會疊加到內建表上面（相距 1 米以內視為同一點，只留一份）。\n\n沒安裝 PalacePal、把它停用了、或它的介面版本這一版 BMR 不認得時，一律安靜地退回內建表——不會壞掉，也和以前完全一樣。\n\n只管陷阱。PalacePal 記載的埋藏寶藏刻意不畫：那份紀錄是整座深層迷宮十層一起算的，攤到單一樓層的 5x5 小地圖上幾乎每一格都會亮——那是噪音不是資訊；而且 PalacePal 自己就會在世界上畫它的寶藏標記。BMR 有畫的埋藏寶藏來源是遊戲自己放的物件，不受這個設定影響。\n\n唯讀——BMR 不會回寫任何東西給 PalacePal。"
+  "BMR ships a snapshot of PalacePal's trap data, but DeepDungeonLens and PalacePal themselves keep learning new locations. With this on, whatever the installed one currently knows for this deep dungeon is merged in on top of the built-in table (duplicates within 1y are dropped). DeepDungeonLens is asked first and PalacePal only if that gives nothing; data from the two is never mixed.\n\nIf neither is installed, both are disabled, or they speak a version of the interface this build does not know, everything silently falls back to the built-in table - nothing breaks and nothing changes from before.\n\nTraps only. Their Accursed Hoard records are deliberately not drawn: that list covers all ten floors of the deep dungeon at once, so on a single floor's 5x5 map it lights up almost every room - that is noise, not information. Those plugins also draw their own hoard markers in the world already. The hoards BMR does show come from the objects the game itself places, and are unaffected by this setting.\n\nRead-only - BMR never writes anything back to either plugin.": {
+    "message": "BMR 內建的是 PalacePal 陷阱資料的一份快照，而 DeepDungeonLens 與 PalacePal 本身會持續學到新的點位。打開這個之後，已安裝的那一個目前對這座深層迷宮知道的東西會疊加到內建表上面（相距 1 米以內視為同一點，只留一份）。先問 DeepDungeonLens，問不到才問 PalacePal，兩邊的資料不會混用。\n\n兩個都沒安裝、都停用了、或它們的介面版本這一版 BMR 不認得時，一律安靜地退回內建表——不會壞掉，也和以前完全一樣。\n\n只管陷阱。它們記載的埋藏寶藏刻意不畫：那份紀錄是整座深層迷宮十層一起算的，攤到單一樓層的 5x5 小地圖上幾乎每一格都會亮——那是噪音不是資訊；而且這兩個插件自己就會在世界上畫寶藏標記。BMR 有畫的埋藏寶藏來源是遊戲自己放的物件，不受這個設定影響。\n\n唯讀——BMR 不會回寫任何東西給這兩個插件。"
   },
   "Avoid community-reported traps as firmly as confirmed ones": {
     "message": "社群回報的陷阱也和自己確認過的一樣確實閃避"
   },
-  "Community-reported traps are the built-in table (a snapshot of PalacePal's community data) plus whatever PalacePal currently knows for this deep dungeon. With this on, every one of them gets the same full avoidance circle as the traps you confirmed yourself (stepped on, or revealed with a Pomander of Sight).\n\nThe one exception is a community point within 3y of the Cairn of Passage, a treasure coffer or a buried-hoard light: it keeps the smaller circle, because a full circle there would cover the whole spot you need to reach and the route would walk straight onto the point instead.\n\nWith this off, only your own confirmed traps get the full circle; community points are only nudged around with a smaller circle and are ignored once you stand right next to one, so a route can still pass over them.\n\nThese lists cover every floor of the deep dungeon at once, so on any single floor many points have no trap at all; with this on, a narrow corridor may need a longer way round.\n\nOnly matters while 'Try to avoid traps' is on and the floor's traps have not been revealed by a Pomander of Sight.": {
-    "message": "社群回報的陷阱＝內建表（PalacePal 社群資料的快照）加上 PalacePal 目前知道的這座深層迷宮的陷阱。開著時，這些點全部和你自己確認過的陷阱（踩到觸發、或用魔陶器：全景照出）一樣，用完整的閃避圓。\n\n唯一的例外：離通道石、寶箱或埋藏寶藏光點 3 米內的社群點維持小圈——在那裡用完整的圓會蓋住你要走到的整個位置，路線反而會直接走到點上。\n\n關掉時，只有你自己確認過的陷阱用完整的圓；社群回報的點只用小圈稍微繞開，而且人一站到旁邊就不管了，所以路線仍可能踩過去。\n\n這些清單是整座深層迷宮所有樓層的聯集，任何一層都有很多點其實沒有陷阱；開著時，窄走道可能要繞遠一點。\n\n只在「嘗試避開陷阱」開著、而且這一層還沒用魔陶器：全景照出陷阱時有作用。"
+  "Community-reported traps are the built-in table (a snapshot of PalacePal's community data) plus whatever DeepDungeonLens or PalacePal currently knows for this deep dungeon. With this on, every one of them gets the same full avoidance circle as the traps you confirmed yourself (stepped on, or revealed with a Pomander of Sight).\n\nThe one exception is a community point within 3y of the Cairn of Passage, a treasure coffer or a buried-hoard light: it keeps the smaller circle, because a full circle there would cover the whole spot you need to reach and the route would walk straight onto the point instead.\n\nWith this off, only your own confirmed traps get the full circle; community points are only nudged around with a smaller circle and are ignored once you stand right next to one, so a route can still pass over them.\n\nThese lists cover every floor of the deep dungeon at once, so on any single floor many points have no trap at all; with this on, a narrow corridor may need a longer way round.\n\nOnly matters while 'Try to avoid traps' is on and the floor's traps have not been revealed by a Pomander of Sight.": {
+    "message": "社群回報的陷阱＝內建表（PalacePal 社群資料的快照）加上 DeepDungeonLens 或 PalacePal 目前知道的這座深層迷宮的陷阱。開著時，這些點全部和你自己確認過的陷阱（踩到觸發、或用魔陶器：全景照出）一樣，用完整的閃避圓。\n\n唯一的例外：離通道石、寶箱或埋藏寶藏光點 3 米內的社群點維持小圈——在那裡用完整的圓會蓋住你要走到的整個位置，路線反而會直接走到點上。\n\n關掉時，只有你自己確認過的陷阱用完整的圓；社群回報的點只用小圈稍微繞開，而且人一站到旁邊就不管了，所以路線仍可能踩過去。\n\n這些清單是整座深層迷宮所有樓層的聯集，任何一層都有很多點其實沒有陷阱；開著時，窄走道可能要繞遠一點。\n\n只在「嘗試避開陷阱」開著、而且這一層還沒用魔陶器：全景照出陷阱時有作用。"
   },
   "Stop avoiding a trap once it has gone off on this floor": {
     "message": "踩過的陷阱本層不再閃避"
   },
-  "A trap in a deep dungeon only goes off once per floor. With this on, as soon as one goes off (you or a party member walked into it), every trap marker within 2y of it - from the built-in table, PalacePal and your own confirmed traps - stops being avoided for the rest of this floor: the AI walks over that spot again, \"walk to room\" no longer refuses routes through it, and \"try the possible hoard spots\" no longer skips spots it covered.\n\nThe markers come back on the next floor. Nothing is saved. Traps you can actually see (for example after a Pomander of Sight) are not affected.\n\nWith this off, a trap that has already gone off keeps being avoided until you leave the floor, as before.": {
-    "message": "深層迷宮的陷阱每一層只會觸發一次。開著時，只要有陷阱被觸發（你或隊友踩到），它周圍 2 米內的陷阱標記——不論來自內建表、PalacePal 還是你自己確認過的陷阱——在這一層剩下的時間都不再閃避：AI 會照常走過那裡，「走到房間」不再因為它拒絕路線，「嘗試踩可能的寶箱點」也不再因為它跳過被蓋住的點。\n\n到下一層就恢復，不會存檔。真的看得到的陷阱（例如用了「魔陶器：全景」之後）不受影響。\n\n關掉時，已經觸發過的陷阱照舊閃避到離開這一層為止，與以前相同。"
+  "A trap in a deep dungeon only goes off once per floor. With this on, as soon as one goes off (you or a party member walked into it), every trap marker within 2y of it - from the built-in table, DeepDungeonLens / PalacePal and your own confirmed traps - stops being avoided for the rest of this floor: the AI walks over that spot again, \"walk to room\" no longer refuses routes through it, and \"try the possible hoard spots\" no longer skips spots it covered.\n\nThe markers come back on the next floor. Nothing is saved. Traps you can actually see (for example after a Pomander of Sight) are not affected.\n\nWith this off, a trap that has already gone off keeps being avoided until you leave the floor, as before.": {
+    "message": "深層迷宮的陷阱每一層只會觸發一次。開著時，只要有陷阱被觸發（你或隊友踩到），它周圍 2 米內的陷阱標記——不論來自內建表、DeepDungeonLens／PalacePal 還是你自己確認過的陷阱——在這一層剩下的時間都不再閃避：AI 會照常走過那裡，「走到房間」不再因為它拒絕路線，「嘗試踩可能的寶箱點」也不再因為它跳過被蓋住的點。\n\n到下一層就恢復，不會存檔。真的看得到的陷阱（例如用了「魔陶器：全景」之後）不受影響。\n\n關掉時，已經觸發過的陷阱照舊閃避到離開這一層為止，與以前相同。"
   },
   "Also interact with the Cairn of Passage once you have reached it": {
     "message": "走到下一層傳送點旁邊時也自動與它互動"
@@ -9434,11 +9434,11 @@
   "CHANGELOG_RadarContextMenu": {
     "message": "在雷達（或獨立的提示視窗）上按右鍵，現在會開出一個選單：這一場專屬的模組設定、停用目前模組、地圖縮放、最常調的幾個顯示開關，以及鎖定。這件事之所以重要，是因為預設的透明雷達根本沒有標題列，原本放在那裡的齒輪與關閉鈕從來沒有被畫出來——這一場的模組設定過去只能從「支援的戰鬥」分頁一層一層翻進去。在別處按右鍵的行為完全沒變；鎖定雷達一樣會關掉它所有的滑鼠輸入，包含這個選單。"
   },
-  "Also show Accursed Hoard that only PalacePal can currently see": {
-    "message": "也顯示只有 PalacePal 看得到的埋藏的寶藏"
+  "Also show Accursed Hoard that only DeepDungeonLens or PalacePal can currently see": {
+    "message": "也顯示只有 DeepDungeonLens 或 PalacePal 看得到的埋藏的寶藏"
   },
-  "BMR already finds the Accursed Hoard itself, straight from the object the game places at the spot, and that is not affected by this setting. This only adds entities that PalacePal can see right now and BMR's own scan did not pick up; anything within 5y of something BMR already found is dropped, so while everything works normally you will see no difference at all.\n\nWhy it exists: BMR skips game objects without a valid network id, while PalacePal reads the object table unfiltered. Whether the unnamed buried-hoard object always carries one cannot be checked outside the game, so this is the fallback for the case where it does not.\n\nThis is NOT PalacePal's location database. That list covers all ten floors of the deep dungeon at once and lights up almost every room, and is still deliberately not drawn. Only what PalacePal can see on this floor, this run, is used, and only while its snapshot is less than a second old.\n\nNeeds 'show the buried Accursed Hoard' above, and does nothing unless PalacePal is installed and speaks its newer 'visible locations' interface. Off by default.\n\nRead-only - BMR never writes anything back to PalacePal.": {
-    "message": "BMR 本來就會自己找出埋藏的寶藏——來源是遊戲放在該處的那個事件物件，這個設定不影響那一份。這裡只補上「PalacePal 現在看得到、而 BMR 自己沒掃到」的那幾個；與 BMR 已經找到的相距 5 米以內一律丟掉，所以一切正常的時候你完全看不出差別。\n\n為什麼需要它：BMR 會跳過沒有有效網路 ID 的遊戲物件，而 PalacePal 是不過濾地讀整張物件表。埋藏處那個沒有名字的物件是不是一定帶有效 ID，在遊戲外證明不了，這個開關就是為那種情況準備的退路。\n\n這不是 PalacePal 的位置資料庫。那份紀錄是整座深層迷宮十層一起算的，幾乎每一格都會亮，至今仍然刻意不畫。這裡只用 PalacePal 在這一層、這一趟當下看得到的東西，而且只在它的快照不到一秒鐘時才採用。\n\n需要上面的「顯示埋藏的寶藏」開著；沒安裝 PalacePal、或它的版本還沒有「現在看得到什麼」那組介面時，這個開關不做任何事。預設關閉。\n\n唯讀——BMR 絕不回寫任何東西給 PalacePal。"
+  "BMR already finds the Accursed Hoard itself, straight from the object the game places at the spot, and that is not affected by this setting. This only adds entities that DeepDungeonLens or PalacePal can see right now and BMR's own scan did not pick up; anything within 5y of something BMR already found is dropped, so while everything works normally you will see no difference at all.\n\nWhy it exists: BMR skips game objects without a valid network id, while those plugins read the object table unfiltered. Whether the unnamed buried-hoard object always carries one cannot be checked outside the game, so this is the fallback for the case where it does not.\n\nThis is NOT their location database. That list covers all ten floors of the deep dungeon at once and lights up almost every room, and is still deliberately not drawn. Only what the plugin can see on this floor, this run, is used, and only while its snapshot is less than a second old.\n\nNeeds 'show the buried Accursed Hoard' above, and does nothing unless DeepDungeonLens, or a PalacePal new enough to have the 'visible locations' interface, is installed. Off by default.\n\nRead-only - BMR never writes anything back to either plugin.": {
+    "message": "BMR 本來就會自己找出埋藏的寶藏——來源是遊戲放在該處的那個事件物件，這個設定不影響那一份。這裡只補上「DeepDungeonLens 或 PalacePal 現在看得到、而 BMR 自己沒掃到」的那幾個；與 BMR 已經找到的相距 5 米以內一律丟掉，所以一切正常的時候你完全看不出差別。\n\n為什麼需要它：BMR 會跳過沒有有效網路 ID 的遊戲物件，而這兩個插件是不過濾地讀整張物件表。埋藏處那個沒有名字的物件是不是一定帶有效 ID，在遊戲外證明不了，這個開關就是為那種情況準備的退路。\n\n這不是它們的位置資料庫。那份紀錄是整座深層迷宮十層一起算的，幾乎每一格都會亮，至今仍然刻意不畫。這裡只用那個插件在這一層、這一趟當下看得到的東西，而且只在它的快照不到一秒鐘時才採用。\n\n需要上面的「顯示埋藏的寶藏」開著；沒安裝 DeepDungeonLens，也沒有夠新（有「現在看得到什麼」那組介面）的 PalacePal 時，這個開關不做任何事。預設關閉。\n\n唯讀——BMR 絕不回寫任何東西給這兩個插件。"
   },
   "Phantom Guard": {
     "message": "防護"
@@ -9537,13 +9537,13 @@
     "message": "嘗試踩可能的寶箱點（每點站 {0:0.#} 秒）"
   },
   "DD_HoardWalkTooltip": {
-    "message": "走到 PalacePal 在這座深層迷宮記載過「埋藏的寶藏」的每一個點（它的完整清單，加上你自己確認過的點），只取落在這一層真的有的房間裡的，並在每一點上站幾秒（秒數在「深層迷宮自動化（實驗性）」設定頁調整）——在點上站夠久，寶藏就會現形。彼此很近的點會站在同一個位置一起確認。\n\n換層、用了「魔陶器：感知寶藏」、寶藏現形、或所有點都確認過／跳過時，三個開關會一起自動關閉。不會存檔：每次載入都是關的。\n\n小地圖上：空心圈＝還沒確認、白圈＝目前要去的點、灰色實心點＝確認過、灰色叉＝跳過（整個站的範圍被陷阱蓋住，或戰鬥外 30 秒走不過去）。\n\n需要 BMR 的 AI 與本模組都開著；戰鬥照原本的方式打，打完再繼續走。「站在上面」的範圍（1.5 米）取自你的錄影，不是遊戲資料。對 PalacePal 只讀不寫。"
+    "message": "走到 DeepDungeonLens（沒有時改用 PalacePal）在這座深層迷宮記載過「埋藏的寶藏」的每一個點（它的完整清單，加上你自己確認過的點），只取落在這一層真的有的房間裡的，並在每一點上站幾秒（秒數在「深層迷宮自動化（實驗性）」設定頁調整）——在點上站夠久，寶藏就會現形。彼此很近的點會站在同一個位置一起確認。\n\n換層、用了「魔陶器：感知寶藏」、寶藏現形、或所有點都確認過／跳過時，三個開關會一起自動關閉。不會存檔：每次載入都是關的。\n\n小地圖上：空心圈＝還沒確認、白圈＝目前要去的點、灰色實心點＝確認過、灰色叉＝跳過（整個站的範圍被陷阱蓋住，或戰鬥外 30 秒走不過去）。\n\n需要 BMR 的 AI 與本模組都開著；戰鬥照原本的方式打，打完再繼續走。「站在上面」的範圍（1.5 米）取自你的錄影，不是遊戲資料。對那兩個插件只讀不寫。"
   },
   "DD_HoardWalkIgnoreTraps": {
     "message": "無視陷阱"
   },
   "DD_HoardWalkIgnoreTooltip": {
-    "message": "嘗試踩寶箱點時，不繞開資料庫裡的陷阱位置（內建表、PalacePal、你自己確認過的陷阱），被它們蓋住的點也不跳過。真的看得到的陷阱（例如用了「魔陶器：全景」之後）永遠會閃開。\n\n可以在開始之前先勾（在這一層開始時套用）。只在左邊的開關打開時有作用，並且會跟它一起被重置；換層也會清掉。"
+    "message": "嘗試踩寶箱點時，不繞開資料庫裡的陷阱位置（內建表、DeepDungeonLens／PalacePal、你自己確認過的陷阱），被它們蓋住的點也不跳過。真的看得到的陷阱（例如用了「魔陶器：全景」之後）永遠會閃開。\n\n可以在開始之前先勾（在這一層開始時套用）。只在左邊的開關打開時有作用，並且會跟它一起被重置；換層也會清掉。"
   },
   "DD_HoardWalkRelaxOwn": {
     "message": "只放寬候選點本身"
@@ -9585,16 +9585,16 @@
     "message": "無法開始：這一層的房間座標（還）沒有校驗通過，無法判斷哪些點落在這一層的房間裡。走進房間後再試一次。"
   },
   "DD_HoardWalkCannotPal": {
-    "message": "無法開始：沒有安裝 PalacePal，或取不到它的資料。"
+    "message": "無法開始：需要 DeepDungeonLens 或 PalacePal，但兩個都沒安裝，或取不到資料。"
   },
   "DD_HoardWalkCannotNoPoints": {
-    "message": "無法開始：PalacePal 記載的點沒有任何一個落在這一層的房間裡。"
+    "message": "無法開始：記載過的點沒有任何一個落在這一層的房間裡。"
   },
   "DD_DestFromHoardWalk": {
     "message": "（由「嘗試踩可能的寶箱點」設定）"
   },
   "DD_HoardWalkStopAllDbTraps": {
-    "message": "馬上就停止了：這一層的 {0} 個點全部被資料庫裡的陷阱位置（內建表／PalacePal）蓋住，沒有地方可以站。先用「魔陶器：咒印解除」或「魔陶器：全景」清掉或照出陷阱，或在開始之前先勾「無視陷阱」。"
+    "message": "馬上就停止了：這一層的 {0} 個點全部被資料庫裡的陷阱位置（內建表／DeepDungeonLens／PalacePal）蓋住，沒有地方可以站。先用「魔陶器：咒印解除」或「魔陶器：全景」清掉或照出陷阱，或在開始之前先勾「無視陷阱」。"
   },
   "DD_HoardWalkStopAllSkipped": {
     "message": "已停止：{0} 個點一個都沒能確認——{1} 個被資料庫陷阱蓋住（勾「無視陷阱」就會去）、{2} 個被看得到的陷阱蓋住、{3} 個走不過去。"

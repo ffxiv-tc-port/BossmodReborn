@@ -44,7 +44,7 @@ public abstract partial class AutoClear
         var confirmed = CountNear(_palConfirmedTraps, pos);
         var total = builtIn + pal + confirmed;
         var where = $"[DD] 踩到陷阱：{ev.Action}，位置 ({pos.X:f2}, {pos.Z:f2})、第 {Palace.Progress.Floor} 層、區域 {World.CurrentZone}；";
-        var sources = $"{total} 點（內建表 {builtIn}、PalacePal 去重後 {pal}、我方確認 {confirmed}）";
+        var sources = $"{total} 點（內建表 {builtIn}、外部資料去重後 {pal}、我方確認 {confirmed}）";
         var what = total == 0
             ? $"資料庫裡 {TriggeredTrapRadius}y 內沒有任何陷阱點，沒有可壓的"
             : Config.SkipTriggeredTraps

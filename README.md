@@ -67,7 +67,7 @@
 ### 寶物庫與深層迷宮
 
 - 寶物庫：獎勵怪任何時候都優先於普通怪，曼德拉戰隊照擊殺順序打；首領先倒而獎勵怪還在時模組不提早結束。「寶物庫：目標鎖定獎勵怪」（預設關）開啟後，遊戲目標會鎖在該打的那隻直到倒下。
-- 深層迷宮的陷阱與寶藏：內建陷阱資料之外，可結合 PalacePal 的陷阱與「埋藏的寶藏」資料；踩過的陷阱這一層不再閃避。
+- 深層迷宮的陷阱與寶藏：內建陷阱資料之外，可結合 DeepDungeonLens 或 PalacePal 的陷阱與「埋藏的寶藏」資料；踩過的陷阱這一層不再閃避。
 - 深層迷宮的趕路：可以設定趕路時避開怪物的仇恨範圍（預設關）並多保持一段距離，風箏閃避時也避開其他怪物；去寶箱途中一直卡住就放棄那個寶箱、改去下一個目標；小地圖「走到房間」按鈕與「趕路撞牆時改由 vnavmesh 帶路」（預設關）需要 vnavmesh。
 - 深層迷宮的道具：喝藥判斷模組依預估血量決定何時喝藥、挑回復量最多的治療劑（深層迷宮專屬藥水要另外勾選才會自動喝，預設不喝）；魔陶器拿滿時可在適合的時機自動用掉（逐種勾選，預設關）；金寶箱在身邊怪多或血量偏低時先不開。
 - 深層迷宮的戰鬥：「一般層只標記必要的打斷」（預設關）把打斷技留給躲不掉的讀條；可在深層迷宮內暫停 WrathCombo 的自動循環（預設關）。
@@ -91,7 +91,7 @@
 ## 搭配的插件（皆為選用）
 
 - [vnavmesh](https://github.com/ffxiv-tc-port/vnavmesh)：深層迷宮小地圖的「走到房間」按鈕與撞牆時的帶路；vnavmesh 正在走路徑時 BMR 的自動走位會讓路。
-- [PalacePal](https://github.com/ffxiv-tc-port/PalacePal)：深層迷宮的陷阱與埋藏的寶藏資料補充。
+- [DeepDungeonLens](https://github.com/ffxiv-tc-port/DeepDungeonLens)：深層迷宮的陷阱與埋藏的寶藏資料補充；沒有它時改用 [PalacePal](https://github.com/ffxiv-tc-port/PalacePal)。
 - [WrathCombo](https://github.com/ffxiv-tc-port/WrathCombo)：循環插件連動（詠唱讓位、停手、減傷預告、位移技落點檢查）。
 - [AutoDuty](https://github.com/ffxiv-tc-port/AutoDuty)、[Questionable](https://github.com/ffxiv-tc-port/Questionable)：自動跑副本與任務時，會透過上面的介面暫時切換 BMR 的循環預設與設定。
 - [TC Toolbox](https://github.com/ffxiv-tc-port/TCToolbox)：前線目標面板讀取 BMR 轉發的副本目標進度事件。

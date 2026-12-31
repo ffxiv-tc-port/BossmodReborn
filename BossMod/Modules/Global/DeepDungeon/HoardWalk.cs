@@ -348,7 +348,7 @@ public abstract partial class AutoClear
                 ++db;
         }
         if (revealed == 0 && gaveUp == 0)
-            return string.Format(Loc.T("DD_HoardWalkStopAllDbTraps", "Stopped right away: all {0} spots on this floor are covered by trap locations from the databases (built-in table / PalacePal), so there is nowhere to stand. Clear or reveal the traps first (Pomander of Safety or Sight), or tick \"Ignore traps\" before starting."), db);
+            return string.Format(Loc.T("DD_HoardWalkStopAllDbTraps", "Stopped right away: all {0} spots on this floor are covered by trap locations from the databases (built-in table / DeepDungeonLens / PalacePal), so there is nowhere to stand. Clear or reveal the traps first (Pomander of Safety or Sight), or tick \"Ignore traps\" before starting."), db);
         return string.Format(Loc.T("DD_HoardWalkStopAllSkipped", "Stopped: none of the {0} spots could be checked - {1} covered by database traps (\"Ignore traps\" would go there), {2} covered by visible traps, {3} not reachable."), _hwPoints.Count, db, revealed, gaveUp);
     }
 
@@ -414,15 +414,21 @@ public abstract partial class AutoClear
             refuse = Loc.T("DD_HoardWalkCannotIntuition", "Cannot start: a Pomander of Intuition has already been used on this floor.");
         else if (coords != RoomCoordState.Ok)
             refuse = Loc.T("DD_HoardWalkCannotCoords", "Cannot start: the room coordinates for this floor are not confirmed (yet), so the spots cannot be matched to this floor's rooms. Walk into a room and try again.");
-        else if (PalacePalIpc.GetHoards((ushort)World.CurrentZone) is not { } all)
-            refuse = Loc.T("DD_HoardWalkCannotPal", "Cannot start: PalacePal is not installed, or its data is not available.");
-        else if (StartHoardWalkCore(all, PalacePalIpc.GetOwnConfirmedHoards((ushort)World.CurrentZone), player) == 0)
-            refuse = Loc.T("DD_HoardWalkCannotNoPoints", "Cannot start: none of PalacePal's possible spots fall inside this floor's rooms.");
+        else if (PalacePalIpc.GetHoards((ushort)World.CurrentZone) is not { } data)
+            refuse = Loc.T("DD_HoardWalkCannotPal", "Cannot start: needs DeepDungeonLens or PalacePal, but neither is installed or their data is not available.");
+        else if (StartHoardWalkFrom(data, player) == 0)
+            refuse = Loc.T("DD_HoardWalkCannotNoPoints", "Cannot start: none of the recorded possible spots fall inside this floor's rooms.");
 
         if (refuse == null)
             return;
         _hwMessage = refuse;
         Service.Logger.Information($"[DD] 試踩寶藏點：無法開始（樓層 {Palace.Floor}）：{refuse}");
+    }
+
+    private int StartHoardWalkFrom(PalacePalIpc.SpotData data, Actor player)
+    {
+        Service.Logger.Information($"[DD] 試踩寶藏點：座標來源 {data.Source}");
+        return StartHoardWalkCore(data.Spots, data.OwnConfirmed, player);
     }
 
     /// <summary>用給定的兩份座標開始（量測台直接呼叫）。回傳落在這一層房間裡的點數；0＝沒有開始。</summary>
@@ -495,7 +501,7 @@ public abstract partial class AutoClear
             _hwStarting = false;
         }
         var (checkedN, skipped, _) = HoardWalkCounts();
-        Service.Logger.Information($"[DD] 試踩寶藏點：開始；樓層 {_hwFloor}、PalacePal 全部 {all.Count} 點＋我方確認 {(ownConfirmed == null ? "（沒有端點）" : ownConfirmed.Count.ToString())} 點、去重後 {deduped} 點、落在這一層房間裡 {_hwPoints.Count} 點；"
+        Service.Logger.Information($"[DD] 試踩寶藏點：開始；樓層 {_hwFloor}、資料庫全部 {all.Count} 點＋我方確認 {(ownConfirmed == null ? "（沒有端點）" : ownConfirmed.Count.ToString())} 點、去重後 {deduped} 點、落在這一層房間裡 {_hwPoints.Count} 點；"
             + $"站上半徑 {HoardWalkPlanner.RevealRadius}y、站滿 {HoardWalkDwellSeconds:0.0#}s、無視陷阱 {(ignoreAtStart ? "開" : "關")}；"
             + $"規劃：可去 {_hwPoints.Count - checkedN - skipped} 點、跳過 {skipped} 點（資料庫陷阱 {_hwLogSkipDb}／已現形的陷阱 {_hwLogSkipRevealed}）"
             + (_hwStartStop is { } stop ? $"；立刻關閉（{HoardWalkStopLog(stop)}）" : "")
@@ -891,10 +897,10 @@ public abstract partial class AutoClear
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Loc.T("DD_HoardWalkTooltip",
-                "Walks to every spot where PalacePal has seen an Accursed Hoard in this deep dungeon (its full list plus the spots you confirmed yourself) that lies inside a room that exists on this floor, and stands on each one for a few seconds (set in the Auto-DeepDungeon settings) - the hoard appears when you stand on it long enough. Spots close together are covered from one place.\n\n"
+                "Walks to every spot where DeepDungeonLens (or PalacePal, if DeepDungeonLens is not available) has seen an Accursed Hoard in this deep dungeon (its full list plus the spots you confirmed yourself) that lies inside a room that exists on this floor, and stands on each one for a few seconds (set in the Auto-DeepDungeon settings) - the hoard appears when you stand on it long enough. Spots close together are covered from one place.\n\n"
                 + "Turns itself off (all three boxes) when you change floors, use a Pomander of Intuition, the hoard appears, or every spot has been checked or skipped. Nothing is saved: it is always off when you load in.\n\n"
                 + "On the minimap: hollow ring = still to check, white ring = current target, grey dot = checked, grey cross = skipped (traps cover the whole spot, or it could not be reached for 30s out of combat).\n\n"
-                + "Needs BMR's AI and this module switched on; fighting works as usual and walking resumes afterwards. The \"stand on it\" range (1.5y) comes from your recordings, not from game data. Read-only towards PalacePal."));
+                + "Needs BMR's AI and this module switched on; fighting works as usual and walking resumes afterwards. The \"stand on it\" range (1.5y) comes from your recordings, not from game data. Read-only towards those plugins."));
 
         ImGui.SameLine();
         // 開始前先勾的只算勾的那一層；換層就清掉（與模式開著時換層關閉同一個時機）
@@ -910,7 +916,7 @@ public abstract partial class AutoClear
         }
         if (ImGui.IsItemHovered())
             ImGui.SetTooltip(Loc.T("DD_HoardWalkIgnoreTooltip",
-                "While trying the hoard spots, do not steer around trap locations from the databases (built-in table, PalacePal, your own confirmed traps), and do not skip spots they cover. Traps that are actually visible (for example after a Pomander of Sight) are always avoided.\n\nCan be ticked before starting (it then applies when you start on this floor). Only has an effect while the box on the left is on, and is reset together with it - and when you change floors."));
+                "While trying the hoard spots, do not steer around trap locations from the databases (built-in table, DeepDungeonLens / PalacePal, your own confirmed traps), and do not skip spots they cover. Traps that are actually visible (for example after a Pomander of Sight) are always avoided.\n\nCan be ticked before starting (it then applies when you start on this floor). Only has an effect while the box on the left is on, and is reset together with it - and when you change floors."));
 
         ImGui.SameLine();
         if (!_hwActive && _hwRelaxOwnSpot && _hwRelaxFloor != Palace.Floor)

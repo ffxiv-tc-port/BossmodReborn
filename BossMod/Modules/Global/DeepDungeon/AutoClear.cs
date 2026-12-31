@@ -4964,7 +4964,7 @@ public abstract partial class AutoClear : ZoneModule
         return res;
     }
 
-    #region PalacePal 共享資料
+    #region DeepDungeonLens／PalacePal 共享資料（以下註解寫「PalacePal」的地方兩者皆是，來源由 PalacePalIpc 決定）
 
     /// <summary>
     /// 與內建表視為同一個點的距離門檻（碼）。
@@ -4974,7 +4974,7 @@ public abstract partial class AutoClear : ZoneModule
 
     /// <summary>重新向 PalacePal 取一次資料的間隔（秒）。</summary>
     /// <remarks>
-    /// ⚠️ 不能每幀取：沒安裝時 <c>InvokeFunc</c> 是靠<b>擲例外</b>回報的。
+    /// ⚠️ 不能每幀取：每次都會重建清單與分層。
     /// 也不能只取一次：PalacePal 的清單會隨著玩下去長大，而且使用者可能中途才啟用它。
     /// </remarks>
     private const double PalaceRefreshSeconds = 10d;
@@ -5019,7 +5019,8 @@ public abstract partial class AutoClear : ZoneModule
     private const float ConfirmedCoverRange = 1.5f;
 
     private DateTime _palNextRefresh;
-    private bool? _palAvailableLogged;
+    /// <summary>上次印過的來源；null＝還沒印過，空字串＝印過「取不到」。</summary>
+    private string? _palSourceLogged;
     /// <summary>「陷阱筆數第一次不是 0」那一行印過沒；進區當下 PalacePal 多半還在下載，第一行常是 0。</summary>
     private bool _palNonZeroLogged;
 
@@ -5033,7 +5034,7 @@ public abstract partial class AutoClear : ZoneModule
     private Vector3[] _palVisibleHoards = [];
 
     private DateTime _palVisibleNextRefresh;
-    private bool? _palVisibleLogged;
+    private string? _palVisibleSourceLogged;
 
     /// <summary>
     /// 向 PalacePal 重新問一次「這一趟這一層現在真的看得到哪些埋藏寶藏」。
@@ -5049,7 +5050,7 @@ public abstract partial class AutoClear : ZoneModule
         {
             _palVisibleHoards = [];
             _palVisibleNextRefresh = default;
-            _palVisibleLogged = null;
+            _palVisibleSourceLogged = null;
             return;
         }
 
@@ -5059,16 +5060,16 @@ public abstract partial class AutoClear : ZoneModule
         _palVisibleNextRefresh = now.AddSeconds(PalaceVisibleRefreshSeconds);
 
         var territory = (ushort)World.CurrentZone;
-        var hoards = PalacePalIpc.GetVisibleHoards(territory, PalaceVisibleMaxAgeMillis);
-        _palVisibleHoards = hoards?.ToArray() ?? [];
+        var visible = PalacePalIpc.GetVisibleHoards(territory, PalaceVisibleMaxAgeMillis);
+        _palVisibleHoards = visible?.Hoards.ToArray() ?? [];
 
-        var available = hoards != null;
-        if (_palVisibleLogged != available)
+        var source = visible?.Source ?? "";
+        if (_palVisibleSourceLogged != source)
         {
-            _palVisibleLogged = available;
-            Service.Logger.Information(available
-                ? $"[DD pal] PalacePal 可見快照可用（區域 {territory}）：現在看得到的埋藏寶藏 {_palVisibleHoards.Length} 個。"
-                : $"[DD pal] PalacePal 可見快照取不到（沒安裝／沒有「現在看得到什麼」那組端點／版本低於 {PalacePalIpc.SupportedVisibleApiVersion}／快照超過 {PalaceVisibleMaxAgeMillis} 毫秒），埋藏寶藏只用 BMR 自己看到的。");
+            _palVisibleSourceLogged = source;
+            Service.Logger.Information(visible != null
+                ? $"[DD pal] {source} 可見快照可用（區域 {territory}）：現在看得到的埋藏寶藏 {_palVisibleHoards.Length} 個。"
+                : $"[DD pal] DeepDungeonLens／PalacePal 可見快照都取不到（沒安裝／沒有「現在看得到什麼」那組端點／版本低於 {PalacePalIpc.SupportedVisibleApiVersion}／快照超過 {PalaceVisibleMaxAgeMillis} 毫秒），埋藏寶藏只用 BMR 自己看到的。");
         }
     }
 
@@ -5094,7 +5095,7 @@ public abstract partial class AutoClear : ZoneModule
             _hardTraps = _trapsCurrentZone;
             _lightTraps = [];
             _communityHardTraps = [];
-            _palAvailableLogged = null;
+            _palSourceLogged = null;
             _palTiersLogged = null;
             _palCommunityHardApplied = null;
             _palNonZeroLogged = false;
@@ -5107,25 +5108,25 @@ public abstract partial class AutoClear : ZoneModule
         _palNextRefresh = now.AddSeconds(PalaceRefreshSeconds);
 
         var territory = (ushort)World.CurrentZone;
-        var traps = PalacePalIpc.GetTraps(territory);
-        var available = traps != null;
+        var data = PalacePalIpc.GetTraps(territory);
+        var traps = data?.Spots;
 
         _palTraps = traps != null ? DedupeTraps(traps) : [];
-        var confirmed = traps != null ? PalacePalIpc.GetOwnConfirmedTraps(territory) : null;
-        LogTrapTiers(territory, RebuildTrapTiers(confirmed));
+        LogTrapTiers(territory, RebuildTrapTiers(data?.OwnConfirmed));
 
-        if (_palAvailableLogged != available)
+        var source = data?.Source ?? "";
+        if (_palSourceLogged != source)
         {
-            _palAvailableLogged = available;
-            Service.Logger.Information(available
-                ? $"[DD pal] PalacePal 資料可用（區域 {territory}）：陷阱 {traps?.Count ?? 0} 筆、與內建表去重後多出 {_palTraps.Length} 筆。"
-                : $"[DD pal] PalacePal 資料取不到（沒安裝／合約版本不是 {PalacePalIpc.SupportedApiVersion}／對方出錯），退回 BMR 內建的陷阱表。");
+            _palSourceLogged = source;
+            Service.Logger.Information(data != null
+                ? $"[DD pal] {source} 資料可用（區域 {territory}）：陷阱 {traps?.Count ?? 0} 筆、與內建表去重後多出 {_palTraps.Length} 筆、我方確認 {data.OwnConfirmed?.Count.ToString() ?? "（沒有端點）"} 筆。"
+                : $"[DD pal] DeepDungeonLens／PalacePal 資料都取不到（沒安裝／合約版本不是 {PalacePalIpc.SupportedApiVersion}／對方出錯），退回 BMR 內建的陷阱表。");
             _palNonZeroLogged = traps is { Count: > 0 };
         }
         else if (!_palNonZeroLogged && traps is { Count: > 0 })
         {
             _palNonZeroLogged = true;
-            Service.Logger.Information($"[DD pal] PalacePal 資料到齊（區域 {territory}）：陷阱 {traps.Count} 筆、與內建表去重後多出 {_palTraps.Length} 筆。");
+            Service.Logger.Information($"[DD pal] {source} 資料到齊（區域 {territory}）：陷阱 {traps.Count} 筆、與內建表去重後多出 {_palTraps.Length} 筆。");
         }
     }
 
@@ -5252,9 +5253,9 @@ public abstract partial class AutoClear : ZoneModule
         _palTiersLogged = mode;
         Service.Logger.Information(mode switch
         {
-            TrapTierMode.AllHard => $"[DD pal] 社群回報的陷阱也硬閃（區域 {territory}）：內建表＋PalacePal {_communityHardTraps.Length} 點與我方確認 {_palConfirmedTraps.Length} 點都用 {TrapPathRadius}y 的完整圓；社群點離通道石／寶箱／埋藏寶藏光點 {CommunityNearGoalRange}y 內時改輕微繞開（{LightTrapCircleRadius}y），免得蓋住整個目標區。",
-            TrapTierMode.TwoTier => $"[DD pal] 陷阱分兩態（區域 {territory}）：PalacePal 我方確認 {_hardTraps.Length} 點照舊硬閃，其餘 {_lightTraps.Length} 點（內建表＋PalacePal）只輕微繞開（半徑 {LightTrapCircleRadius}y，人在 {TrapCircleRadius}y 內就不管）。",
-            _ => $"[DD pal] PalacePal 沒有我方確認端點（舊版或取不到），陷阱照舊全部硬閃：{_hardTraps.Length} 點。",
+            TrapTierMode.AllHard => $"[DD pal] 社群回報的陷阱也硬閃（區域 {territory}）：內建表＋外部資料 {_communityHardTraps.Length} 點與我方確認 {_palConfirmedTraps.Length} 點都用 {TrapPathRadius}y 的完整圓；社群點離通道石／寶箱／埋藏寶藏光點 {CommunityNearGoalRange}y 內時改輕微繞開（{LightTrapCircleRadius}y），免得蓋住整個目標區。",
+            TrapTierMode.TwoTier => $"[DD pal] 陷阱分兩態（區域 {territory}）：我方確認 {_hardTraps.Length} 點照舊硬閃，其餘 {_lightTraps.Length} 點（內建表＋外部資料）只輕微繞開（半徑 {LightTrapCircleRadius}y，人在 {TrapCircleRadius}y 內就不管）。",
+            _ => $"[DD pal] 沒有我方確認端點（DeepDungeonLens／PalacePal 都取不到，或 PalacePal 是舊版），陷阱照舊全部硬閃：{_hardTraps.Length} 點。",
         });
     }
 
