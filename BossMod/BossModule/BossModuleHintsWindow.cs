@@ -46,8 +46,7 @@ public sealed class BossModuleHintsWindow : UIWindow
             }
             catch (Exception ex)
             {
-                Service.Log($"Boss module draw-hints crashed: {ex}");
-                _mgr.ActiveModule = null;
+                _mgr.DisableActiveModuleAfterDrawError(ex);
             }
         }
 

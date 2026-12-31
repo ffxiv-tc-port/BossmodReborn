@@ -563,7 +563,7 @@ public class StretchTetherDuo(BossModule module, float minimumDistance, double a
         if (player != null && enemy != null)
         {
             CurrentBaits.RemoveAll(b => b.Source == enemy && b.Target == player);
-            TetherOnActor.Remove((WorldState.Actors.Find(tether.Target)!, tether.ID));
+            TetherOnActor.Remove((player, tether.ID));
         }
     }
 
@@ -653,7 +653,10 @@ StretchTetherDuo(module, minimumDistance, activationDelay, tetherID, tetherID, s
         base.DrawArenaForeground(pcSlot, pc);
         if (needToKite && IsTether(pc, TIDBad))
         {
-            Arena.Actor(ActiveBaitsOn(pc).Ref(0).Source, Colors.Object, true);
+            // 來源已死但線還沒解除時，這份清單會是空的
+            var baits = ActiveBaitsOn(pc);
+            if (baits.Count != 0)
+                Arena.Actor(baits.Ref(0).Source, Colors.Object, true);
         }
     }
 }

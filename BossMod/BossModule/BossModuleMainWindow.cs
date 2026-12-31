@@ -99,8 +99,7 @@ public sealed class BossModuleMainWindow : UIWindow
             }
             catch (Exception ex)
             {
-                Service.Log($"Boss module draw crashed: {ex}");
-                _mgr.ActiveModule = null;
+                _mgr.DisableActiveModuleAfterDrawError(ex);
             }
         }
         else if (_showGenericRadar)

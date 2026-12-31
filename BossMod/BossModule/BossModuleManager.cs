@@ -30,6 +30,16 @@ public sealed class BossModuleManager : IDisposable
         }
     }
 
+    // 主視窗與提示視窗共用。停用後不再畫這個模組，所以每次停用只會提示一次；刻意不自動恢復，避免每幀重複擲例外。
+    public void DisableActiveModuleAfterDrawError(Exception ex)
+    {
+        if (_activeModule is not { } m)
+            return;
+        ActiveModule = null;
+        Service.Logger.Warning($"[BMM] 首領模組 {m.GetType().Name} 繪製時擲出例外，已停用到本場結束：{ex}");
+        Service.ChatGui.PrintError($"[BMR] 首領模組「{m.PrimaryActor.Name}」繪製時發生錯誤，已停用到本場結束，雷達與提示不會再顯示。");
+    }
+
     public BossModuleManager(WorldState ws)
     {
         WorldState = ws;

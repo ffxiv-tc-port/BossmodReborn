@@ -56,7 +56,8 @@ class TerrifyingGlanceGaze(BossModule module) : Components.GenericGaze(module)
 
     public override ReadOnlySpan<Eye> ActiveEyes(int slot, Actor actor)
     {
-        if (activation == default)
+        // 被點名的人在招式放出前倒地時，誘導範圍會先被移除
+        if (activation == default || _bait.CurrentBaits.Count == 0)
             return [];
         var primary = Module.Enemies((uint)OID.Calcabrina)[0].Position;
         var dir = _bait.CurrentBaits[0].Target.Position - primary;
