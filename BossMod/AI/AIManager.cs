@@ -121,7 +121,10 @@ sealed class AIManager : IDisposable
 
         var player = WorldState.Party.Player();
         var master = WorldState.Party[MasterSlot];
-        var running = Beh != null && player != null && master != null && !WorldState.Party.Members[PartyState.PlayerSlot].InCutscene;
+        var canRun = Beh != null && player != null && master != null && !WorldState.Party.Members[PartyState.PlayerSlot].InCutscene;
+        var running = canRun && !ExternalZoneYield.Effective;
+        if (canRun && !running)
+            Beh!.UpdateYielded(player!);
         if (running)
         {
             var exec = Beh!.Execute(player!, master!);

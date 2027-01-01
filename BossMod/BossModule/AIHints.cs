@@ -269,6 +269,19 @@ public sealed class AIHints
     /// <summary>同 <see cref="StunReservedFor"/>，對象是打斷（<see cref="Enemy.ShouldBeInterrupted"/>、IPC <c>Hints.InterruptsReserved</c>）。</summary>
     public uint[]? InterruptReservedFor;
 
+    /// <summary>清掉會控制角色或目標的欄位，危險區、技能佇列與其他提示不動。其他插件接手區域時用（<see cref="ExternalZoneYield"/>）。</summary>
+    /// <remarks>新增「會替玩家動作」的欄位時要一起加進來。StatusesToCancel 屬於出招，刻意不清。</remarks>
+    public void ClearControl()
+    {
+        ForcedTarget = null;
+        ForcedMovement = null;
+        SpinDirection = null;
+        InteractWithTarget = null;
+        ForceCancelCast = false;
+        WantJump = false;
+        WantDismount = false;
+    }
+
     // clear all stored data
     public void Clear()
     {

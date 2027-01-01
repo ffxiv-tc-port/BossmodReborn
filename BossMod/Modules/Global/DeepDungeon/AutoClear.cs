@@ -321,6 +321,17 @@ public abstract partial class AutoClear : ZoneModule
         IgnoreTraps.AddRange(ProblematicTrapLocations);
     }
 
+    /// <summary>在樓層中途建立時補上已經發生過的事件（場上的物件、本層地圖）；平常進場走事件，不呼叫這支。</summary>
+    public void AdoptCurrentFloor()
+    {
+        foreach (var a in World.Actors)
+            OnActorCreated(a);
+        if (Palace.Floor == 0)
+            return;
+        _floorStateFor = Palace.Floor;
+        LoadWalls();
+    }
+
     protected override void Dispose(bool disposing)
     {
         // 🔴 最先做:vnavmesh 的移動開關是**全域**的,留在 false 等於使用者的 vnavmesh 從此不會動,

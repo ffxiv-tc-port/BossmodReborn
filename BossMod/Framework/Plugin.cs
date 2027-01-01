@@ -155,7 +155,7 @@ public sealed class Plugin : IDalamudPlugin
         _broadcast = new();
         var aiConfig = Service.Config.Get<AI.AIConfig>();
         _squadron = new(_ws, _bossmod, _hints, AI.SquadronCommander.ReadNativeGate, target => _amex.UseSquadronCommand(AI.SquadronCommander.CommandEngage, target),
-            msg => Service.Logger.Information(msg), () => aiConfig.SquadronCommands, () => Service.Framework.IsInFrameworkUpdateThread);
+            msg => Service.Logger.Information(msg), () => aiConfig.SquadronCommands && !ExternalZoneYield.Effective, () => Service.Framework.IsInFrameworkUpdateThread);
         _ipc = new(_bossmod, _hints, _rotation, _amex, _movementOverride, _ai);
         _dtr = new(_rotation, _ai, () => OpenConfigUI());
         _wndBossmod = new(_bossmod, _zonemod, _hints, _hintsBuilder, () => OpenConfigUI());
@@ -391,11 +391,13 @@ public sealed class Plugin : IDalamudPlugin
         // 分段計時（卡頓診斷）見 DrawStepTimer；BeginFrame 的段名會立刻被第一步的 Next 換掉。
         DrawStepTimer.BeginFrame("DrawUI");
 
+        // 要在所有輸出點之前：它們這一幀讀的都是這裡發布的快照。
+        DrawStep("ExternalZoneYield.UpdateFrame", static p => p.UpdateExternalZoneYield());
         // 失敗退回 false＝照常移動與閃避。
         var externalHold = DrawStep("ExternalMovementHold.UpdateFrame", static p => p.UpdateExternalMovementHold());
         // 要在循環模組與 AI 之前：它們這一幀加目標區時讀的是這裡選出的租約。
         _externalHoldThisFrame = externalHold;
-        DrawStep("ExternalApproachRequest.UpdateFrame", static p => ExternalApproachRequest.UpdateFrame(Environment.TickCount64, AI.AIManager.Instance?.Beh != null,
+        DrawStep("ExternalApproachRequest.UpdateFrame", static p => ExternalApproachRequest.UpdateFrame(Environment.TickCount64, AI.AIManager.Instance?.Beh != null && !ExternalZoneYield.Effective,
             Service.Config.Get<AI.AIConfig>().ExternalApproachRequests, p._externalHoldThisFrame, static s => Service.Logger.Information(s)));
         // 每幀在這裡拍一次「暫停自動移動」鍵的快照;MovementOverride 的移動 detour 只讀這份快照(理由見 MovementOverride.AutoMovementPaused)。
         DrawStepTimer.Next("MovementOverride.UpdateAutoMovementPause");
@@ -432,6 +434,9 @@ public sealed class Plugin : IDalamudPlugin
             LogDrawStepFailure("AIHintsBuilder.Update", ex);
             DrawStep("AIHints.Clear(退回保守值)", static p => p._hints.Clear());
         }
+        // 讓位中清兩次：這裡清模組與區域寫的（免得循環拿 ForcedTarget 當目標），AI 之後再清循環模組與 AI 寫的。
+        if (ExternalZoneYield.Effective)
+            _hints.ClearControl();
         // 位移攔截的快照要對上剛建好的這一份危險區。失敗時不退回：沿用上一幀的快照繼續攔（fail-closed），
         // 多攔的下一幀就放行；清掉快照才危險。
         DrawStep("ActionManagerEx.UpdateDashIntercept", static p => p._amex.UpdateDashIntercept(p._movementOverride.IsForceUnblocked()));
@@ -443,6 +448,8 @@ public sealed class Plugin : IDalamudPlugin
         // 同上，另外必須在 FinishActionGather 之前：它推進 Hints.ActionsToExecute 的技能由那一步消費。
         DrawStep("UpdatePredictiveMitigationWithoutPreset", static p => p.UpdatePredictiveMitigationWithoutPreset());
         DrawStep("AIManager.Update", static p => p._ai.Update());
+        if (ExternalZoneYield.Effective)
+            _hints.ClearControl();
         DrawStep("Broadcast.Update", static p => p._broadcast.Update());
         // 第一行就清 AutoQueue，中途失敗＝這一幀不送技能。
         DrawStep("ActionManagerEx.FinishActionGather", static p => p._amex.FinishActionGather());
@@ -701,6 +708,30 @@ public sealed class Plugin : IDalamudPlugin
                 _throttleInteract = _ws.FutureTime(1.1d);
             }
         }
+    }
+
+    private bool _lastZoneYield;
+    private string? _lastZoneYieldOwner;
+    private long _zoneYieldSinceMs;
+
+    // 每幀一次；只在翻轉或換人時寫 log。
+    private void UpdateExternalZoneYield()
+    {
+        var now = Environment.TickCount64;
+        var hadLeases = ExternalZoneYield.HasLeases;
+        var active = ExternalZoneYield.UpdateFrame(now, out var owner);
+        if (active != _lastZoneYield || owner != _lastZoneYieldOwner)
+        {
+            var held = (now - _zoneYieldSinceMs) / 1000d;
+            Service.Logger.Information(active
+                ? $"[讓位] {owner} 接手這個區域：BMR 讓位中，不移動、不選目標、不互動、不做衝刺閃避、不為閃避取消詠唱，深層迷宮模組停用（出招、雷達、提示照常；租約到期或對方釋放就恢復）"
+                : $"[讓位] {_lastZoneYieldOwner} 的接手結束（{(hadLeases ? "租約到期" : "對方已釋放或已卸載")}，維持 {held:f1} 秒），BMR 恢復");
+            if (active != _lastZoneYield)
+                _zoneYieldSinceMs = now;
+            _lastZoneYield = active;
+            _lastZoneYieldOwner = owner;
+        }
+        _zonemod.SetYielded(active);
     }
 
     private bool _externalHoldThisFrame;

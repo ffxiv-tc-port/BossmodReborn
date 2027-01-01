@@ -197,6 +197,24 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         return Task.CompletedTask;
     }
 
+    /// <summary>其他插件接手區域時取代 <see cref="Execute"/>：不選目標、不尋路，只照玩家現在的目標決定掛不掛預設，讓出招照常。</summary>
+    public void UpdateYielded(Actor player)
+    {
+        // 上一次的背景後半段還沒跑完：下一幀再寫，免得兩條執行緒同時改 Preset
+        if (!_semaphore.Wait(0))
+            return;
+        try
+        {
+            ForceMovementIn = float.MaxValue;
+            if (!player.IsDead && !_config.ForbidActions)
+                MountPreset(WorldState.DeepDungeon.DungeonId, WorldState.Actors.Find(player.TargetID) is { IsAlly: false, IsDead: false });
+        }
+        finally
+        {
+            _semaphore.Release();
+        }
+    }
+
     private enum HeadStep { Done, NoNavigation, Navigated, Background }
 
     // 主執行緒那一段（尋路之前）
@@ -333,21 +351,20 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         var presetGateRuns = !forbidTargeting && !cancel;
         LogPresetGateReachable(presetGateRuns, forbidTargeting, cancel);
         if (presetGateRuns)
-        {
-            // 🔑 只掛預設，不影響走位/閃避/選目標——那些在這個判斷之外。
-            //    深牢判定用 DeepDungeon.DungeonId：它直接來自遊戲的深牢 instance content director
-            //    （不在深牢時是 None），不需要另外維護一份 territory 清單。
-            var inDeepDungeon = _ex.DungeonId != DeepDungeonState.DungeonType.None;
-            var autorotAllowed = !_config.AutorotOnlyInDeepDungeon || inDeepDungeon;
-            // 深牢裡改用指定的 preset；沒設定或找不到就退回原本的（不是錯誤）。
-            // 📌 與「只在深牢出招」的互動：深牢外 autorotAllowed 為 false ⇒ Preset 直接是 null，
-            //    這裡選了哪個 preset 都不影響，兩個開關同時開啟時語意是一致的。
-            var preset = inDeepDungeon ? ResolveDeepDungeonPreset() ?? AIPreset : AIPreset;
-            var hasTarget = target.Target != null;
-            LogPresetGate(hasTarget && autorotAllowed, hasTarget, autorotAllowed);
-            autorot.Preset = hasTarget && autorotAllowed ? preset : null;
-        }
+            MountPreset(_ex.DungeonId, target.Target != null);
         UpdateMovement(player, master, target, gazeImminent || pyreticImminent, _exMisdirectionMode ? _ex.MisdirectionThreshold : default, !forbidTargeting ? autorot.Hints.ActionsToExecute : null);
+    }
+
+    // 只掛預設，不影響走位/閃避/選目標。呼叫端持有號誌。
+    // 深牢判定用 DeepDungeon.DungeonId：它直接來自遊戲的深牢 instance content director（不在深牢時是 None）。
+    private void MountPreset(DeepDungeonState.DungeonType dungeon, bool hasTarget)
+    {
+        var inDeepDungeon = dungeon != DeepDungeonState.DungeonType.None;
+        var autorotAllowed = !_config.AutorotOnlyInDeepDungeon || inDeepDungeon;
+        // 深牢裡改用指定的 preset；沒設定或找不到就退回原本的（不是錯誤）。
+        var preset = inDeepDungeon ? ResolveDeepDungeonPreset() ?? AIPreset : AIPreset;
+        LogPresetGate(hasTarget && autorotAllowed, hasTarget, autorotAllowed);
+        autorot.Preset = hasTarget && autorotAllowed ? preset : null;
     }
 
     // 背景做完尋路後由 NavigationJob 在同一條執行緒上呼叫；error＝尋路擲的例外（後半段就不跑）

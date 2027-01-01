@@ -144,7 +144,7 @@ public sealed class DashInterceptTweak
             return;
         }
 
-        var aiActive = AI.AIManager.Instance?.Beh != null;
+        var aiActive = AI.AIManager.Instance?.Beh != null && !ExternalZoneYield.Effective;
         var center = hints.PathfindMapCenter;
         // 留下的區（同一個委派實例、同一個生效時間、同順序）與其餘條件都與上一幀相同：沿用舊快照只刷新時間。
         // 邊界與委派都比參考不比值（record 的值比較可能很貴；AIHints 會沿用輸入相同的形狀委派）

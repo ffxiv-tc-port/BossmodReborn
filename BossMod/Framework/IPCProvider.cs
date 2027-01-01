@@ -389,7 +389,7 @@ sealed class IPCProvider : IDisposable
         int queryDashViaGate(uint actionId, ulong targetObjectId) => IpcFrameworkGate.Get("Hints.IsActionDashSafe", () => queryDash(actionId, targetObjectId), ActionDefinitions.DashQueryUnknown);
         Register("Hints.IsActionDashSafe", (uint actionId, ulong targetObjectId) => Service.Framework.IsInFrameworkUpdateThread ? queryDash(actionId, targetObjectId) : queryDashViaGate(actionId, targetObjectId));
 
-        Register("AI.IsNavigating", () => ai.Controller.NaviTargetPos != null && !movement.PvPNoAutoMove);
+        Register("AI.IsNavigating", () => ai.Controller.NaviTargetPos != null && !movement.PvPNoAutoMove && !ExternalZoneYield.Effective);
         Register("AI.NaviTargetPos", () =>
         {
             var pos = ai.Controller.NaviTargetPos;
@@ -531,6 +531,7 @@ sealed class IPCProvider : IDisposable
                 if (ExternalMovementHold.Release(name) > 0)
                     Service.Logger.Information($"[BMR IPC] {name} 已卸載，清掉它的暫停自動移動租約。");
                 ExternalApproachRequest.Release(name);
+                ExternalZoneYield.Release(name);
             }
         }
         Service.PluginInterface.ActivePluginsChanged += onActivePluginsChanged;
@@ -757,6 +758,25 @@ sealed class IPCProvider : IDisposable
         Register("AI.ReleaseMovementSuppression", (string owner) => ExternalMovementHold.Release(owner) > 0);
         Register("AI.IsMovementSuppressed", () => ExternalMovementHold.Effective);
         _disposeActions += ExternalMovementHold.Reset;
+
+        // 其他插件接手區域的移動與選怪（語意見 ExternalZoneYield）：
+        //   YieldZone(owner, ttlSec) -> bool：只登記、下一幀起生效；同 owner 重送＝續期；ttl 上限 15 秒；owner 須是已載入插件的 InternalName。
+        //   ReleaseZoneYield(owner) -> bool（有清到才 true）；IsZoneYielded() -> bool＝上一幀實際有沒有生效。
+        long yieldRejectLoggedAt = -60000;
+        Register("AI.YieldZone", (string owner, float ttlSec) =>
+        {
+            var now = Environment.TickCount64;
+            var ok = ExternalZoneYield.Yield(owner, ttlSec, now, OwnerIsLoaded(owner));
+            if (!ok && now - System.Threading.Interlocked.Read(ref yieldRejectLoggedAt) >= 60000)
+            {
+                System.Threading.Interlocked.Exchange(ref yieldRejectLoggedAt, now);
+                Service.Logger.Information($"[BMR IPC] 拒絕 {owner} 的接手區域要求（{ttlSec} 秒）：擁有者不是已載入的插件，或秒數不是正常數值；60 秒內同類不再記。");
+            }
+            return ok;
+        });
+        Register("AI.ReleaseZoneYield", (string owner) => ExternalZoneYield.Release(owner));
+        Register("AI.IsZoneYielded", () => ExternalZoneYield.Effective);
+        _disposeActions += ExternalZoneYield.Reset;
 
         // 「帶我走到能對目標施放的位置」的租約（語意與狀態碼見 ExternalApproachRequest）：
         //   RequestApproach(owner, targetId, range, needLos, ttlSec) -> bool：只排隊、下一幀起生效；同 owner 同目標重送＝續期；ttl 上限 5 秒。

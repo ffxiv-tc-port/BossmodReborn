@@ -39,6 +39,26 @@ public sealed class ZoneModuleManager : IDisposable
         }
     }
 
+    private bool _yielded;
+
+    /// <summary>其他插件接手區域時卸載深層迷宮模組、結束後照目前區域重新建立；其他區域模組照常。主執行緒每幀呼叫，沒變就返回。</summary>
+    public void SetYielded(bool yielded)
+    {
+        if (_yielded == yielded)
+            return;
+        _yielded = yielded;
+        if (yielded)
+        {
+            if (ActiveModule is Global.DeepDungeon.AutoClear)
+                OnZoneChanged(WorldState.CurrentCFCID);
+        }
+        else if (ActiveModule == null)
+        {
+            OnZoneChanged(WorldState.CurrentCFCID);
+            (ActiveModule as Global.DeepDungeon.AutoClear)?.AdoptCurrentFloor();
+        }
+    }
+
     private void OnZoneChanged(uint cfcid)
     {
         if (ActiveModule != null)
@@ -55,6 +75,12 @@ public sealed class ZoneModuleManager : IDisposable
                 Service.Logger.Error(ex, $"[ZMM] 「{ActiveModule.GetType().Name}」的 Dispose() 擲出例外,區域模組可能只釋放了一半;照樣把 ActiveModule 清成 null,避免下一幀又對它呼叫 Update()。");
             }
             ActiveModule = null;
+        }
+
+        if (_yielded && ZoneModuleRegistry.ModuleType(cfcid)?.IsSubclassOf(typeof(Global.DeepDungeon.AutoClear)) == true)
+        {
+            Service.Logger.Information($"[ZMM] 其他插件接手區域中：不建立深層迷宮模組（副本 {cfcid}）");
+            return;
         }
 
         var m = ZoneModuleRegistry.CreateModule(WorldState, cfcid, Config.MinMaturity);

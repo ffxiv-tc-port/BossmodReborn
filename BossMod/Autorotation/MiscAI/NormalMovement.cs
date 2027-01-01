@@ -408,6 +408,10 @@ public sealed class NormalMovement : RotationModule
 
     public override void Execute(StrategyValues strategy, Actor? primaryTarget, float estimatedAnimLockDelay, bool isMoving)
     {
+        // 其他插件接手區域：不舉手（ReleaseMovementOwnership 已放下）、不尋路、不畫路線
+        if (ExternalZoneYield.Effective)
+            return;
+
         // 🔴 先算移動擁有權，而且刻意放在所有提早 return 之前 —— 見 OwnsMovement 的說明。
         //    下面每一條提早 return（別的模組已在移動、擊退未結算、Pyretic 將至、沒有目的地…）
         //    都是「這一幀不移動」而不是「不再負責移動」；用它們當判準會讓舊 AI 在正是本模組

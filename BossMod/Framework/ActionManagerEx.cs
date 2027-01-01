@@ -198,7 +198,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
     {
         // 先寫手動佇列的旗標：下面的快照擲例外時它照樣更新
         var aiOn = AI.AIManager.Instance?.Beh != null;
-        var aiHolds = aiOn && !escapeHatchHeld;
+        var aiHolds = aiOn && !escapeHatchHeld && !ExternalZoneYield.Effective;
         _manualQueue.HoldDashEmergency = aiHolds;
         _manualQueue.EscapeHatchHeld = escapeHatchHeld;
         _dashIntercept.Update(_hints, escapeHatchHeld);
@@ -213,6 +213,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
         // 原因只看 AI 開關、不看逃生鍵：逃生鍵按著時下一行的 aiHolds 已經讓讓位停用，結果相同；
         // 原因若隨逃生鍵切換，按放一次就記一對 log（PvP／騎乘時手動移動常按著它）
         var stillReason = !aiOn ? null
+            : ExternalZoneYield.Effective ? "其他插件接手這個區域"
             : _movement.PvPNoAutoMove ? "PvP 區域：只畫路線、不自動走位"
             : CastHazardStillReason(normalMovementOwns, _aiConfig.ForbidMovement, _aiConfig.ForbidAIMovementMounted, _ws.Party.Player() is { MountId: not 0 },
                 _movement.ExternalHoldActive, _movement.PauseKeyHeld, _aiConfig.PauseKeyYieldsToDanger);
@@ -311,7 +312,7 @@ public sealed unsafe class ActionManagerEx : IDisposable
         {
             followPath = true; // 讀不到 vnavmesh 的狀態＝當作它在走，不放
         }
-        return new(AI.AIManager.Instance?.Beh != null, _manualQueue.EscapeHatchHeld, _movement.UserMove != default, _movement.AutoMovementPaused, followPath, EffectiveAnimationLock, Service.ClientState?.IsPvP ?? true);
+        return new(AI.AIManager.Instance?.Beh != null && !ExternalZoneYield.Effective, _manualQueue.EscapeHatchHeld, _movement.UserMove != default, _movement.AutoMovementPaused, followPath, EffectiveAnimationLock, Service.ClientState?.IsPvP ?? true);
     }
 
     // 位移路徑上有沒有地形：與 CheckActionLoS 同一支射線、同樣抬高 2 碼；解析不到碰撞模組時當作擋著
