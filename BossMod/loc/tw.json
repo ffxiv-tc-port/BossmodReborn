@@ -10217,6 +10217,12 @@
   "DD_MobApproximate": {
     "message": "在所屬房間的格子外，地圖上的位置只是大概。"
   },
+  "Use pomanders to hurry when time is running out": {
+    "message": "剩餘時間不夠時，用魔陶器趕路"
+  },
+  "Needs \"Allow automatic pomander use\" and follows the \"only when you are not in a party\" box under \"Use one at the right moment when you hold three\".\n\nThe time the floors left in this set of ten need is estimated at 150 seconds per normal floor and 240 seconds for the boss floor. While more time than that is left, nothing changes. Once less is left, pomanders that save time are used on normal floors even if you hold only one, one at a time:\n\n- While the Cairn of Passage is not yet active: Storms, Petrification or Frailty (one per floor), then Rage or Dread (one per floor), then Strength, then Sight.\n- When walking to the Cairn of Passage and the next floor is a normal floor: Flight.\n\nOnly pomanders ticked under \"Which pomanders may be used automatically to make room\" are used. Rage and Dread are not ticked there by default: they transform you, and automatic movement and coffers stop until it wears off.\n\nIf the time left cannot be read, nothing changes. Writes one line to the log per floor with the time left and the estimate.": {
+    "message": "需要開啟「允許自動使用魔陶器／魔科學器」，也照「拿滿 3 個時，在適合的時機自動用掉一個」裡的「只在沒有組隊時生效」。\n\n這一組十層剩下的樓層，以一般層每層 150 秒、首領層 240 秒預估需要的時間。剩餘時間比預估多時，行為完全不變。比預估少時，一般層就算只有 1 個也會用能省時間的魔陶器，一次一個：\n\n- 傳送裝置還沒啟動時：大漩渦、石化敵人、弱化敵人（每層一個），再來蠍尾獅化、恐慌裝甲化（每層一個），再來強化自身、全景。\n- 走向傳送裝置、且下一層是一般層時：減少敵人。\n\n只用「可以自動用掉哪些魔陶器／魔科學器來騰出位置」裡有勾的種類。蠍尾獅化與恐慌裝甲化預設沒勾：變身期間自動移動和開寶箱會停下來，直到效果結束。\n\n讀不到剩餘時間時，行為不變。每層在 log 記一行剩餘時間與預估。"
+  },
   "Deep progression strategy: spend pomanders earlier as the end gets closer": {
     "message": "深層推進策略：越接近終點越早用魔陶器"
   },

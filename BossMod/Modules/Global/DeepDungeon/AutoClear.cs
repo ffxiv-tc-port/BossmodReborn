@@ -2889,12 +2889,20 @@ public abstract partial class AutoClear : ZoneModule
             _chestPomanderPending = false;
             _timedAttemptKind = PomanderID.None;
             _timedAttempts = 0;
+            _budgetFloorClearUsed = false;
+            _budgetTransformUsed = false;
         }
         for (var i = 0; i < DeepDungeonState.NumPomanderSlots; ++i)
         {
             var c = Palace.Pomanders[i].Count;
             if (_timedLastCounts[i] != c)
             {
+                if (c < _timedLastCounts[i])
+                {
+                    var used = Palace.GetPomanderID(i);
+                    _budgetFloorClearUsed |= TimeBudgetRules.IsFloorClear(used);
+                    _budgetTransformUsed |= TimeBudgetRules.IsTransform(used);
+                }
                 _timedLastCounts[i] = c;
                 _timedCountsChangedAt = now;
             }
@@ -2904,7 +2912,8 @@ public abstract partial class AutoClear : ZoneModule
 
         var timedOn = Config.PomanderTimedUse;
         var progressionOn = Config.DeepProgression;
-        if (!(timedOn || progressionOn) || !Config.AllowPomander || Palace.Floor == 0 || BetweenFloors || _chestPomanderPending)
+        var budgetOn = Config.TimeBudgetPomanders;
+        if (!(timedOn || progressionOn || budgetOn) || !Config.AllowPomander || Palace.Floor == 0 || BetweenFloors || _chestPomanderPending)
             return;
         if (PlayerLoadingOrInEvent)
             return;
@@ -2979,6 +2988,18 @@ public abstract partial class AutoClear : ZoneModule
                 byProgression = pick != PomanderID.None;
             }
         }
+        var byBudget = false;
+        if (budgetOn && UpdateTimeBudget() && pick == PomanderID.None)
+        {
+            // 時間吃緊時用的是金寶箱騰位置那份許可清單，不是「拿滿 3 個」的勾選
+            Span<bool> allowed = stackalloc bool[(int)PomanderID.Count];
+            for (var i = 0; i < allowed.Length; ++i)
+                allowed[i] = CanAutoUse((PomanderID)i) && !_pomanderGiveUp.Contains((PomanderID)i);
+            if (Config.UseStormsWhenSwarmed)
+                allowed[(int)PomanderID.ProtoStorms] = false;
+            pick = TimeBudgetRules.Pick(new(situation.BossFloor, situation.NextFloorIsBoss, Palace.PassageActive, _autoPassageWalking, itemPenalty, _budgetFloorClearUsed, _budgetTransformUsed), slots, allowed);
+            byBudget = pick != PomanderID.None;
+        }
         if (pick == PomanderID.None)
         {
             _timedAttemptKind = PomanderID.None;
@@ -2991,9 +3012,57 @@ public abstract partial class AutoClear : ZoneModule
         Service.Logger.Information(
             $"[DD] 魔陶器時機：送出「{PomanderLogName(pick)}」（{PomanderTimingRules.TimingOf(pick)}）第 {_timedAttempts}/{SpecialItemMaxAttempts} 次；" +
             $"樓層 {Palace.Floor}、進層 {(now - _timedFloorSince).TotalSeconds:f1} 秒、戰鬥中={player.InCombat}、本層接戰過={_timedEngaged}、走向傳送裝置={_autoPassageWalking}；{PenaltyStatusText(player)}" +
-            (byProgression ? $"；深層推進：階段 {progression.Stage}、壓力 {progression.Pressure}、存量 {Palace.GetPomanderState(pick).Count}、含本層剩有怪層數 {progression.NormalFloorsLeft}" : ""));
+            (byProgression ? $"；深層推進：階段 {progression.Stage}、壓力 {progression.Pressure}、存量 {Palace.GetPomanderState(pick).Count}、含本層剩有怪層數 {progression.NormalFloorsLeft}" : "") +
+            (byBudget ? $"；時間預算：剩 {_budgetSecondsLeft:f0} 秒" : ""));
         hints.ActionsToExecute.Push(new ActionID(ActionType.Pomander, (uint)pick), null, ActionQueue.Priority.VeryHigh);
         _timedPushedThisFrame = true;
+    }
+
+    #endregion
+
+    #region 剩餘時間預算（Config.TimeBudgetPomanders）
+
+    private static readonly TimeSpan BudgetReadInterval = TimeSpan.FromSeconds(1);
+    private bool _budgetFloorClearUsed;
+    private bool _budgetTransformUsed;
+    private DateTime _budgetReadAt;
+    private float _budgetSecondsLeft = float.NaN;
+    private (DeepDungeonState.DungeonType, byte, bool Known, bool Tight) _budgetLogged;
+
+    /// <summary>剩餘時間不夠打完本組剩下的樓層。讀不到時間＝false（照舊行為）。</summary>
+    private bool UpdateTimeBudget()
+    {
+        var now = World.CurrentTime;
+        if (now >= _budgetReadAt + BudgetReadInterval || now < _budgetReadAt)
+        {
+            _budgetReadAt = now;
+            _budgetSecondsLeft = TimeBudgetRules.SecondsLeftOrUnknown(ReadContentTimeLeft());
+        }
+        var budget = TimeBudgetRules.BudgetSeconds(Palace.Floor, Palace.DungeonId == DeepDungeonState.DungeonType.PT);
+        var tight = TimeBudgetRules.IsTight(_budgetSecondsLeft, budget);
+        var key = (Palace.DungeonId, Palace.Floor, !float.IsNaN(_budgetSecondsLeft), tight);
+        if (_budgetLogged != key)
+        {
+            _budgetLogged = key;
+            Service.Logger.Information($"[DD] 時間預算：樓層 {Palace.Floor}，剩餘 {(key.Item3 ? $"{_budgetSecondsLeft:f0} 秒" : "?（讀不到，照舊行為）")}，" +
+                $"到第 {PomanderProgressionRules.SetLastFloor(Palace.Floor)} 層預估需要 {budget:f0} 秒 ⇒ {(tight ? "吃緊，允許用魔陶器趕路" : "不介入")}。");
+        }
+        return tight;
+    }
+
+    // 每次現取、不保存指標；只在框架執行緒（Update 路徑）呼叫。CS 位址解不出時擲可攔的例外，不是 AVE。
+    private static unsafe float ReadContentTimeLeft()
+    {
+        try
+        {
+            var ef = FFXIVClientStructs.FFXIV.Client.Game.Event.EventFramework.Instance();
+            var dd = ef != null ? ef->GetInstanceContentDeepDungeon() : null;
+            return dd != null ? dd->ContentTimeLeft : float.NaN;
+        }
+        catch (Exception)
+        {
+            return float.NaN;
+        }
     }
 
     #endregion
