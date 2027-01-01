@@ -10393,5 +10393,38 @@
   },
   "Dodge the charge!": {
     "message": "躲開突進！"
+  },
+  "Kill the Remedy Bomb first!": {
+    "message": "先打掉治療炸彈！"
+  },
+  "Don't hit the {0} - let it explode next to the boss!": {
+    "message": "別打{0}，讓它在首領旁爆！"
+  },
+  "Don't hit the {0}!": {
+    "message": "別打{0}！"
+  },
+  "Don't hit the {0} - pull the boss next to it!": {
+    "message": "別打{0}，把首領拉到它旁邊！"
+  },
+  "Hit the {0} now to push it into the boss!": {
+    "message": "現在打{0}，把它推向首領！"
+  },
+  "Stand on the far side of the {0}, then push it into the boss!": {
+    "message": "站到{0}的另一側，把它推向首領！"
+  },
+  "Pull the boss to the marked spot - the next {0} spawns there!": {
+    "message": "把首領拉到標記處，下一顆{0}會出現在那裡！"
+  },
+  "Remedy bomb is enraging!": {
+    "message": "治療炸彈快爆了，先打掉它！"
+  },
+  "Enrage! Stun boss with the Lavabomb!": {
+    "message": "特大爆炸！讓熔岩炸彈在首領旁爆，把它打斷！"
+  },
+  "Kill the Grey Bomb! or take 80% of your Max HP": {
+    "message": "打掉灰色炸彈，否則會扣最大 HP 的 80%！"
+  },
+  "Knock the Giddy bomb into the boss and let it explode on the boss. \n or else take 99% damage!": {
+    "message": "讓眩暈炸彈在首領旁爆，打斷特大爆炸，\n否則會扣最大 HP 的 99%！"
   }
 }

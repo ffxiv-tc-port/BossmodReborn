@@ -22,89 +22,10 @@ public enum AID : uint
 
 sealed class GreyBomb(BossModule module) : Components.Adds(module, (uint)OID.GreyBomb, 5);
 sealed class Burst(BossModule module) : Components.RaidwideCast(module, (uint)AID.Burst, "Kill the Grey Bomb! or take 80% of your Max HP");
-// future thing to do: maybe add a tether between bomb/boss to show it needs to show the aoe needs to explode on them. . . 
-// 眩暈炸彈讀寒霜彈期間、或它的爆炸範圍（6+R）碰得到 Boss 的 hitbox 時，被打到讀條就斷 ⇒ 禁打，目標停在它身上就鎖回 Boss。
-// 禁打只管得到 BMR 自己的循環（範圍技數到禁打目標就不放）與經 BMR 佇列送出、目標是它的技能；外部循環的範圍技與浮游砲塔管不到。
-sealed class HypothermalCombustion(BossModule module) : Components.SimpleAOEs(module, (uint)AID.HypothermalCombustion, 7.2f)
+sealed class HypothermalCombustion(BossModule module) : StunBomb(module, Params)
 {
-    private const float BlastRadius = 7.2f;
-    private bool _protecting, _retargetLogged;
-
-    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
-    {
-        base.AddAIHints(slot, actor, assignment, hints);
-        var boss = Module.PrimaryActor;
-        var bombs = Module.Enemies((uint)OID.GiddyBomb);
-        Actor? protectedBomb = null;
-        var protectedCasting = false;
-        var retarget = false;
-        for (var i = 0; i < bombs.Count; ++i)
-        {
-            var g = bombs[i];
-            if (g.IsDead)
-                continue;
-            var casting = g.CastInfo?.Action.ID == (uint)AID.HypothermalCombustion;
-            if (!casting && !boss.Position.InCircle(g.Position, BlastRadius + boss.HitboxRadius))
-                continue;
-            hints.SetPriority(g, AIHints.Enemy.PriorityForbidden);
-            if (protectedBomb == null)
-                (protectedBomb, protectedCasting) = (g, casting);
-            retarget |= actor.TargetID == g.InstanceID;
-        }
-        if (retarget && boss.IsTargetable && !boss.IsDead)
-            hints.ForcedTarget = boss;
-
-        if (protectedBomb is not Actor b)
-        {
-            _protecting = _retargetLogged = false;
-            return;
-        }
-        if (!_protecting)
-        {
-            _protecting = true;
-            var why = protectedCasting ? "正在讀寒霜彈" : "的爆炸範圍碰得到 Boss";
-            Service.Logger.Information($"[DD90] 眩暈炸彈{why}（離 Boss {(b.Position - boss.Position).Length():f1}y），先不打它，讓它在 Boss 身上爆。");
-        }
-        if (retarget && !_retargetLogged)
-        {
-            _retargetLogged = true;
-            Service.Logger.Information("[DD90] 目前的目標是眩暈炸彈，改鎖回 Boss。");
-        }
-    }
-}
-
-sealed class GiddyBomb(BossModule module) : BossComponent(module)
-{
-    public static readonly WPos[] BombSpawns = [new(-305f, -240f), new(-295f, -240f), new(-295f, -240f), new(-300f, -235f)];
-
-    private int _index;
-
-    public override void OnEventCast(Actor caster, ActorCastEvent spell)
-    {
-        if (spell.Action.ID == (uint)AID.HypothermalCombustion)
-        {
-            ++_index;
-        }
-    }
-
-    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
-    {
-        // not tanking
-        if (Module.PrimaryActor.TargetID != actor.InstanceID)
-        {
-            return;
-        }
-
-        // giddy bomb is alive, don't pull anywhere
-        var giddybombs = Module.Enemies((uint)OID.GiddyBomb);
-        if (giddybombs.Count == 0 || !giddybombs[0].IsDead)
-        {
-            return;
-        }
-
-        var nextBombSpot = BombSpawns[_index & 3];
-        hints.GoalZones.Add(hints.PullTargetToLocation(Module.PrimaryActor, nextBombSpot));
-    }
+    private static readonly StunBombParams Params = new("DD90", "眩暈炸彈", (uint)OID.GiddyBomb, (uint)AID.HypothermalCombustion, (uint)AID.MassiveBurst, (uint)AID.ScaldingScolding, (uint)AID.Sap,
+        [new(-305f, -240f), new(-295f, -240f), new(-295f, -240f), new(-300f, -235f)], true);
 }
 sealed class MassiveBurst(BossModule module) : Components.RaidwideCast(module, (uint)AID.MassiveBurst, "Knock the Giddy bomb into the boss and let it explode on the boss. \n or else take 99% damage!");
 sealed class Sap(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Sap, 8f);
@@ -168,7 +89,6 @@ sealed class DD90TheGodmotherStates : StateMachineBuilder
     {
         TrivialPhase()
             .ActivateOnEnter<GreyBomb>()
-            .ActivateOnEnter<GiddyBomb>()
             .ActivateOnEnter<Burst>()
             .ActivateOnEnter<HypothermalCombustion>()
             .ActivateOnEnter<MassiveBurst>()
@@ -179,4 +99,4 @@ sealed class DD90TheGodmotherStates : StateMachineBuilder
 }
 
 [ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "LegendofIceman", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 207, NameID = 5345)]
-public sealed class DD90TheGodmother(WorldState ws, Actor primary) : BossModule(ws, primary, SharedBounds.ArenaBounds2090110.Center, SharedBounds.ArenaBounds2090110);
+public sealed class DD90TheGodmother(WorldState ws, Actor primary) : StunBombModule(ws, primary, SharedBounds.ArenaBounds2090110.Center, SharedBounds.ArenaBounds2090110);

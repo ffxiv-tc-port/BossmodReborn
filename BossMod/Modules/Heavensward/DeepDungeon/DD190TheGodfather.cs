@@ -20,18 +20,14 @@ public enum AID : uint
     ScaldingScolding = 7168 // Boss->self, no cast, range 8+R 120-degree cone
 }
 
-//TODO: Make the boss's hitbox show up potentially/maybe add 2 circle indicators to show how close the stun bomb needs to be, add indicators to where the stun bomb will spawn next, to allow pre-positioning
-//spawn locations for stun bomb are as follows: 1:(-288.626, -300.256) 2:(-297.465, -297.525) 3:(-288.837, -305.537) 4:(-309.132, -303.739) 5:(-298.355, -293.630) 6:(-301.954, -314.289) 7:(-299.119, -297.563)
-sealed class BossAdds(BossModule module) : Components.AddsMulti(module, [(uint)OID.LavaBomb, (uint)OID.RemedyBomb]);
-sealed class Flashthoom(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Flashthoom, 7.2f)
+sealed class RemedyBomb(BossModule module) : Components.UrgentAdds(module, (uint)OID.RemedyBomb, 5);
+
+sealed class Flashthoom(BossModule module) : StunBomb(module, Params)
 {
-    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
-    {
-        base.AddAIHints(slot, actor, assignment, hints);
-        var bomb = Module.Enemies((uint)OID.LavaBomb);
-        if (bomb.Count != 0 && bomb[0] is Actor g && Module.PrimaryActor.Position.InCircle(g.Position, 7.2f))
-            hints.SetPriority(g, AIHints.Enemy.PriorityForbidden);
-    }
+    // 位置是上游實測；順序與兩份攻略的分佈圖、文字（右、中、右上、左、中、中上）一致
+    private static readonly StunBombParams Params = new("DD190", "熔岩炸彈", (uint)OID.LavaBomb, (uint)AID.Flashthoom, (uint)AID.MassiveBurst, (uint)AID.ScaldingScolding, (uint)AID.Sap,
+        [new(-288.626f, -300.256f), new(-297.465f, -297.525f), new(-288.837f, -305.537f), new(-309.132f, -303.739f), new(-298.355f, -293.630f), new(-301.954f, -314.289f), new(-299.119f, -297.563f)],
+        false, (uint)OID.RemedyBomb, true);
 }
 sealed class Sap(BossModule module) : Components.SimpleAOEs(module, (uint)AID.Sap, 8f);
 sealed class ScaldingScoldingCleave(BossModule module) : Components.Cleave(module, (uint)AID.ScaldingScolding, new AOEShapeCone(11.75f, 60f.Degrees()), activeWhileCasting: false);
@@ -67,7 +63,7 @@ sealed class DD190TheGodfatherStates : StateMachineBuilder
     public DD190TheGodfatherStates(BossModule module) : base(module)
     {
         TrivialPhase()
-            .ActivateOnEnter<BossAdds>()
+            .ActivateOnEnter<RemedyBomb>()
             .ActivateOnEnter<Flashthoom>()
             .ActivateOnEnter<Sap>()
             .ActivateOnEnter<ScaldingScoldingCleave>()
@@ -78,4 +74,4 @@ sealed class DD190TheGodfatherStates : StateMachineBuilder
 }
 
 [ModuleInfo(BossModuleInfo.Maturity.Contributed, Contributors = "LegendofIceman", GroupType = BossModuleInfo.GroupType.CFC, GroupID = 217, NameID = 5471)]
-public sealed class DD190TheGodfather(WorldState ws, Actor primary) : BossModule(ws, primary, SharedBounds.ArenaBounds160170180190.Center, SharedBounds.ArenaBounds160170180190);
+public sealed class DD190TheGodfather(WorldState ws, Actor primary) : StunBombModule(ws, primary, SharedBounds.ArenaBounds160170180190.Center, SharedBounds.ArenaBounds160170180190);
