@@ -4076,8 +4076,11 @@ public abstract partial class AutoClear : ZoneModule
     /// <summary>上一次「仇恨優先序」換目標的配對（InstanceID），只用來一次事件印一行。</summary>
     private (ulong From, ulong To) _lastPriorityTarget;
 
+    private static AggroRank AggroRankOf(Actor a, int floor)
+        => AggroPriorityRules.Rank(MobTraitsData.Priority(a.NameID, floor), a.NameID == AggroPriorityRules.MimicNameID || IsMimicOid(a.OID));
+
     /// <summary>
-    /// 正在打的目標之外，自己仇恨列表裡、射程內有即死／遠程類的怪 ⇒ 先打類別最高、剩餘 HP 最低的那隻（Config.PrioritizeAggroedThreats）。
+    /// 正在打的目標之外，自己仇恨列表裡、射程內有即死／擬態／遠程類的怪 ⇒ 先打類別最高、剩餘 HP 最低的那隻（Config.PrioritizeAggroedThreats）。
     /// </summary>
     /// <remarks>候選只取 AggroPlayer（自己的仇恨列表），不碰沒仇恨的怪、不碰別人在打的怪；射程外照舊由既有邏輯處理。</remarks>
     private bool PrioritizeAggroedEnemy(Actor player, AIHints hints)
@@ -4088,10 +4091,10 @@ public abstract partial class AutoClear : ZoneModule
             return false;
 
         int floor = Palace.Floor;
-        var currentRank = MobTraitsData.Priority(current.NameID, floor);
+        var currentRank = AggroRankOf(current, floor);
         var range = player.Role is Role.Melee or Role.Tank ? AggroPriorityRules.MeleeRange : AggroPriorityRules.RangedRange;
         Actor? best = null;
-        var bestRank = MobAggroPriority.Normal;
+        var bestRank = AggroRank.Normal;
         uint bestHp = uint.MaxValue;
         var bestId = ulong.MaxValue;
         var count = hints.PotentialTargets.Count;
@@ -4100,7 +4103,7 @@ public abstract partial class AutoClear : ZoneModule
             var c = hints.PotentialTargets[i].Actor;
             if (!c.AggroPlayer || c.IsDeadOrDestroyed || c.InstanceID == current.InstanceID || player.DistanceToHitbox(c) > range)
                 continue;
-            var rank = MobTraitsData.Priority(c.NameID, floor);
+            var rank = AggroRankOf(c, floor);
             if (!AggroPriorityRules.Outranks(rank, currentRank) || best != null && !AggroPriorityRules.Better(rank, c.HPMP.CurHP, c.InstanceID, bestRank, bestHp, bestId))
                 continue;
             (best, bestRank, bestHp, bestId) = (c, rank, c.HPMP.CurHP, c.InstanceID);
