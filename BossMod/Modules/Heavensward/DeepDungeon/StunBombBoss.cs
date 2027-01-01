@@ -124,7 +124,8 @@ public abstract class StunBomb(BossModule module, StunBombParams p) : Components
         if (bomb != null)
         {
             if (Bursting)
-                return Touches(bomb) || CastingBlast(bomb) ? Mode.Protect : _pushUntrusted ? Mode.Free : Mode.Push;
+                // 碰不到首領時炸彈在讀條也照推：空爆必定打斷失敗，被打只是重讀
+                return Touches(bomb) ? Mode.Protect : _pushUntrusted ? Mode.Free : Mode.Push;
             // 特大爆炸已經結束才留下的炸彈沒有用處，不為它拉首領
             return tanking && !_burstEnded ? Mode.Pull : Mode.Protect;
         }
