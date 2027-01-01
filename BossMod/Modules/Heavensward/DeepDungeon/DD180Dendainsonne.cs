@@ -57,6 +57,37 @@ class EclipticMeteorLoop : BossComponent
     }
 }
 
+// 隕石固定扣八成血，兩發之間首領追上來的普攻是撐不過下一發的原因：物理遠程由 AI 拉開距離。
+// 刻意只給物理遠程：有詠唱的職業一路走動會整段唸不完。
+class EclipticMeteorKite(BossModule module) : BossComponent(module)
+{
+    private DateTime _bossIdleUntil;
+
+    public override void OnCastStarted(Actor caster, ActorCastInfo spell)
+    {
+        if (spell.Action.ID == (uint)AID.EclipticMeteor)
+            _bossIdleUntil = Module.CastFinishAt(spell, DD180MeteorKite.BossIdleAfterCast);
+    }
+
+    public override void OnEventCast(Actor caster, ActorCastEvent spell)
+    {
+        if (spell.Action.ID == (uint)AID.EclipticMeteor)
+            _bossIdleUntil = WorldState.FutureTime(DD180MeteorKite.BossIdleAfterCast);
+    }
+
+    public override void AddAIHints(int slot, Actor actor, PartyRolesConfig.Assignment assignment, AIHints hints)
+    {
+        if (actor.Class.GetClassCategory() != ClassCategory.PhysRanged)
+            return;
+        var boss = Module.PrimaryActor;
+        var idleFor = (float)(_bossIdleUntil - WorldState.CurrentTime).TotalSeconds;
+        var speed = Pathfinding.NavigationDecision.SanitizePlayerSpeed(WorldState.Client.MoveSpeed);
+        hints.GoalZones.Add(DD180MeteorKite.Goal(boss.Position, boss.HitboxRadius + actor.HitboxRadius, actor.Position, DD180MeteorKite.Reach(idleFor, speed)));
+        hints.WantKiting = true;
+        hints.GoalsUrgent = true;
+    }
+}
+
 class EncounterHints : BossComponent
 {
     private int NumCast;
@@ -167,6 +198,7 @@ class DD180DendainsonneStates : StateMachineBuilder
         DeathPhase(4, StateCommon("Enrage", 60f))
             .ActivateOnEnter<EclipticMeteor>()
             .ActivateOnEnter<EclipticMeteorLoop>()
+            .ActivateOnEnter<EclipticMeteorKite>()
             .DeactivateOnEnter<EncounterHints>();
     }
 

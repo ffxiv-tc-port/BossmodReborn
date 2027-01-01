@@ -74,6 +74,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
         public Autorotation.MiscAI.NormalMovement.IdleReason PresetIdle;
         public bool ControllerArrivalHold; // 上一幀 AIController.Update 因到點停留沒交出方向
         public double SincePomander; // 最近一次魔陶器送出（BMR 或手動）距今秒數；沒有＝MaxValue
+        public bool GoalsUrgent; // AIHints.GoalsUrgent
         public bool CastYieldHeld; // 這一幀手動佇列有硬詠唱正被詠唱讓位扣著（MoveWhileCastHeld 用）
     }
 
@@ -304,6 +305,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
             ControllerArrivalHold = ctrl.LastArrivalHold,
             SincePomander = SecondsSinceTick(Math.Max(ActionManagerEx.LastPomanderSendTick, ActionManagerEx.LastManualPomanderUseTick)),
             CastYieldHeld = ActionManagerEx.CastYieldHeld,
+            GoalsUrgent = autorot.Hints.GoalsUrgent,
         };
 
         // note: if there are pending knockbacks, don't update navigation decision to avoid fucking up positioning
@@ -1259,7 +1261,7 @@ sealed class AIBehaviour(AIController ctrl, RotationModuleManager autorot, Prese
 
             // avoid relocating the instant a marginally "safer" spot appears when there's no real urgency yet (see MovementUrgencyThreshold);
             // still move immediately if that's actually needed to stay in range of whatever we're following
-            var mustMoveNow = _config.MovementUrgencyThreshold <= 0f || ForceMovementIn <= _config.MovementUrgencyThreshold;
+            var mustMoveNow = _ex.GoalsUrgent || _config.MovementUrgencyThreshold <= 0f || ForceMovementIn <= _config.MovementUrgencyThreshold;
             // 詠唱讓位扣著硬詠唱、人又沒在詠唱：站著等也唸不了 ⇒ 視同急迫門檻已到
             if (!mustMoveNow && _config.MoveWhileCastHeld && _ex.CastYieldHeld && _ex.PlayerCastRemaining == null && ForceMovementIn < float.MaxValue)
                 mustMoveNow = true;

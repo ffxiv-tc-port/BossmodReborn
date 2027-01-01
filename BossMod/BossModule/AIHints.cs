@@ -259,6 +259,9 @@ public sealed class AIHints
     /// </remarks>
     public bool WantKiting;
 
+    /// <summary>本幀的目標區是保命走位：AI 立刻走，不等「移動急迫度緩衝」（那個設定只為了躲招前多站一會兒，會讓腳下安全時的目標區整段不動）。</summary>
+    public bool GoalsUrgent;
+
     /// <summary>本幀眩暈保留給這些讀條（技能 ID）；<see langword="null"/>＝沒有保留。</summary>
     /// <remarks>
     /// 契約：非 null 時 <see cref="ApplyControlReservations"/> 清掉「不是正在讀這些技能」的敵人的 <see cref="Enemy.ShouldBeStunned"/>；
@@ -320,6 +323,7 @@ public sealed class AIHints
         WantJump = false;
         WantDismount = false;
         WantKiting = false;
+        GoalsUrgent = false;
         StunReservedFor = null;
         InterruptReservedFor = null;
     }
